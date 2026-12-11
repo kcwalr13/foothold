@@ -333,23 +333,38 @@ function Mini({ m, canvasRef }: { m: Match; canvasRef: { current: HTMLCanvasElem
 function GroupButton({ m, i }: { m: Match; i: number }) {
   const gi = m.hud.value.groups[i];
   const last = useRef(0);
-  const empty = !gi || gi.count === 0;
+  // Classic: three armies, each with a hero at its head, and the Reserve, where new units wait at home.
+  const classic = !m.frenzy, reserve = classic && i === RULES.reserve;
+  const led = classic ? gi?.leader : undefined;
+  const hire = classic && !reserve && !led && m.hud.value.hire?.army === i ? m.hud.value.hire : null;
+  const empty = !gi || (gi.count === 0 && !(led && led.back === 0));
   const press = usePress(() => {
     const now = performance.now();
-    // An empty group has nothing to order about: a tap on it opens the organiser, to put something in it.
-    if (empty) m.sheet.value = i;
+    // An army with no hero yet: a tap hires one. Any other empty group has nothing to order about: a tap on
+    // it opens the organiser, to put something in it.
+    if (empty && hire) {
+      if (hire.ok) m.hireHero();
+      else m.alert('whyhero', hire.why, 'warn', undefined, undefined, 5);
+    } else if (empty) m.sheet.value = i;
     else if (now - last.current < 380) m.focusGroup(i);
     else m.selectGroup(i);
     last.current = now;
   }, () => { m.sheet.value = i; });
+  const name = classic ? (reserve ? 'Reserve' : `Army ${i + 1}`) : `Group ${i + 1}`;
   return (
-    <button class={`group ${m.sel.value === i ? 'on' : ''} ${empty ? 'empty' : ''} ${gi?.hurt ? 'hurt' : ''}`} aria-label={`Group ${i + 1}`} data-group={i} {...press}>
-      <span class="num">{i + 1}</span>
-      {empty ? <span class="none">empty: tap to fill</span> : (
-        <span class="mix">
-          {gi!.kinds.map((k) => <span class="k" key={k.kind}><UnitIcon kind={k.kind} size={18} />{k.n}</span>)}
+    <button class={`group ${m.sel.value === i ? 'on' : ''} ${empty ? 'empty' : ''} ${gi?.hurt ? 'hurt' : ''} ${reserve ? 'reserve' : ''}`} aria-label={hire && empty ? `Hire a ${def(hire.kind).name} for Army ${i + 1}` : name} data-group={i} {...press}>
+      <span class="num">{reserve ? 'R' : i + 1}</span>
+      {led && (
+        <span class={`lead ${led.back ? 'away' : ''}`} title={led.back ? `Back in ${led.back} s` : `Level ${led.lvl}`}>
+          <UnitIcon kind={led.kind} size={18} /><b data-lead={i}>{led.back ? `${led.back}s` : `L${led.lvl}`}</b>
         </span>
       )}
+      {empty && hire ? <span class="none hire">Hire a {def(hire.kind).name} <Cost cost={hire.cost} gas={hire.gas} /></span>
+        : empty && !led ? <span class="none">{reserve ? 'new units wait here' : classic ? 'no hero yet' : 'empty: tap to fill'}</span> : (
+          <span class="mix">
+            {gi!.kinds.map((k) => <span class="k" key={k.kind}><UnitIcon kind={k.kind} size={18} />{k.n}</span>)}
+          </span>
+        )}
       {m.hud.value.rally === i && <span class="rally" title="New units join this group">+new</span>}
       {!empty && <span class="bar"><i style={{ width: `${Math.round(gi!.hp * 100)}%` }} class={gi!.hp < 0.35 ? 'low' : ''} /></span>}
     </button>
@@ -414,7 +429,7 @@ function Organiser({ m }: { m: Match }) {
             const whole = live && picked!.from === i && picked!.kind === 0;
             return (
               <div key={i} class={`gcard ${target ? 'target' : ''} ${live && picked!.from === i ? 'from' : ''}`} data-card={i} onClick={() => drop(i)}>
-                <button class={`ghead ${whole ? 'on' : ''}`} aria-label={target ? `Move them to Group ${i + 1}` : `Everyone in Group ${i + 1}`}
+                <button class={`ghead ${whole ? 'on' : ''}`} aria-label={target ? `Move them to ${m.groupName(i)}` : `Everyone in ${m.groupName(i)}`}
                   onClick={(e) => { if (!target) { e.stopPropagation(); pick(i, 0); } }}>
                   <b>{i + 1}</b>
                   <span>{target ? 'Move here' : gi && gi.count > 0 ? `all ${gi.count}` : 'empty'}</span>
@@ -422,7 +437,7 @@ function Organiser({ m }: { m: Match }) {
                 <div class="gkinds">
                   {(gi?.kinds ?? []).map((k) => (
                     <button key={k.kind} class={`gk ${live && picked!.from === i && (picked!.kind === k.kind || picked!.kind === 0) ? 'on' : ''}`}
-                      aria-label={`${k.n} ${k.n === 1 ? def(k.kind).name : def(k.kind).plural} in Group ${i + 1}`}
+                      aria-label={`${k.n} ${k.n === 1 ? def(k.kind).name : def(k.kind).plural} in ${m.groupName(i)}`}
                       onClick={(e) => { if (!target) { e.stopPropagation(); pick(i, k.kind); } }}>
                       <UnitIcon kind={k.kind} size={24} />
                       <span>{k.n}</span>
@@ -440,7 +455,7 @@ function Organiser({ m }: { m: Match }) {
             <button class="chip" aria-label="One more" disabled={n >= max} onClick={() => set(n + 1)}>+</button>
             <button class={`chip ${!picked!.all && n === Math.ceil(max / 2) ? 'on' : ''}`} disabled={max < 2} onClick={() => set(Math.ceil(max / 2))}>Half</button>
             <button class={`chip ${picked!.all ? 'on' : ''}`} onClick={() => set(max)}>All</button>
-            <span class="say">{what} from Group {picked!.from + 1}. Now tap the group {n === 1 ? 'it' : 'they'} should join.</span>
+            <span class="say">{what} from {m.groupName(picked!.from)}. Now tap the group {n === 1 ? 'it' : 'they'} should join.</span>
           </div>
         ) : (
           <div class="orow" data-row="hint">
@@ -448,8 +463,8 @@ function Organiser({ m }: { m: Match }) {
           </div>
         )}
         <div class="orow">
-          <span class="say tight">New units join</span>
-          {ids.map((i) => (
+          {m.frenzy ? <span class="say tight">New units join</span> : <span class="say tight">New units wait in the Reserve. A hero stays with its own army.</span>}
+          {m.frenzy && ids.map((i) => (
             <button key={i} class={`chip ${m.hud.value.rally === i ? 'on' : ''}`} aria-label={`New units join Group ${i + 1}`} onClick={() => m.setRally(i)}>{i + 1}</button>
           ))}
           <button class="chip done" onClick={close}>Done</button>
@@ -489,7 +504,7 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
   const out = m.outcome.value;
   const aimed = fz && m.aim.value >= 0 ? fz.abilities[m.aim.value] : undefined;
   // Who a tap on the map will send: the selected group, or in Frenzy the hero and, with Follow on, the army.
-  let who = sel >= 0 && (h.groups[sel]?.count ?? 0) > 0 ? `Group ${sel + 1}` : '';
+  let who = sel >= 0 && ((h.groups[sel]?.count ?? 0) > 0 || h.groups[sel]?.leader?.back === 0) ? m.groupName(sel) : '';
   if (fz && sel === HERO) who = [fz.hero.alive ? def(fz.hero.kind).name : '', m.follow.value ? `Group ${h.rally + 1}` : ''].filter(Boolean).join(' and ');
   useEffect(() => {
     if (placing) setTab('build');
@@ -586,8 +601,11 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
         )}
         {(fz ? [0, 1] : [0, 1, 2, 3]).map((i) => <GroupButton key={i} m={m} i={i} />)}
         <div class="orders">
-          <button class={m.mode.value === O.Attack ? 'on' : ''} aria-pressed={m.mode.value === O.Attack} title="Go there, fighting on the way" onClick={() => m.setMode(O.Attack)}>Attack</button>
-          <button class={m.mode.value === O.Move ? 'on' : ''} aria-pressed={m.mode.value === O.Move} title="Go there without stopping to fight" onClick={() => m.setMode(O.Move)}>Move</button>
+          {/* Classic has no Attack and Move to switch between: a tap sends an army to march and fight, and Fall back brings it home. */}
+          {fz && <button class={m.mode.value === O.Attack ? 'on' : ''} aria-pressed={m.mode.value === O.Attack} title="Go there, fighting on the way" onClick={() => m.setMode(O.Attack)}>Attack</button>}
+          {fz && <button class={m.mode.value === O.Move ? 'on' : ''} aria-pressed={m.mode.value === O.Move} title="Go there without stopping to fight" onClick={() => m.setMode(O.Move)}>Move</button>}
+          {!fz && <button disabled={sel < 0} aria-label="Fall back" title="Back to your nearest base, without stopping to fight" onClick={() => m.fallBack()}>Fall back</button>}
+          {!fz && <button disabled={sel < 0 || sel === RULES.reserve || (h.groups[RULES.reserve]?.count ?? 0) === 0} aria-label="Reinforce" title="Everyone in the Reserve joins this army" onClick={() => m.reinforce()}>Reinforce</button>}
           <button disabled={sel < 0} onClick={() => m.hold()}>Hold</button>
           {fz
             ? <button class={m.follow.value ? 'on' : ''} aria-pressed={m.follow.value} aria-label="Follow" title="Your first group goes wherever the hero is sent" onClick={() => m.setFollow(!m.follow.value)}>Follow</button>
@@ -622,7 +640,7 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
         </div>
       )}
       {!aimed && !placing && !site && sel >= 0 && who !== '' && (
-        <div class="hint">{who}: tap the map to {m.mode.value === O.Move ? 'move there without stopping to fight' : 'go there, fighting on the way'}</div>
+        <div class="hint">{who}: {fz ? `tap the map to ${m.mode.value === O.Move ? 'move there without stopping to fight' : 'go there, fighting on the way'}` : 'tap the map or the minimap to send it. It fights what it meets'}</div>
       )}
 
       <Organiser m={m} />

@@ -24,17 +24,17 @@ export function fight(a: Side[], b: Side[], hold: 0 | 1 | -1 = -1): { left: [num
       const x = building ? Math.round(AX - 0.5) * TILE : Math.round((AX + ((i % 3) - 1) * 0.7) * TILE);
       const y = building ? (AY + 2 + 2 * i) * TILE : Math.round((AY + Math.floor(i / 3) * 0.7) * TILE);
       const u = owner === 0 ? spawn(g, s.kind, 0, x, y) : spawn(g, s.kind, 1, W - x, H - y);
-      if (!building) u.group = 3;
+      if (!building) u.group = 2;
       i++;
     }
   };
   put(a, 0);
   put(b, 1);
   const tx = Math.round(AX * TILE), ty = Math.round((AY + 1.5) * TILE);
-  if (hold !== 0) schedule(g, { t: 'order', p: 0, group: 3, mode: O.Attack, x: W - tx, y: H - ty });
-  if (hold !== 1) schedule(g, { t: 'order', p: 1, group: 3, mode: O.Attack, x: tx, y: ty });
+  if (hold !== 0) schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: W - tx, y: H - ty });
+  if (hold !== 1) schedule(g, { t: 'order', p: 1, group: 2, mode: O.Attack, x: tx, y: ty });
   const value = (owner: number) => g.ents
-    .filter((e) => e.owner === owner && (e.group === 3 || (def(e.kind).range > 0 && def(e.kind).building)))
+    .filter((e) => e.owner === owner && (e.group === 2 || (def(e.kind).range > 0 && def(e.kind).building)))
     .reduce((s, e) => s + Math.round((worth(e.kind) * e.hp) / def(e.kind).hp), 0);
   let left: [number, number] = [value(0), value(1)];
   while (g.tick < 1500 && left[0] > 0 && left[1] > 0) {

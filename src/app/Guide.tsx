@@ -1,7 +1,7 @@
 // The unit guide: every unit of both factions, its toy in your colour and the opponent's, what it does, what it
 // beats and what beats it, with its numbers read from the game's own data, so the guide can never go stale.
 import { useState } from 'preact/hooks';
-import { ABILITIES, FACTIONS, FRENZY, UNLOCK, WORK, def, heroDmg, heroHp, techBlurb } from '../sim/data';
+import { ABILITIES, FACTIONS, FRENZY, RULES, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, leaderDmg, leaderHp, techBlurb } from '../sim/data';
 import { C, K, type Faction, type Kind } from '../sim/types';
 import { toyIcon } from './icons';
 import { UnitIcon } from './Hud';
@@ -108,6 +108,29 @@ function TechCard({ kind }: { kind: Kind }) {
   );
 }
 
+/** A Classic hero: what it is for, and its numbers, all from the rules' own data. */
+function LeaderCard({ kind }: { kind: Kind }) {
+  const d = def(kind);
+  const top = RULES.heroLevels;
+  const price = (n: number) => `${heroPrice(n).cost} Blocks · ${heroPrice(n).gas} Batteries`;
+  return (
+    <div class="ucard lcard" data-kind={kind}>
+      <div class="upics">
+        <img src={toyIcon(kind, 0)} alt="" />
+        <img src={toyIcon(kind, 1)} alt="" />
+      </div>
+      <div class="utext">
+        <div class="uname">{d.name}<span class="utag">hero</span>{d.melee && <span class="utag">melee</span>}</div>
+        <div class="ucost">You start with one · a second for {price(1)}, a third for {price(2)}</div>
+        <div class="uline">Leads an army. Its own army, within {tiles(RULES.auraReach)} of it, hits {RULES.auraDmg}% harder and takes {RULES.auraTaken}% less for each of its levels, up to level {top}.</div>
+        <div class="uline"><b>Levels</b> It learns from enemies that fall within {tiles(RULES.heroReach)} of it. Soldiers aim at it only when there is no soldier nearer to aim at.</div>
+        <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[FACTIONS.green.hero === kind ? 'green' : 'dino'].hall).name} after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
+        <div class="ustats">Health {leaderHp(kind, 1)} at level 1, {leaderHp(kind, top)} at level {top} · {leaderDmg(kind, 1)} every {seconds(d.cooldown)}, {leaderDmg(kind, top)} at level {top}{d.melee ? '' : ` · reach ${tiles(d.range)}`} · speed {one(Math.round(((d.speed * 10) / 256) * 10) / 10)} tiles a second</div>
+      </div>
+    </div>
+  );
+}
+
 /** The guide itself. It opens on your own faction; the other is a tap away. */
 export function UnitGuide({ frenzy, me, onBack }: { frenzy: boolean; me: Faction; onBack: () => void }) {
   const [side, setSide] = useState<Faction>(me);
@@ -127,6 +150,8 @@ export function UnitGuide({ frenzy, me, onBack }: { frenzy: boolean; me: Faction
       <p class="unote">Shown in your green and the opponent&rsquo;s tan. Counters go by class (Light, Armoured, Air), so they hold across factions.</p>
       <div class="ulist" data-side={side}>
         {kinds.map((k) => <Card key={k} kind={k} frenzy={frenzy} />)}
+        {!frenzy && <h3 class="usub">Hero</h3>}
+        {!frenzy && <LeaderCard kind={roster.hero} />}
         {!frenzy && <h3 class="usub">Research</h3>}
         {!frenzy && roster.tech.map((k) => <TechCard key={k} kind={k} />)}
       </div>

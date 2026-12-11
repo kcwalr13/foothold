@@ -5,7 +5,7 @@ import { Bot } from '../ai/bot';
 import { FrenzyBot } from '../ai/frenzy';
 import {
   ABILITIES, DEFS, FACTIONS, FRENZY, RULES, UNLOCK, WORK, abilityCd, def, frenzyUnits, frenzyUpgrades, income, isHall, isRefinery, isResearch, isWorker, levelNeeds,
-  researchCost, techBlurb, techLevel, upgradeBlurb, upgradeCosts, upgradeKey,
+  heroPrice, researchCost, techBlurb, techLevel, upgradeBlurb, upgradeCosts, upgradeKey,
   type Ability,
 } from '../sim/data';
 import { collectorsOf, hallOf, heroOf } from '../sim/frenzy';
@@ -21,7 +21,20 @@ import { K, O, TICKS_PER_SEC, TILE, W, type Command, type Entity, type Faction, 
 
 export interface Camera { x: number; y: number; zoom: number }
 
+/** A Classic army's hero, as its card shows it. */
+export interface LeaderInfo {
+  kind: Kind;
+  lvl: number;
+  /** Health and progress to the next level, 0 to 1. */
+  hp: number;
+  xp: number;
+  /** Seconds until it is back (or arrives), 0 while it stands. */
+  back: number;
+}
+
 export interface GroupInfo {
+  /** Classic: the hero that leads this army, standing or on its way back. */
+  leader?: LeaderInfo;
   count: number;
   kinds: { kind: Kind; n: number }[];
   hp: number;
@@ -30,6 +43,9 @@ export interface GroupInfo {
 }
 
 export interface TrainInfo { kind: Kind; queued: number; progress: number; ok: boolean; why: string; repeat: boolean }
+
+/** Classic: the next hero a side can hire, on the card of the first army without one. */
+export interface HireInfo { kind: Kind; cost: number; gas: number; ok: boolean; why: string; army: number }
 export interface BuildInfo { kind: Kind; ok: boolean; why: string }
 export interface ResearchInfo {
   kind: Kind; level: number; max: number; cost: number; gas: number; ok: boolean; why: string;
@@ -39,6 +55,9 @@ export interface ResearchInfo {
   /** 0 to 1 while a level is being researched, else -1. */
   progress: number;
 }
+
+/** How near a place a tap on the minimap must land to be taken as meaning it, in tiles. */
+const SNAP = 9;
 
 const isDinoKind = (kind: number) => FACTIONS.dino.buildings.includes(kind as Kind);
 
@@ -136,6 +155,8 @@ export interface Hud {
   eggMax: number;
   /** What only Frenzy has; null in Classic. */
   frenzy: FrenzyHud | null;
+  /** Classic: the next hero to hire, or null once the side has three. */
+  hire: HireInfo | null;
 }
 
 export interface Toast { id: number; text: string; kind: 'warn' | 'info'; x?: number; y?: number; until: number }
@@ -239,7 +260,7 @@ export class Match {
   hints = false;
   /** When each piece last fired, by id, in `performance.now()` time: the renderer's recoil and muzzle flashes. */
   readonly fired = new Map<number, number>();
-  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null });
+  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null, hire: null });
 
   private acc = 0;
   private last = 0;
@@ -348,6 +369,9 @@ export class Match {
   /** Advances the match by one tick. Also used by tests to run ahead. */
   tick(): void {
     const g = this.g;
+    // Classic: your new units wait at home as the Reserve. (Only a match played from its start says so; one
+    // being resumed has it among its saved orders.)
+    if (!this.frenzy && g.tick === 0) this.issue({ t: 'rally', p: this.me, group: RULES.reserve });
     this.prev.clear();
     for (const e of g.ents) if (e.owner >= 0 && !DEFS[e.kind]!.building) this.prev.set(e.id, { x: e.x, y: e.y });
     for (const bot of this.bots) for (const cmd of bot.think(makeView(g, bot.p))) schedule(g, cmd);
@@ -457,7 +481,10 @@ export class Match {
           break;
         case 'level':
           if (ev.owner === this.me || seen(ev.x, ev.y)) this.fx.push({ t: 'level', x1: ev.x, y1: ev.y, x2: 0, y2: 0, kind: 0, owner: ev.owner, born: now, life: 1300, mode: ev.level });
-          if (ev.owner === this.me) {
+          if (ev.owner === this.me && !this.frenzy) {
+            sfx.play('level', 0.8);
+            this.alert(`lvl${ev.group}:${ev.level}`, `Army ${(ev.group ?? 0) + 1}'s ${this.heroName()} is level ${ev.level}: its army hits ${ev.level * RULES.auraDmg}% harder and takes ${ev.level * RULES.auraTaken}% less`, 'info', ev.x, ev.y, 0);
+          } else if (ev.owner === this.me) {
             sfx.play('level', 0.8);
             const opened = ABILITIES[FACTIONS[pl.faction].hero]!.find((a) => a.level === ev.level);
             this.alert(`lvl${ev.level}`, opened ? `Level ${ev.level}: ${opened.name} is ready` : `Your ${this.heroName()} is level ${ev.level}`, 'info', ev.x, ev.y, 0);
@@ -465,6 +492,12 @@ export class Match {
           break;
         case 'hero':
           if (ev.owner !== this.me) break;
+          if (!this.frenzy) {
+            const army = `Army ${(ev.group ?? 0) + 1}`;
+            if (ev.up) this.alert(`heroup${ev.group}`, `${army}'s ${this.heroName()} is at your ${def(FACTIONS[pl.faction].hall).name}`, 'info', ev.x, ev.y, 0);
+            else this.alert(`herodown${ev.group}`, `${army}'s ${this.heroName()} has fallen: back in ${Math.ceil((ev.back - g.tick) / TICKS_PER_SEC)} s`, 'warn', ev.x, ev.y, 0);
+            break;
+          }
           if (ev.up) this.alert('heroup', `Your ${this.heroName()} is back`, 'info', ev.x, ev.y, 0);
           else if (!pl.out) this.alert('herodown', `Your ${this.heroName()} is down: back in ${Math.ceil((ev.back - g.tick) / TICKS_PER_SEC)} s`, 'warn', ev.x, ev.y, 0);
           break;
@@ -534,15 +567,24 @@ export class Match {
       }
       if (hp < this.groupHp[i]! - 0) this.hurtUntil[i] = g.tick + 15;
       this.groupHp[i] = hp;
+      let leader: LeaderInfo | undefined;
+      if (!this.frenzy && i < RULES.reserve) {
+        const h = us.find((u) => u.lead > 0), b = pl.bench.find((x) => x.group === i);
+        if (h) leader = { kind: h.kind, lvl: h.lvl, hp: h.hp / maxHp(h), xp: h.lvl >= RULES.heroLevels ? 1 : h.xp / (RULES.heroXp * h.lvl), back: 0 };
+        else if (b) leader = { kind: b.kind, lvl: b.lvl, hp: 0, xp: 0, back: Math.max(1, Math.ceil((b.back - g.tick) / TICKS_PER_SEC)) };
+        // The card counts the army, not its hero.
+        if (h) kinds.delete(h.kind);
+      }
       groups.push({
-        count: us.length, hp: max ? hp / max : 0, hurt: g.tick < this.hurtUntil[i]! && us.length > 0, moving,
+        leader,
+        count: us.length - (leader && leader.back === 0 ? 1 : 0), hp: max ? hp / max : 0, hurt: g.tick < this.hurtUntil[i]! && us.length > 0, moving,
         kinds: [...kinds.entries()].sort((a, b) => a[0] - b[0]).map(([kind, n]) => ({ kind, n })),
       });
     }
     if (this.frenzy) {
       this.hud.value = {
         tick: g.tick, blocks: pl.blocks, gas: 0, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally,
-        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(),
+        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(), hire: null,
       };
       return;
     }
@@ -572,6 +614,22 @@ export class Match {
       else if (pl.supply + d.supply * d.brood > pl.cap) why = 'Supply cap reached';
       return { kind, queued, progress, ok: why === '', why, repeat: pl.repeat.includes(kind) };
     });
+    // The next hero: hired at the Headquarters, three at most, each dearer than the last, for the first army without one.
+    let hire: HireInfo | null = null;
+    {
+      const taken = new Set<number>(pl.bench.map((b) => b.group));
+      for (const e of g.ents) if (e.owner === me && e.lead > 0) taken.add(e.lead - 1);
+      if (taken.size < RULES.heroMax) {
+        const price = heroPrice(taken.size);
+        let army = 0;
+        while (taken.has(army)) army++;
+        let why = '';
+        if (!hasBuilt(g, me, f.hall)) why = `Needs ${a(def(f.hall).name)}`;
+        else if (pl.blocks < price.cost) why = 'Not enough Blocks';
+        else if (pl.gas < price.gas) why = 'Not enough Batteries';
+        hire = { kind: f.hero, cost: price.cost, gas: price.gas, ok: why === '', why, army };
+      }
+    }
     const build: BuildInfo[] = f.buildings.map((kind) => {
       const d = def(kind);
       let why = '';
@@ -610,7 +668,7 @@ export class Match {
       else if (e.kind === K.Barracks && e.built && e.queue.length === 0) idleBarracks++;
       else if (isRefinery(e.kind) && e.built && (g.byId.get(e.pile)?.amount ?? 0) > 0 && byHQ(e)) work += RULES.perRefinery;
     }
-    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null };
+    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null, hire };
     const p = this.placing.value;
     if (p) {
       const ok = canPlace(g, me, p.kind, p.tx, p.ty);
@@ -687,6 +745,14 @@ export class Match {
 
   research(kind: Kind): void {
     this.issue({ t: 'research', p: this.me, kind });
+  }
+
+  /** Classic: hires the next hero, for the first army without one. */
+  hireHero(): void {
+    const hire = this.hud.value.hire;
+    if (!hire) return;
+    this.issue({ t: 'train', p: this.me, kind: hire.kind });
+    this.alert('hired', `A ${def(hire.kind).name} is on the way to lead Army ${hire.army + 1}: ${RULES.heroTime / TICKS_PER_SEC} s`, 'info', undefined, undefined, 0);
   }
 
   /** Classic: starts a research item, and says what it will do. */
@@ -826,10 +892,46 @@ export class Match {
     const groups = this.ordered();
     const waits = this.frenzy && groups.includes(this.g.players[this.me]!.rally);
     if (!waits && groupUnits(this.g, this.me, i).length === 0) return false;
-    const mode = this.mode.value === O.Move ? O.Move : O.Attack;
+    // Classic has no Attack and Move to choose between: an army sent somewhere fights what it meets on the way.
+    const mode = this.frenzy && this.mode.value === O.Move ? O.Move : O.Attack;
     for (const k of groups) this.issue({ t: 'order', p: this.me, group: k, mode, x: Math.round(x), y: Math.round(y) });
     this.fx.push({ t: 'ripple', x1: x, y1: y, x2: 0, y2: 0, kind: 0, owner: this.me, born: performance.now(), life: 520, mode });
     return true;
+  }
+
+  /** Classic: the selected army (or the Reserve) goes back to your nearest Headquarters without stopping to fight. */
+  fallBack(): void {
+    const i = this.sel.value;
+    const us = i >= 0 ? groupUnits(this.g, this.me, i) : [];
+    if (us.length === 0) return;
+    const c = centroid(us);
+    let best: Entity | undefined, bestD = Infinity;
+    for (const e of this.g.ents) {
+      if (e.owner !== this.me || !isHall(e.kind) || !e.built) continue;
+      const d = dist(e.x, e.y, c.x, c.y);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    if (!best) return;
+    this.issue({ t: 'order', p: this.me, group: i, mode: O.Move, x: best.x, y: best.y });
+    this.fx.push({ t: 'ripple', x1: best.x, y1: best.y, x2: 0, y2: 0, kind: 0, owner: this.me, born: performance.now(), life: 520, mode: O.Move });
+    this.alert(`back${i}`, `${this.groupName(i)} is falling back to your ${def(best.kind).name}`, 'info', best.x, best.y, 0);
+  }
+
+  /** Classic: everyone in the Reserve joins the selected army, and walks to its hero as one body. */
+  reinforce(): void {
+    const i = this.sel.value, n = this.hud.value.groups[RULES.reserve]?.count ?? 0;
+    if (i < 0 || i >= RULES.reserve || n === 0) return;
+    this.assign(RULES.reserve, i, 0, 0);
+    const led = this.hud.value.groups[i]?.leader?.back === 0;
+    this.alert(`reinf${this.g.tick}`, `${n} from the Reserve ${n === 1 ? 'is' : 'are'} joining Army ${i + 1}${led ? `: on the way to its ${this.heroName()}` : ''}`, 'info', undefined, undefined, 0);
+  }
+
+  /** What a group is called: Classic has three armies and the Reserve. */
+  groupName(i: number): string {
+    return this.frenzy ? `Group ${i + 1}` : i === RULES.reserve ? 'The Reserve' : `Army ${i + 1}`;
   }
 
   assign(from: number, to: number, kind: number, count: number): void {
@@ -1075,7 +1177,39 @@ export class Match {
 
   /** A tap on the minimap: an order when a group is selected, else a camera jump. */
   tapMini(x: number, y: number): void {
-    if (this.placing.value || this.aim.value >= 0 || this.sel.value < 0 || !this.orderTo(x, y)) this.lookAt(x, y);
+    if (this.placing.value || this.aim.value >= 0 || this.sel.value < 0) {
+      this.lookAt(x, y);
+      return;
+    }
+    // Classic: a thumb on the minimap is a rough aim, so a tap near a place goes to the place.
+    const place = this.frenzy ? undefined : this.placeNear(x, y);
+    if (!this.orderTo(place?.x ?? x, place?.y ?? y)) this.lookAt(x, y);
+    else if (place) this.alert(`go${this.sel.value}`, `${this.groupName(this.sel.value)} is heading for ${place.name}`, 'info', place.x, place.y, 0);
+  }
+
+  /** The places an army is sent to by name: every base site and every Watchtower. */
+  places(): { x: number; y: number; name: string }[] {
+    const g = this.g, out: { x: number; y: number; name: string }[] = [];
+    const size = def(FACTIONS[g.players[this.me]!.faction].hall).size;
+    for (const b of g.map.bases) {
+      const whose = b.side === this.me ? 'your' : "the enemy's";
+      out.push({ x: (b.hx + size / 2) * TILE, y: (b.hy + size / 2) * TILE, name: `${whose} ${b.name.toLowerCase()} base` });
+    }
+    for (const e of g.ents) if (e.kind === K.Tower) out.push({ x: e.x, y: e.y, name: 'the Watchtower' });
+    return out;
+  }
+
+  /** The place nearest a point, if one is within a thumb's width on the minimap. */
+  placeNear(x: number, y: number): { x: number; y: number; name: string } | undefined {
+    let best: { x: number; y: number; name: string } | undefined, bestD = SNAP * TILE;
+    for (const p of this.places()) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   /**

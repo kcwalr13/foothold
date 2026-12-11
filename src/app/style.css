@@ -374,3 +374,12 @@ img.toy { display: inline-block; vertical-align: middle; flex-shrink: 0; -webkit
 .grid.tech .tile .cost { justify-content: center; gap: 5px; }
 .ulist .usub { grid-column: 1 / -1; margin: 8px 2px 0; font-size: 15px; font-weight: 900; }
 .tcard .upics { padding-top: 4px; }
+
+/* ---------- Classic: an army's hero on its card, and the Reserve ---------- */
+.group .lead { position: absolute; right: 4px; top: 2px; display: inline-flex; align-items: center; gap: 1px; font-size: 10px; font-weight: 900; color: #8a6a00; }
+.group .lead img.toy { width: 16px; height: 16px; }
+.group .lead.away { opacity: 0.55; color: var(--warn); }
+.group .none.hire { opacity: 1; font-weight: 800; display: flex; flex-direction: column; gap: 1px; }
+.group .none.hire .cost { font-size: 10.5px; }
+.group.empty:has(.hire) { opacity: 0.9; }
+.group.reserve .num { color: var(--ink); opacity: 0.75; }

@@ -1,5 +1,5 @@
 // Game state: creation, entity bookkeeping and small shared helpers.
-import { DEFS, FACTIONS, FRENZY, RULES, def, frenzyUnits, heroHp, isHall, isRefinery, techLevel } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, def, frenzyUnits, heroHp, isHall, isRefinery, leaderHp, techLevel } from './data';
 import { updateFog } from './fog';
 import { fourCorners, twinRidges } from './map';
 import { Nav, dist } from './nav';
@@ -73,6 +73,8 @@ export function turned(g: Game, owner: number, x: number, y: number): { x: numbe
 export function maxHp(e: Entity): number {
   const d = def(e.kind);
   if (e.lvl === 0) return d.hp;
+  // A Classic hero, leading an army, is a leader first and a fighter second: its own numbers, by level.
+  if (e.lead > 0) return leaderHp(e.kind, e.lvl);
   return d.hero ? heroHp(e.kind, e.lvl, e.grit) : isHall(e.kind) ? FRENZY.hallHp : FRENZY.turretHp;
 }
 
@@ -86,7 +88,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0,
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -108,7 +110,7 @@ export function footprintTiles(g: Game, e: Entity): number[] {
 
 function newPlayer(id: number, tiles: number, faction: Faction): Player {
   return {
-    id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], supply: 0, cap: 0, rally: 0, repeat: [],
+    id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
     groups: Array.from({ length: RULES.groups }, () => ({ mode: O.Idle, x: 0, y: 0 })),
     vis: new Uint8Array(tiles), visAir: new Uint8Array(tiles), explored: new Uint8Array(tiles), seen: new Map(),
     stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1 },
@@ -172,6 +174,13 @@ export function createGame(seed: number, map?: GameMap, factions: readonly Facti
       const wy = hq.y + Math.round((k - (RULES.startWorkers - 1) / 2) * 0.5 * TILE);
       spawn(g, f.worker, pl.id, Math.round(wx), wy);
     }
+    // A hero stands ready on the other side of the Headquarters, leading the first army.
+    // (Half a tile off the Headquarters' own line: nothing stands exactly on the line between two tiles.)
+    const hero = spawn(g, f.hero, pl.id, Math.round(hq.x - side * (size / 2 + 1.5) * TILE), hq.y + (pl.id === 1 ? -1 : 1) * (TILE / 2));
+    hero.lvl = 1;
+    hero.lead = 1;
+    hero.group = 0;
+    hero.hp = maxHp(hero);
   }
   if (mode === 'frenzy') {
     // Frenzy: no Workers. Two Turrets stand either side of the base and two Collectors behind it, the hero
@@ -384,6 +393,18 @@ export function hash(g: Game): number {
     mix(p.blocks);
     mix(p.gas);
     mix(p.rally + p.weapons * 8 + p.armour * 64 + (p.faction === 'dino' ? 512 : 0));
+  }
+  // Classic's heroes, the fallen ones waiting to come back, and units on special duty: only where there are any.
+  for (const e of g.ents) {
+    if (e.lead > 0) {
+      mix(e.lead + e.lvl * 8 + 8192);
+      mix(e.xp);
+    }
+    if (e.join || e.guard) mix(e.id + e.join * 131072 + e.guard * 262144);
+  }
+  for (const p of g.players) for (const b of p.bench) {
+    mix(b.kind + b.lvl * 256 + b.group * 4096);
+    mix(b.back);
   }
   // Research beyond Weapons and Armour, and research under way: only a side that has some adds to the
   // checksum, so Frenzy's is unchanged.

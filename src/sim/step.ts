@@ -1,6 +1,6 @@
 // One tick of the rules. Players and the computer opponent act only through commands; everything
 // here runs the same on every device given the same commands.
-import { DEFS, FACTIONS, FRENZY, RULES, def, heroDmg, isHall, isRefinery, isResearch, isWorker, researchCost, researchOf, techLevel } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, def, heroDmg, heroPrice, isHall, isRefinery, isResearch, isWorker, leaderDmg, researchCost, researchOf, techLevel, worth } from './data';
 import { updateFog } from './fog';
 import { castNow, castOk, frenzyDeaths, frenzyMix, frenzyResearch, frenzyTick, frenzyUnlock } from './frenzy';
 import { dist, isqrt } from './nav';
@@ -53,12 +53,18 @@ export class Buckets {
   }
 }
 
-const SCRATCH = new WeakMap<Game, { all: Buckets; mobile: Buckets }>();
+interface Scratch {
+  all: Buckets;
+  mobile: Buckets;
+  /** Classic: the hero that leads each side's each army this tick, by `owner * RULES.groups + army`. */
+  leaders: (Entity | undefined)[];
+}
+const SCRATCH = new WeakMap<Game, Scratch>();
 
-function scratch(g: Game): { all: Buckets; mobile: Buckets } {
+function scratch(g: Game): Scratch {
   let s = SCRATCH.get(g);
   if (!s) {
-    s = { all: new Buckets(g.map.w, g.map.h), mobile: new Buckets(g.map.w, g.map.h) };
+    s = { all: new Buckets(g.map.w, g.map.h), mobile: new Buckets(g.map.w, g.map.h), leaders: new Array(g.players.length * RULES.groups).fill(undefined) };
     SCRATCH.set(g, s);
   }
   return s;
@@ -371,6 +377,7 @@ function tryTrain(g: Game, p: number, kind: Kind, auto: boolean): boolean {
   const d = DEFS[kind];
   // In Frenzy nothing is trained: the base makes its own.
   if (g.mode === 'frenzy') return false;
+  if (pl && kind === FACTIONS[pl.faction].hero) return hireHero(g, p, auto);
   if (!pl || !d || d.building || !FACTIONS[pl.faction].units.includes(kind)) return false;
   const lacks = missing(g, p, d.madeAt ? [d.madeAt, ...d.needs] : d.needs);
   if (lacks) {
@@ -404,6 +411,254 @@ function tryTrain(g: Game, p: number, kind: Kind, auto: boolean): boolean {
     b.queue.push(kind);
   }
   return true;
+}
+
+// ---------------------------------------------------------------- Classic's heroes and armies
+
+/** The hero leading one of a side's armies, if it stands. (During the tick's commands; later the scratch list is quicker.) */
+function leaderNow(g: Game, owner: number, group: number): Entity | undefined {
+  for (const e of g.ents) if (e.owner === owner && e.lead === group + 1 && e.hp > 0) return e;
+  return undefined;
+}
+
+/** A side's finished Headquarters nearest a point; of two as near, the one nearer the middle of the map. */
+function nearestHallTo(g: Game, owner: number, x: number, y: number): Entity | undefined {
+  const mx = (g.map.w * TILE) / 2, my = (g.map.h * TILE) / 2;
+  let best: Entity | undefined, bestD = 1 << 30, bestM = 1 << 30;
+  for (const e of g.ents) {
+    if (e.owner !== owner || !isHall(e.kind) || !e.built || e.hp <= 0) continue;
+    const d = dist(e.x, e.y, x, y), m = dist(e.x, e.y, mx, my);
+    if (d < bestD || (d === bestD && m < bestM)) {
+      best = e;
+      bestD = d;
+      bestM = m;
+    }
+  }
+  return best;
+}
+
+/**
+ * Hires a side's next hero: paid for now, it arrives at a Headquarters after `RULES.heroTime`, at level 1, to
+ * lead the first army that has no hero. A side has three at most, counting the fallen and those on the way.
+ */
+function hireHero(g: Game, p: number, auto: boolean): boolean {
+  const pl = g.players[p]!;
+  const no = (why: string): boolean => {
+    if (!auto) refuse(g, p, why);
+    return false;
+  };
+  const taken = new Set<number>(pl.bench.map((b) => b.group));
+  let hall: Entity | undefined;
+  for (const e of g.ents) {
+    if (e.owner !== p || e.hp <= 0) continue;
+    if (e.lead > 0) taken.add(e.lead - 1);
+    // Two of one side's own may be told apart by id: the older Headquarters is where the hero arrives.
+    if (isHall(e.kind) && e.built && (!hall || e.id < hall.id)) hall = e;
+  }
+  if (taken.size >= RULES.heroMax) return no('Three heroes is the most a side can have');
+  if (!hall) return no(`Needs ${article(def(FACTIONS[pl.faction].hall).name)}`);
+  const price = heroPrice(taken.size);
+  if (pl.blocks < price.cost) return no('Not enough Blocks');
+  if (pl.gas < price.gas) return no('Not enough Batteries');
+  pl.blocks -= price.cost;
+  pl.gas -= price.gas;
+  pl.stats.spent += price.cost + price.gas;
+  let group = 0;
+  while (taken.has(group)) group++;
+  pl.bench.push({ kind: FACTIONS[pl.faction].hero, lvl: 1, group, back: g.tick + RULES.heroTime, x: hall.x, y: hall.y });
+  return true;
+}
+
+/** Stands a hero at a Headquarters' door, on the side that faces the middle of the map. False if there is no room. */
+function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: number }): boolean {
+  const mx = (g.map.w * TILE) / 2, my = (g.map.h * TILE) / 2;
+  const vx = mx - hall.x, vy = my - hall.y;
+  const l = Math.max(1, isqrt(vx * vx + vy * vy));
+  const out = def(hall.kind).radius + Math.trunc(TILE * 0.9);
+  const door = snapOpen(g, hall.x + Math.trunc((vx * out) / l), hall.y + Math.trunc((vy * out) / l), mx, my, hall.owner);
+  if (!door) return false;
+  const u = spawn(g, b.kind, hall.owner, door.x, door.y);
+  u.lvl = b.lvl;
+  u.lead = b.group + 1;
+  u.group = b.group;
+  u.hp = maxHp(u);
+  u.fx = vx;
+  u.fy = vy;
+  g.events.push({ t: 'hero', owner: hall.owner, up: true, x: u.x, y: u.y, back: 0, group: b.group });
+  return true;
+}
+
+/** Heroes that were hired or had fallen come back when their time is up, at the Headquarters nearest where they fell. */
+function heroesReturn(g: Game): void {
+  for (const pl of g.players) {
+    if (pl.bench.length === 0) continue;
+    pl.bench = pl.bench.filter((b) => {
+      if (b.back > g.tick) return true;
+      const hall = nearestHallTo(g, pl.id, b.x, b.y);
+      return !hall || !placeHero(g, hall, b);
+    });
+  }
+}
+
+/** Notes which hero leads which army this tick, and lets old alarms lapse. */
+function muster(g: Game): void {
+  const L = scratch(g).leaders;
+  L.fill(undefined);
+  if (g.mode !== 'classic') return;
+  heroesReturn(g);
+  for (const e of g.ents) if (e.lead > 0 && e.hp > 0 && e.owner >= 0) L[e.owner * RULES.groups + e.lead - 1] = e;
+  for (const pl of g.players) {
+    if (pl.alarms.length > 0) pl.alarms = pl.alarms.filter((a) => g.tick - a.tick < RULES.alarmTicks);
+  }
+}
+
+/** What a unit's hero adds, in percent for each of the hero's levels: nothing unless it is one of that hero's army and near it. */
+function aura(g: Game, e: Entity, per: number): number {
+  if (e.group < 0 || e.group >= RULES.reserve || e.lead > 0 || e.owner < 0) return 0;
+  const h = scratch(g).leaders[e.owner * RULES.groups + e.group];
+  return h && h.hp > 0 && dist(e.x, e.y, h.x, h.y) <= RULES.auraReach ? per * h.lvl : 0;
+}
+
+/** A hero learns from what fell near it. Each level makes it tougher, and its army with it. */
+function learnLeader(g: Game, h: Entity, xp: number): void {
+  if (h.lvl >= RULES.heroLevels) return;
+  h.xp += xp;
+  while (h.lvl < RULES.heroLevels && h.xp >= RULES.heroXp * h.lvl) {
+    h.xp -= RULES.heroXp * h.lvl;
+    const before = maxHp(h);
+    h.lvl++;
+    h.hp += maxHp(h) - before;
+    g.events.push({ t: 'level', owner: h.owner, level: h.lvl, x: h.x, y: h.y, group: h.lead - 1 });
+  }
+  if (h.lvl >= RULES.heroLevels) h.xp = 0;
+}
+
+/**
+ * Classic, after a tick's losses: a fallen hero goes off to come back later, and every enemy hero within reach
+ * of something that fell shares what it was worth as experience. All of it is added up before anyone levels,
+ * so the order things fell in decides nothing.
+ */
+function afterLosses(g: Game, dead: readonly Entity[]): void {
+  const L = scratch(g).leaders;
+  const gain = new Map<Entity, number>();
+  for (const e of dead) {
+    if (e.owner < 0 || e.progress === -1) continue;
+    if (e.lead > 0) {
+      const back = g.tick + RULES.heroBack + RULES.heroBackPer * e.lvl;
+      g.players[e.owner]!.bench.push({ kind: e.kind, lvl: e.lvl, group: e.lead - 1, back, x: e.x, y: e.y });
+      g.events.push({ t: 'hero', owner: e.owner, up: false, x: e.x, y: e.y, back, group: e.lead - 1 });
+    }
+    const w = e.lead > 0 ? 100 * e.lvl : worth(e.kind);
+    if (w <= 0) continue;
+    const near: Entity[] = [];
+    for (let k = 0; k < RULES.reserve; k++) {
+      const h = L[(1 - e.owner) * RULES.groups + k];
+      if (h && h.hp > 0 && dist(h.x, h.y, e.x, e.y) <= RULES.heroReach) near.push(h);
+    }
+    for (const h of near) gain.set(h, (gain.get(h) ?? 0) + Math.trunc(w / near.length));
+  }
+  for (const [h, xp] of gain) learnLeader(g, h, xp);
+}
+
+/** A unit sent to join an army walks to its hero, wherever the hero goes, and falls in when it gets there. */
+function fallIn(g: Game, e: Entity): void {
+  const h = scratch(g).leaders[e.owner * RULES.groups + e.group];
+  if (!h || h.hp <= 0) {
+    e.join = 0;
+    return;
+  }
+  if (dist(e.x, e.y, h.px, h.py) <= RULES.joinReach) {
+    e.join = 0;
+    e.timer = 0;
+    if (!h.arrived && (h.mode === O.Attack || h.mode === O.Move)) {
+      // The army is on the march: it takes the hero's own order.
+      e.mode = h.mode;
+      e.dx = h.dx;
+      e.dy = h.dy;
+      e.arrived = false;
+      e.losTick = -99;
+    } else {
+      e.mode = h.mode === O.Hold ? O.Hold : O.Idle;
+      e.ax = e.x;
+      e.ay = e.y;
+      e.dx = e.x;
+      e.dy = e.y;
+      e.arrived = true;
+    }
+  } else if (g.tick % 10 === 0 || e.arrived) {
+    e.mode = O.Attack;
+    e.dx = h.px;
+    e.dy = h.py;
+    e.arrived = false;
+    e.losTick = -99;
+  }
+}
+
+/** The alarm nearest a unit, of those within its reach: of two as near, the one nearer the middle of the map. */
+function nearestAlarm(g: Game, e: Entity): { x: number; y: number } | undefined {
+  const mx = (g.map.w * TILE) / 2, my = (g.map.h * TILE) / 2;
+  let best: { x: number; y: number } | undefined, bestD = RULES.guardReach + 1, bestM = 1 << 30;
+  for (const a of g.players[e.owner]!.alarms) {
+    const d = dist(e.x, e.y, a.x, a.y), m = dist(a.x, a.y, mx, my);
+    if (d < bestD || (d === bestD && m < bestM)) {
+      best = a;
+      bestD = d;
+      bestM = m;
+    }
+  }
+  return best;
+}
+
+/**
+ * The Reserve is the home guard. A Reserve unit with nothing to do goes to wherever its side's buildings or
+ * Workers are being hurt, fights there, and walks back to its post when the attack is over. One told to hold stays.
+ */
+function guardDuty(g: Game, e: Entity): void {
+  if (e.guard) {
+    const a = nearestAlarm(g, e);
+    if (!a) {
+      if (e.tgt) return;
+      e.guard = 0;
+      e.mode = O.Attack;
+      e.dx = e.gx;
+      e.dy = e.gy;
+      e.arrived = false;
+      e.timer = 0;
+      e.losTick = -99;
+    } else if (g.tick % 10 === 0 && (e.dx !== a.x || e.dy !== a.y)) {
+      e.mode = O.Attack;
+      e.dx = a.x;
+      e.dy = a.y;
+      e.arrived = false;
+      e.losTick = -99;
+    }
+  } else if (e.mode === O.Idle) {
+    const a = nearestAlarm(g, e);
+    if (!a) return;
+    e.guard = 1;
+    e.gx = e.ax;
+    e.gy = e.ay;
+    e.mode = O.Attack;
+    e.dx = a.x;
+    e.dy = a.y;
+    e.arrived = false;
+    e.timer = 0;
+    e.losTick = -99;
+  }
+}
+
+/** Something of a side's was hurt: its Reserve hears of it. Blows close together are one alarm. */
+function raiseAlarm(g: Game, t: Entity): void {
+  const pl = g.players[t.owner]!;
+  for (const a of pl.alarms) {
+    if (dist(a.x, a.y, t.x, t.y) <= TILE * 6) {
+      a.tick = g.tick;
+      return;
+    }
+  }
+  if (pl.alarms.length >= 8) return;
+  const at = snapOpen(g, t.x, t.y, t.x, t.y, t.owner);
+  if (at) pl.alarms.push({ x: at.x, y: at.y, tick: g.tick });
 }
 
 /** Research is queued at its building, like a unit; an item with levels is studied one level at a time. */
@@ -483,6 +738,7 @@ function cmdOrder(g: Game, c: Extract<Command, { t: 'order' }>): void {
       u.dx = u.x;
       u.dy = u.y;
       u.arrived = true;
+      u.guard = 0;
     }
     return;
   }
@@ -506,6 +762,7 @@ function cmdOrder(g: Game, c: Extract<Command, { t: 'order' }>): void {
     u.arrived = false;
     u.losTick = -99;
     u.timer = 0;
+    u.guard = 0;
     if (c.mode === O.Move) u.tgt = 0;
   });
 }
@@ -518,12 +775,18 @@ function cmdAssign(g: Game, c: Extract<Command, { t: 'assign' }>): void {
   const dest = groupUnits(g, c.p, c.to);
   const moved: Entity[] = [];
   for (const u of groupUnits(g, c.p, c.from)) {
+    // A hero stays with the army it leads.
+    if (u.lead > 0) continue;
     if (c.kind && u.kind !== c.kind) continue;
     if (c.count > 0 && moved.length >= c.count) break;
     u.group = c.to;
+    u.guard = 0;
+    u.join = 0;
     moved.push(u);
   }
   if (moved.length === 0) return;
+  // Sent to an army with a hero at its head: they walk to the hero, wherever it goes, before anything else.
+  if (g.mode === 'classic' && leaderNow(g, c.p, c.to)) for (const u of moved) u.join = 1;
   if (dest.length > 0) {
     const mid = centroid(dest, g.map);
     const cen = snapOpen(g, mid.x, mid.y, mid.x, mid.y, c.p);
@@ -658,10 +921,12 @@ export function spawnUnit(g: Game, b: Entity, kind: Kind): void {
       }
     }
   } else {
-    members = groupUnits(g, b.owner, pl.rally);
+    // A hero is not a gathering place: an army's first unit gathers by its building, hero or no hero.
+    members = groupUnits(g, b.owner, pl.rally).filter((m) => m.lead === 0);
     const gs = pl.groups[pl.rally]!;
     if (members.length > 0) {
-      if (members.some((m) => !m.arrived) && gs.mode !== O.Hold) {
+      // (A group that has never been sent anywhere has no destination to follow: Classic checks, Frenzy never needs to.)
+      if (members.some((m) => !m.arrived) && gs.mode !== O.Hold && (gs.mode !== O.Idle || g.mode === 'frenzy')) {
         tx = gs.x;
         ty = gs.y;
       } else {
@@ -1083,6 +1348,8 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
     if (od.building) score += od.range > 0 && o.built ? 0 : TILE * 6;
     else if (o.kind === K.Egg) score += TILE * 5;
     else if (isWorker(o.kind)) score += d.raider ? -TILE * 2 : TILE * 2;
+    // A Classic hero leads from among its army: it is aimed at only when there is no soldier nearer to aim at.
+    else if (o.lead > 0) score += TILE * 5;
     if (pct >= 150) score -= TILE * 2;
     else if (pct <= 50) score += TILE;
     // Two targets equally good: with more than two sides, the one whose side comes first going round from the
@@ -1101,6 +1368,8 @@ function unitStep(g: Game, b: Buckets, e: Entity, pace: readonly number[]): void
   const d = def(e.kind);
   // Stunned: it stands where it is and does nothing.
   if (e.daze > g.tick) return;
+  if (e.join) fallIn(g, e);
+  else if (e.group === RULES.reserve && g.mode === 'classic') guardDuty(g, e);
   const own = speedOf(g, e);
   const pace0 = e.haste > g.tick ? Math.trunc((own * FRENZY.hasteMove) / 100) : own;
   let t = e.tgt ? g.byId.get(e.tgt) : undefined;
@@ -1261,11 +1530,12 @@ function inMap(g: Game, x: number, y: number): boolean {
 function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   const td = def(t.kind);
   // A hero hits as its level and its Might make it; a Frenzy base's Turret (marked by `lvl`) harder than a Classic one.
-  const basis = d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : d.dmg;
+  const basis = by.lead > 0 ? leaderDmg(by.kind, by.lvl) : d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : d.dmg;
   const hit = Math.max(1, Math.trunc((basis * d.vs[td.cls]!) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
-  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg;
-  const down = (td.building ? 100 : 100 - g.players[t.owner]!.armour * RULES.armourStep) - boost(g, t.owner, t.kind).taken;
+  // And a hero helps its own army, while it is near.
+  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg);
+  const down = (td.building ? 100 : 100 - g.players[t.owner]!.armour * RULES.armourStep) - boost(g, t.owner, t.kind).taken - aura(g, t, RULES.auraTaken);
   if (up === 100 && down === 100 && share === 100) return hit;
   // Splash is rounded down for each unit caught in it, so who stands where in the blast decides nothing else.
   if (share !== 100) return Math.max(1, Math.trunc((hit * up * down * share) / 1_000_000));
@@ -1293,6 +1563,7 @@ export function land(g: Game, hits: readonly Hit[]): void {
     const td = def(t.kind);
     if (td.building || isWorker(t.kind)) {
       g.events.push({ t: 'hurt', owner: t.owner, x: t.x, y: t.y, kind: t.kind });
+      if (g.mode === 'classic') raiseAlarm(g, t);
       const st = g.players[t.owner]!.stats;
       if (st.firstAttackTick < 0) st.firstAttackTick = g.tick;
     }
@@ -1403,6 +1674,7 @@ function cleanup(g: Game): void {
       g.byId.delete(e.id);
     }
     if (dead.length === 0) break;
+    if (g.mode === 'classic') afterLosses(g, dead);
     g.ents = g.ents.filter((e) => e.hp > 0);
     if (g.mode !== 'frenzy' || pass === 1 || !frenzyDeaths(g, dead)) break;
   }
@@ -1450,6 +1722,7 @@ export function step(g: Game): void {
   production(g);
   const s = scratch(g);
   if (g.mode === 'frenzy') frenzyTick(g);
+  muster(g);
   s.all.fill(g.ents, (e) => e.owner >= 0 && e.hp > 0);
   workers(g);
   units(g, s.all);

@@ -201,6 +201,28 @@ export interface Entity {
   grit: number;
   /** The tick it was last hurt: mending waits until it has been left alone a while. */
   hurt: number;
+  /** Classic: a hero that leads an army has that army's number here (1 to 3); 0 for everything else. Its level is `lvl`. */
+  lead: number;
+  /** A Classic hero's experience toward its next level. */
+  xp: number;
+  /** 1 while it is on its way to join its army's hero, and takes no other order until it gets there. */
+  join: number;
+  /** 1 while a Reserve unit is out answering an attack on its side's bases; it goes back to (`gx`, `gy`) after. */
+  guard: number;
+  gx: number;
+  gy: number;
+}
+
+/** A Classic hero that has fallen, waiting to come back at a Headquarters. */
+export interface Benched {
+  kind: Kind;
+  lvl: number;
+  /** The army it leads, 0 to 2. */
+  group: number;
+  /** The tick it comes back on, and where it fell. */
+  back: number;
+  x: number;
+  y: number;
 }
 
 export interface GroupState {
@@ -249,6 +271,10 @@ export interface Player {
   armour: number;
   /** Classic's other research, by kind less 100: 1 once studied (`techLevel` reads it). */
   tech: number[];
+  /** Classic: heroes that have fallen and are on their way back. */
+  bench: Benched[];
+  /** Classic: where this side's buildings and Workers were lately hurt. The Reserve answers these by itself. */
+  alarms: { x: number; y: number; tick: number }[];
   supply: number;
   cap: number;
   /** New units join this group. */
@@ -319,9 +345,9 @@ export type GameEvent =
   | { t: 'cast'; owner: number; hero: Kind; slot: number; x1: number; y1: number; x2: number; y2: number; r: number; delay: number }
   /** An ability went off here. */
   | { t: 'blast'; owner: number; hero: Kind; slot: number; x: number; y: number; r: number }
-  | { t: 'level'; owner: number; level: number; x: number; y: number }
-  /** A hero fell (`up` false) or came back. */
-  | { t: 'hero'; owner: number; up: boolean; x: number; y: number; back: number }
+  | { t: 'level'; owner: number; level: number; x: number; y: number; group?: number }
+  /** A hero fell (`up` false) or came back. In Classic `group` says which army's. */
+  | { t: 'hero'; owner: number; up: boolean; x: number; y: number; back: number; group?: number }
   /** A recycled Worker was taken back at a Headquarters, and gave back this many Blocks. */
   | { t: 'recycled'; owner: number; kind: Kind; x: number; y: number; amount: number }
   /** Blocks paid to a side for something it brought down. */

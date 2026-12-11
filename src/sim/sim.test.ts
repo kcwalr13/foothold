@@ -3,13 +3,13 @@ import { fight } from '../../lab/arena';
 import { firstBreak, seatSwap } from '../../lab/fair';
 import { playMatch } from '../../lab/match';
 import { Bot } from '../ai/bot';
-import { DEFS, FACTIONS, RULES, TECH, def, isHall, researchCost, techLevel, worth } from './data';
+import { DEFS, FACTIONS, RULES, TECH, def, isHall, leaderHp, researchCost, techLevel, worth } from './data';
 import { CLASSIC_MAPS, classicMap, twinRidges } from './map';
-import { canPlace, createGame, hash, schedule, spawn, tileIndex, visibleTo } from './state';
+import { canPlace, createGame, hash, maxHp, schedule, spawn, tileIndex, visibleTo } from './state';
 import { step } from './step';
 import { makeView } from './view';
 import { boost, forgetBoosts, speedOf } from './tech';
-import { K, O, TILE, W, type Kind, type Player } from './types';
+import { K, O, TILE, W, type Entity, type Kind, type Player } from './types';
 
 const run = (g: ReturnType<typeof createGame>, n: number) => { for (let i = 0; i < n; i++) step(g); };
 
@@ -505,6 +505,214 @@ describe('supply, recycling and the late game', () => {
         return g.players[0]!.stats.gathered;
       };
       expect(take(true)).toBeGreaterThan(take(false) * 1.12);
+    }
+  });
+});
+
+describe('heroes and armies', () => {
+  type G = ReturnType<typeof createGame>;
+  const heroOf = (g: G, p: number, army = 0) => g.ents.find((e) => e.owner === p && e.lead === army + 1)!;
+  const put = (e: Entity, tx: number, ty: number) => {
+    e.x = e.px = e.ax = e.dx = Math.round(tx * TILE);
+    e.y = e.py = e.ay = e.dy = Math.round(ty * TILE);
+    return e;
+  };
+  const troop = (g: G, p: number, group: number, tx: number, ty: number, kind: Kind = K.Trooper) => {
+    const u = spawn(g, kind, p, Math.round(tx * TILE), Math.round(ty * TILE));
+    u.group = group;
+    return u;
+  };
+
+  it('each side starts with a level 1 hero leading its first army, on open ground on every map, and it takes no supply', () => {
+    for (const { id } of CLASSIC_MAPS) {
+      const g = createGame(1, classicMap(id), ['green', 'dino']);
+      const a = heroOf(g, 0), b = heroOf(g, 1);
+      expect(a.kind).toBe(K.Captain);
+      expect(b.kind).toBe(K.Alpha);
+      for (const h of [a, b]) {
+        expect([h.lvl, h.group, h.hp]).toEqual([1, 0, leaderHp(h.kind, 1)]);
+        expect(g.nav.blockedAt(h.x, h.y)).toBe(false);
+      }
+      // The far side's stands where the near side's would, turned half a circle about its own Headquarters.
+      const hq = (p: number) => g.ents.find((e) => e.owner === p && isHall(e.kind))!;
+      expect([a.x - hq(0).x, a.y - hq(0).y]).toEqual([hq(1).x - b.x, hq(1).y - b.y]);
+      run(g, 1);
+      expect(g.players[0]!.supply).toBe(RULES.startWorkers);
+    }
+  });
+
+  it("a hero's own army, near it, hits harder and takes less, more with each level; another army gets nothing", () => {
+    // Ten Troopers shoot a Barracks, which does not shoot back.
+    const dealt = (group: number, lvl: number) => {
+      const g = createGame(1);
+      const h = put(heroOf(g, 0), 52, 49);
+      h.lvl = lvl;
+      h.mode = O.Hold;
+      for (let i = 0; i < 10; i++) troop(g, 0, group, 55, 46 + i * 0.6).mode = O.Hold;
+      const rax = spawn(g, K.Barracks, 1, 59.5 * TILE, 49.5 * TILE);
+      run(g, 120);
+      return def(K.Barracks).hp - rax.hp;
+    };
+    const plain = dealt(2, 1);
+    expect(plain).toBeLessThan(def(K.Barracks).hp);
+    expect(dealt(0, 1)).toBeGreaterThan(plain);
+    expect(dealt(0, 8)).toBeGreaterThanOrEqual(Math.floor((plain * (100 + 8 * RULES.auraDmg)) / 100) - 10);
+    expect(dealt(2, 8)).toBe(plain);
+    // A Turret shoots a Tank, which takes less in an army whose hero is near.
+    const taken = (group: number, lvl: number) => {
+      const g = createGame(1);
+      const foe = put(heroOf(g, 1), 62.5, 49);
+      foe.lvl = lvl;
+      foe.mode = O.Hold;
+      spawn(g, K.Turret, 0, 55 * TILE, 49 * TILE);
+      const tank = troop(g, 1, group, 59, 49, K.Tank);
+      tank.mode = O.Hold;
+      run(g, 60);
+      return def(K.Tank).hp - tank.hp;
+    };
+    expect(taken(0, 8)).toBeLessThan(taken(2, 8) * 0.9);
+    expect(taken(0, 8)).toBeGreaterThan(0);
+  });
+
+  it('a hero is the last thing a soldier aims at: one with a soldier in reach shoots the soldier', () => {
+    const g = createGame(1);
+    const foe = put(heroOf(g, 1), 58, 49);
+    foe.mode = O.Hold;
+    const man = troop(g, 1, 2, 59.5, 49), mine = troop(g, 0, 2, 55, 49);
+    man.mode = mine.mode = O.Hold;
+    run(g, 12);
+    expect(mine.tgt).toBe(man.id);
+    expect(foe.hp).toBe(leaderHp(K.Captain, 1));
+    // With no soldier there, the hero is shot at like anything else.
+    man.hp = 0;
+    run(g, 12);
+    expect(mine.tgt).toBe(foe.id);
+  });
+
+  it('a hero learns from enemies that fall near it, and each level makes it tougher', () => {
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 54, 49);
+    for (let i = 0; i < 6; i++) troop(g, 0, 0, 55, 47 + i * 0.6, K.Tank);
+    for (let i = 0; i < 12; i++) troop(g, 1, 2, 59, 46 + i * 0.5).mode = O.Hold;
+    const before = h.hp;
+    let levels = 0;
+    for (let i = 0; i < 400; i++) {
+      step(g);
+      levels += g.events.filter((e) => e.t === 'level' && e.owner === 0).length;
+    }
+    // Twelve Troopers are worth 600: 250 of it for level 2, and 350 toward the 500 that level 3 needs.
+    expect(g.ents.filter((e) => e.owner === 1 && e.kind === K.Trooper).length).toBe(0);
+    expect([h.lvl, h.xp, levels]).toEqual([2, 600 - RULES.heroXp, 1]);
+    expect(maxHp(h)).toBe(leaderHp(K.Captain, 2));
+    expect(h.hp).toBeGreaterThan(before - 60);
+    // The other side's hero, far away at home, learnt nothing.
+    expect(heroOf(g, 1).lvl).toBe(1);
+  });
+
+  it('a fallen hero comes back at a Headquarters after a wait, at the level it had, leading the same army', () => {
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 54, 49);
+    h.lvl = 3;
+    h.hp = 0;
+    step(g);
+    expect(g.ents.includes(h)).toBe(false);
+    expect(g.events.some((e) => e.t === 'hero' && !e.up && e.owner === 0)).toBe(true);
+    expect(g.players[0]!.bench).toHaveLength(1);
+    const wait = RULES.heroBack + RULES.heroBackPer * 3;
+    run(g, wait - 2);
+    expect(g.ents.some((e) => e.owner === 0 && e.lead > 0)).toBe(false);
+    run(g, 3);
+    const back = heroOf(g, 0);
+    const hq = g.ents.find((e) => e.owner === 0 && e.kind === K.HQ)!;
+    expect([back.lvl, back.group, back.hp]).toEqual([3, 0, leaderHp(K.Captain, 3)]);
+    expect(Math.hypot(back.x - hq.x, back.y - hq.y)).toBeLessThan(5 * TILE);
+    expect(g.players[0]!.bench).toHaveLength(0);
+  });
+
+  it('a second and a third hero are hired at the Headquarters, each dearer, each for the next army; a fourth is refused', () => {
+    const g = createGame(1);
+    const pl = g.players[0]!;
+    pl.blocks = 5000;
+    pl.gas = 5000;
+    schedule(g, { t: 'train', p: 0, kind: K.Alpha }); // the other faction's
+    schedule(g, { t: 'train', p: 0, kind: K.Captain });
+    run(g, 2);
+    expect([pl.blocks, pl.gas]).toEqual([5000 - RULES.heroPrice[1]![0], 5000 - RULES.heroPrice[1]![1]]);
+    run(g, RULES.heroTime + 2);
+    expect(heroOf(g, 0, 1).lvl).toBe(1);
+    schedule(g, { t: 'train', p: 0, kind: K.Captain });
+    schedule(g, { t: 'train', p: 0, kind: K.Captain });
+    run(g, RULES.heroTime + 4);
+    expect(g.ents.filter((e) => e.owner === 0 && e.lead > 0).map((e) => e.lead).sort()).toEqual([1, 2, 3]);
+    expect(pl.gas).toBe(5000 - RULES.heroPrice[1]![1] - RULES.heroPrice[2]![1]);
+    // A hero cannot be moved to another army.
+    schedule(g, { t: 'assign', p: 0, from: 0, to: 3, kind: 0, count: 0 });
+    run(g, 2);
+    expect(heroOf(g, 0).group).toBe(0);
+  });
+
+  it('reinforcements walk to their hero, wherever it goes, and fall in when they reach it', () => {
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 46, 66);
+    const men = Array.from({ length: 6 }, (_, i) => troop(g, 0, RULES.reserve, 13 + (i % 3), 52 + Math.floor(i / 3)));
+    schedule(g, { t: 'assign', p: 0, from: RULES.reserve, to: 0, kind: 0, count: 0 });
+    run(g, 2);
+    expect(men.every((u) => u.join === 1 && u.group === 0)).toBe(true);
+    run(g, 100);
+    // The hero moves on before they arrive: they change course for where it is now.
+    put(h, 36, 66);
+    run(g, 600);
+    expect(men.every((u) => u.join === 0)).toBe(true);
+    for (const u of men) expect(Math.hypot(u.x - h.x, u.y - h.y)).toBeLessThan(RULES.joinReach + 2 * TILE);
+  });
+
+  it('the Reserve answers an attack on its side by itself and walks back after; units told to hold, and armies, stay put', () => {
+    const g = createGame(1);
+    const guards = Array.from({ length: 5 }, (_, i) => troop(g, 0, RULES.reserve, 13 + i * 0.7, 52));
+    const posts = guards.map((u) => [u.x, u.y]);
+    const army = troop(g, 0, 1, 13, 54), held = troop(g, 0, RULES.reserve, 15, 54);
+    held.mode = O.Hold;
+    // A Barracks out by the natural, and a Runner come to knock it down.
+    const rax = spawn(g, K.Barracks, 0, 34.5 * TILE, 60.5 * TILE);
+    const raider = troop(g, 1, 2, 36.6, 60.5, K.Runner);
+    run(g, 30);
+    expect(rax.hp).toBeLessThan(def(K.Barracks).hp);
+    expect(guards.every((u) => u.guard === 1)).toBe(true);
+    let ticks = 0;
+    while (raider.hp > 0 && ticks++ < 600) step(g);
+    expect(raider.hp).toBeLessThanOrEqual(0);
+    run(g, 600);
+    guards.forEach((u, i) => {
+      expect(u.guard).toBe(0);
+      expect(Math.hypot(u.x - posts[i]![0]!, u.y - posts[i]![1]!)).toBeLessThan(2 * TILE);
+    });
+    for (const u of [army, held]) expect(Math.hypot(u.x - u.ax, u.y - u.ay)).toBeLessThan(TILE);
+    expect(Math.hypot(army.x - 13 * TILE, army.y - 54 * TILE)).toBeLessThan(TILE);
+  });
+
+  it('is fair to both sides: mirrored Reserves, raids and reinforcements stay mirror images', () => {
+    const g = createGame(1);
+    const W = g.map.w * TILE, H = g.map.h * TILE;
+    const both = (kind: Kind, owner: number, group: number, tx: number, ty: number) => {
+      const x = Math.round(tx * TILE), y = Math.round(ty * TILE);
+      const a = spawn(g, kind, owner, x, y), b = spawn(g, kind, 1 - owner, W - x, H - y);
+      a.group = b.group = group;
+    };
+    for (let i = 0; i < 5; i++) both(K.Trooper, 0, RULES.reserve, 13.3 + i * 0.7, 52.3);
+    for (let i = 0; i < 4; i++) both(K.Lancer, 0, RULES.reserve, 13.3 + i * 0.7, 53.3);
+    both(K.Barracks, 0, -1, 34.5, 60.5);
+    for (let i = 0; i < 3; i++) both(K.Runner, 1, 2, 36.6, 59.7 + i * 0.6);
+    for (let t = 0; t < 900; t++) {
+      if (t === 250) for (const p of [0, 1]) schedule(g, { t: 'assign', p, from: RULES.reserve, to: 0, kind: K.Lancer, count: 0 });
+      if (t === 300) {
+        schedule(g, { t: 'order', p: 0, group: 0, mode: O.Attack, x: 30 * TILE, y: 56 * TILE });
+        schedule(g, { t: 'order', p: 1, group: 0, mode: O.Attack, x: W - 30 * TILE, y: H - 56 * TILE });
+      }
+      step(g);
+      const key = (e: Entity, flip: boolean) => `${e.kind}:${flip ? W - e.x : e.x}:${flip ? H - e.y : e.y}:${e.hp}:${e.guard}:${e.join}`;
+      const mine = g.ents.filter((e) => e.owner === 0).map((e) => key(e, false)).sort();
+      const theirs = g.ents.filter((e) => e.owner === 1).map((e) => key(e, true)).sort();
+      expect(theirs, `tick ${g.tick}`).toEqual(mine);
     }
   });
 });

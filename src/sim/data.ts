@@ -417,6 +417,32 @@ export const RULES = {
   /** How far around a held watchtower its holder sees, in tiles, and how close a unit must stand to hold it. */
   towerSight: 11,
   towerReach: t(2.5),
+  // ---- Classic's heroes and armies (M6)
+  /** The group new units wait in, at home: the Reserve. Groups 0 to 2 are the armies a hero can lead. */
+  reserve: 3,
+  /** Heroes a side can have, what the first, second and third cost in Blocks and Batteries, and the ticks one takes to arrive. */
+  heroMax: 3,
+  heroPrice: [[0, 0], [200, 100], [300, 200]] as readonly (readonly [number, number])[],
+  heroTime: 300,
+  /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
+  heroLevels: 8,
+  heroXp: 250,
+  heroReach: t(9),
+  /** Percent more health and harder hits a hero has for each level past the first. */
+  heroHpPer: 12,
+  heroDmgPer: 10,
+  /** A hero's own army, within `auraReach` of it, hits this much harder and takes this much less for each of its levels, in percent. */
+  auraReach: t(8),
+  auraDmg: 3,
+  auraTaken: 2,
+  /** Ticks a fallen hero stays away, and more for each level. */
+  heroBack: 150,
+  heroBackPer: 50,
+  /** A unit sent to join an army walks to its hero, and falls in once it is this near. */
+  joinReach: t(4),
+  /** The Reserve answers an attack on its side's buildings or Workers within this distance, for this long after the last blow. */
+  guardReach: t(45),
+  alarmTicks: 60,
   /** Research: damage gained and damage shed per level of Weapons and Armour in percent, and what each further level adds to the price. */
   weaponStep: 15,
   armourStep: 10,
@@ -649,6 +675,24 @@ export const heroHp = (kind: number, level: number, grit = 0): number =>
   Math.trunc((Math.trunc((DEFS[kind]!.hp * (100 + FRENZY.hpPer * Math.max(0, level - 1))) / 100) * (100 + FRENZY.gritPer * grit)) / 100);
 export const heroDmg = (kind: number, level: number, might = 0): number =>
   Math.trunc((Math.trunc((DEFS[kind]!.dmg * (100 + FRENZY.dmgPer * Math.max(0, level - 1))) / 100) * (100 + FRENZY.mightPer * might)) / 100);
+
+/**
+ * Classic's heroes lead; they are no army by themselves. What each is at level 1: full health and the damage
+ * of one hit (its reach, pace and the rest are its Def's). The toys are Frenzy's Captain and Alpha.
+ */
+export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
+  [K.Captain]: { hp: 420, dmg: 10 },
+  [K.Alpha]: { hp: 560, dmg: 13 },
+};
+export const leaderHp = (kind: number, level: number): number =>
+  Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100);
+export const leaderDmg = (kind: number, level: number): number =>
+  Math.max(1, Math.trunc(((LEADERS[kind]?.dmg ?? DEFS[kind]!.dmg) * (100 + RULES.heroDmgPer * Math.max(0, level - 1))) / 100));
+/** What the next hero costs a side that has had `n` already (alive, fallen or on the way). */
+export const heroPrice = (n: number): { cost: number; gas: number } => {
+  const p = RULES.heroPrice[Math.min(n, RULES.heroPrice.length - 1)]!;
+  return { cost: p[0], gas: p[1] };
+};
 
 /** Experience a hero of this level needs for the next one. */
 export const levelNeeds = (level: number): number => FRENZY.levelXp * level;

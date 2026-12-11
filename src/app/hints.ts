@@ -36,15 +36,23 @@ const HINTS: Hint[] = [
   },
   {
     id: 'groups', mode: 'classic', when: soldiers,
-    text: () => 'New soldiers join Group 1, on the right. Tap the group, then tap the map or the minimap to send it there.',
+    text: (m) => `New soldiers wait at home in the Reserve, on the right, and defend your base by themselves. To send them out, tap Army 1, then Reinforce: they walk to your ${m.heroName()} together.`,
+  },
+  {
+    id: 'march', mode: 'classic', when: (m) => (m.hud.value.groups[0]?.count ?? 0) >= 4,
+    text: () => 'Tap Army 1, then the map or the minimap, to send it. It fights what it meets on the way, and Fall back brings it home.',
   },
   {
     id: 'attacked', mode: 'classic', when: (m) => m.alerted('base') || m.alerted('workers'),
-    text: () => "You're under attack. Tap your group, then tap your base to bring it home. Double-tap a group to jump to it.",
+    text: () => "You're under attack. Your Reserve goes to help by itself. To bring an army home as well, tap it, then Fall back. Double-tap an army to jump to it.",
   },
   {
     id: 'expand', mode: 'classic', when: (m) => m.g.tick >= 3000 && halls(m) === 1,
     text: (m) => `A second base brings in more Blocks and raises your supply. Build a ${def(faction(m).hall).name} on another base site.`,
+  },
+  {
+    id: 'hero2', mode: 'classic', when: (m) => m.hud.value.hire?.army === 1 && m.hud.value.hire.ok && halls(m) >= 2,
+    text: (m) => `A second ${m.heroName()} can lead a second army. Tap Army 2's card to hire one. Heroes level up in battle, and their own army fights better near them.`,
   },
   {
     id: 'spare', mode: 'classic', when: (m) => m.g.tick >= 2400 && m.hud.value.workers > m.hud.value.work + 3,
