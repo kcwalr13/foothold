@@ -140,8 +140,8 @@ const SHOT_SOUND: Partial<Record<number, [Voice, number]>> = {
   [K.Gunship]: ['rattle', 1], [K.Raptor]: ['bite', 1.25], [K.Horn]: ['bite', 0.8], [K.Rex]: ['bite', 0.55],
   [K.Alpha]: ['bite', 0.7], [K.Bronto]: ['stomp', 1], [K.Ptero]: ['screech', 1],
   [K.Sentry]: ['zip', 0.8], [K.Giant]: ['cannon', 0.9],
-  [K.Swordsman]: ['bite', 1.9], [K.Pikeman]: ['bite', 1.5], [K.Knight]: ['bite', 1.1], [K.Champion]: ['bite', 1.0], [K.Archer]: ['zip', 1.3],
-  [K.Castle]: ['zip', 1.1], [K.Bastion]: ['zip', 0.7], [K.Catapult]: ['mortar', 0.8], [K.Dragon]: ['spit', 0.5],
+  [K.Swordsman]: ['clang', 1], [K.Pikeman]: ['clang', 0.85], [K.Knight]: ['clang', 0.7], [K.Champion]: ['clang', 0.6], [K.Archer]: ['twang', 1],
+  [K.Castle]: ['twang', 0.9], [K.Bastion]: ['twang', 0.6], [K.Catapult]: ['mortar', 0.8], [K.Dragon]: ['roar', 1],
 };
 
 export interface Hud {

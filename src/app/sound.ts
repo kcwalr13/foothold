@@ -2,12 +2,13 @@
 // noise through a filter or a tone that slides, kept small and toy-like: pops and thumps, not war films.
 // Nothing here touches the rules; the match tells it what happened and where.
 
-type Voice = 'rifle' | 'zip' | 'rocket' | 'cannon' | 'mortar' | 'flak' | 'rattle' | 'bite' | 'stomp' | 'screech' | 'spit'
+type Voice = 'rifle' | 'zip' | 'rocket' | 'cannon' | 'mortar' | 'flak' | 'rattle' | 'bite' | 'stomp' | 'screech' | 'spit' | 'clang' | 'twang' | 'roar'
   | 'boom' | 'crash' | 'ready' | 'ding' | 'horn' | 'level' | 'coin' | 'whoosh' | 'blast' | 'win' | 'lose' | 'tap';
 
 /** The shortest gap between two of the same sound, in milliseconds: a hundred rifles make a crackle, not a roar. */
 const GAP: Record<Voice, number> = {
   rifle: 45, zip: 45, rocket: 90, cannon: 110, mortar: 140, flak: 70, rattle: 90, bite: 60, stomp: 160, screech: 160, spit: 70,
+  clang: 60, twang: 50, roar: 180,
   boom: 140, crash: 120, ready: 200, ding: 300, horn: 2500, level: 400, coin: 120, whoosh: 150, blast: 150, win: 0, lose: 0, tap: 40,
 };
 
@@ -124,6 +125,10 @@ class Sfx {
       case 'stomp': tone(0, 0.28, 'sine', 90, 35, 0.8); noise(0, 0.2, 'lowpass', 500, 120, 0.7, 0.45); break;
       case 'screech': tone(0, 0.12, 'triangle', 1400, 900, 0.18); break;
       case 'spit': noise(0, 0.08, 'highpass', 2500, 1200, 0.8, 0.35); tone(0, 0.05, 'sine', 700, 400, 0.1); break;
+      // Steel on steel: a bright ring that dies quickly. A bowstring: a pluck that drops. A Dragon's breath: a rush of fire.
+      case 'clang': tone(0, 0.09, 'triangle', 1900, 1750, 0.14); tone(0, 0.06, 'square', 2900, 2700, 0.04); noise(0, 0.025, 'highpass', 4000, 3000, 0.8, 0.2); break;
+      case 'twang': tone(0, 0.07, 'triangle', 520, 300, 0.16); noise(0.03, 0.05, 'bandpass', 3000, 1800, 1.2, 0.18); break;
+      case 'roar': noise(0, 0.42, 'bandpass', 500, 1500, 0.9, 0.55); tone(0, 0.3, 'sawtooth', 120, 70, 0.12); break;
       case 'boom': noise(0, 0.7, 'lowpass', 700, 90, 0.6, 0.9); tone(0, 0.45, 'sine', 110, 32, 0.6); break;
       case 'crash': noise(0, 0.32, 'bandpass', 900, 300, 0.9, 0.6); tone(0, 0.25, 'sine', 95, 40, 0.4); break;
       case 'ready': tone(0, 0.08, 'sine', 660, 880, 0.25); break;
