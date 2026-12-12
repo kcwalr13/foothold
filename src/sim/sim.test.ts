@@ -1392,6 +1392,15 @@ describe('fog of war', () => {
   });
 });
 
+describe('the opponent finishes what it starts', () => {
+  it('searches every enemy base site: a last Nest on the fifth site of Three Roads is found, and the match ends', () => {
+    // This match once ran to the 30-minute limit: the winner walked four of the loser's five sites, over and over.
+    const r = playMatch(232025, { level: 1 }, { level: 1 }, 18000, undefined, ['green', 'dino'], 'roads');
+    expect(r.winner).toBe(0);
+    expect(r.ticks).toBeLessThan(9000);
+  }, 60000);
+});
+
 describe('determinism', () => {
   it('the same seed and commands give the identical match', () => {
     const a = playMatch(42, { plan: 'standard' }, { plan: 'greedy' }, 4000);

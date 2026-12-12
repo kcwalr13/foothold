@@ -1005,7 +1005,8 @@ export class Bot {
       if (hq) return { x: hq.x, y: hq.y };
       const other = known.sort((a, b) => d2(a, from) - d2(b, from))[0];
       if (other) return { x: other.x, y: other.y };
-      const order2 = climb ? [theirs[0]!, theirs[1]!, theirs[2]!, theirs[3]!] : [theirs[1]!, theirs[2]!, theirs[3]!];
+      // Every site on the enemy's side, however many the map has: a last hall on a fifth site must be found too.
+      const order2 = climb ? theirs : theirs.slice(1);
       for (const s of order2) {
         if (!this.visited.has(s.id)) return this.siteCentre(s);
       }

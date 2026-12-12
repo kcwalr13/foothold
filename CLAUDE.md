@@ -239,7 +239,9 @@ most three taste questions.
   (`frontAt`: a detachment goes for another base), and an opponent that can't win back a match concedes it (a
   `concede` command, Classic only; two sides conceding on the same tick both lose, `winner` -2). It studies research for
   what it has most of (the `wanted` list in `think`, at a building with nothing else to study), recycles the Workers
-  beyond its jobs once its supply bar is full, and puts a fifth hall down near home for the room.
+  beyond its jobs once its supply bar is full, and puts a fifth hall down near home for the room. With no enemy
+  building known it walks every site on the enemy's side (`pickTarget`): Three Roads and Crossroads have five a
+  side, and when it walked only four a last hall on the fifth was never found and the match never ended.
 - Frenzy's opponent is `FrenzyBot` (`src/ai/frenzy.ts`), under the same rule: a `View` in, commands out. Its
   bents are `swarm`, `heavy` and `air`; it counter-picks its mix from what it has seen, keeps new units at
   home as a reserve while its army is out, and picks whom to go for by who is hurt and who is near, not by
