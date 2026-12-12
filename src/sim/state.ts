@@ -90,7 +90,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999,
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -157,7 +157,7 @@ export function createGame(seed: number, map?: GameMap, factions: readonly Facti
   // Classic's camps: the guards of each, a camp and its twin in the same order, so that what has the same place
   // on either side has ids in the same order too.
   if (mode === 'classic') for (const c of map.camps) {
-    const camp: Camp = { id: g.camps.length, x: c.tx * TILE + TILE / 2, y: c.ty * TILE + TILE / 2, tier: c.tier, turn: c.turn, left: 0, harm: g.players.map(() => 0), taken: -1 };
+    const camp: Camp = { id: g.camps.length, x: c.tx * TILE + TILE / 2, y: c.ty * TILE + TILE / 2, tier: c.tier, turn: c.turn, left: 0, harm: g.players.map(() => 0), taken: -1, wake: 0 };
     g.camps.push(camp);
     const sign = c.turn === 2 ? -1 : 1;
     for (const gd of GUARDS[c.tier]!) {
@@ -431,6 +431,7 @@ export function hash(g: Game): number {
   // Classic's camps and flags: a match with neither (every Frenzy round) keeps the checksum it had.
   for (const c of g.camps) {
     mix(c.left + (c.taken + 2) * 16 + 32768);
+    mix(c.wake);
     for (const v of c.harm) mix(v);
   }
   if (g.mode === 'classic') for (const e of g.ents) if (e.kind === K.Tower) mix(e.lvl + e.xp * 8 + 65536);

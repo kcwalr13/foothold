@@ -861,40 +861,59 @@ describe('camps and flags', () => {
     expect(createGame(1, undefined, ['green', 'dino', 'green', 'dino']).camps.length).toBe(0);
   });
 
-  it('guards shoot what comes within reach, but nobody goes looking for them unasked', () => {
+  it('guards keep to themselves until an army is sent at them: nobody is shot for walking by, and nobody goes looking for them unasked', () => {
     const g = createGame(1);
     const c = g.camps[0]!;
-    // Idle soldiers a dozen tiles off stay where they are, and nobody is hurt.
-    const men = army(g, 0, 4, c.x / TILE + 13, c.y / TILE - 2);
+    // Soldiers standing right beside the camp are left alone, and leave it alone.
+    const men = army(g, 0, 4, c.x / TILE + 4, c.y / TILE - 2);
     const at = men.map((e) => e.x);
-    run(g, 60);
+    run(g, 80);
     expect(men.map((e) => e.x)).toEqual(at);
     expect(men.every((e) => e.hp === def(K.Trooper).hp)).toBe(true);
     expect(guardsOf(g, 0).every((e) => e.hp === def(e.kind).hp)).toBe(true);
-    // One that wanders within a guard's reach is shot at, and shoots back.
-    const stray = spawn(g, K.Trooper, 0, c.x + 4 * TILE, c.y - TILE);
-    stray.group = 3;
-    run(g, 30);
-    expect(stray.hp).toBeLessThan(def(K.Trooper).hp);
-    expect(guardsOf(g, 0).some((e) => e.hp < def(e.kind).hp)).toBe(true);
-    expect(men.map((e) => e.x)).toEqual(at);
-    // Sent to the camp, they go and take it on.
-    schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: c.x, y: c.y });
+    // Sent somewhere else nearby (further from the chest than a camp's own ground), they still leave it alone.
+    schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: c.x + 6 * TILE, y: c.y - 5 * TILE });
     run(g, 80);
+    expect(guardsOf(g, 0).every((e) => e.hp === def(e.kind).hp)).toBe(true);
+    expect(c.wake).toBe(0);
+    // Sent to the camp, they take it on; the guards wake and shoot back; soldiers of the same side standing
+    // near are shot at too, and turn on the guards themselves.
+    const idle = spawn(g, K.Trooper, 0, c.x - 4 * TILE, c.y + 3 * TILE);
+    idle.group = 3;
+    schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: c.x, y: c.y });
+    run(g, 60);
     expect(men.some((e) => g.byId.get(e.tgt)?.camp === 1)).toBe(true);
-    // Guards leave Workers and buildings alone, and a Turret leaves guards alone.
+    expect(c.wake).toBeGreaterThan(g.tick);
+    run(g, 60);
+    expect(guardsOf(g, 0).some((e) => e.hp < def(e.kind).hp) || c.left < 3).toBe(true);
+    expect(men.some((e) => e.hp < def(K.Trooper).hp) || idle.hp < def(K.Trooper).hp).toBe(true);
+    // Left alone again, the guards go back to sleep.
     const h = createGame(1), d = h.camps[0]!;
+    const one = spawn(h, K.Trooper, 0, d.x + 5 * TILE, d.y - 2 * TILE);
+    one.group = 2;
+    one.hp = 100000;
+    schedule(h, { t: 'order', p: 0, group: 2, mode: O.Attack, x: d.x, y: d.y });
+    run(h, 60);
+    expect(d.wake).toBeGreaterThan(h.tick);
+    schedule(h, { t: 'order', p: 0, group: 2, mode: O.Move, x: d.x + 30 * TILE, y: d.y - 2 * TILE });
+    run(h, RULES.campAwake + 80);
+    expect(h.tick).toBeGreaterThan(d.wake);
+    const hp = one.hp;
+    run(h, 30);
+    expect(one.hp).toBe(hp);
+    // Guards leave Workers and buildings alone even when woken, and a Turret leaves guards alone.
     const worker = spawn(h, K.Worker, 0, d.x + 3 * TILE, d.y - TILE), turret = spawn(h, K.Turret, 0, d.x + 4 * TILE, d.y + 3 * TILE);
+    d.wake = h.tick + 200;
     run(h, 60);
     expect([worker.hp, turret.hp]).toEqual([def(K.Worker).hp, def(K.Turret).hp]);
-    expect(guardsOf(h, 0).every((e) => e.hp === def(e.kind).hp)).toBe(true);
     // Every weapon does a guard its plain harm: a Lancer's shot is worth 40% against other light things.
-    const lancer = spawn(h, K.Lancer, 0, d.x + 5 * TILE, d.y - 2 * TILE);
-    lancer.mode = O.Hold;
+    const k = createGame(1), f = k.camps[0]!;
+    const lancer = spawn(k, K.Lancer, 0, f.x + 5 * TILE, f.y - 2 * TILE);
+    lancer.group = 2;
     lancer.hp = 100000;
-    const sentry = guardsOf(h, 0).find((e) => e.kind === K.Sentry)!;
-    for (let i = 0; i < 60 && guardsOf(h, 0).every((e) => e.hp === def(e.kind).hp); i++) step(h);
-    expect(def(sentry.kind).hp - Math.min(...guardsOf(h, 0).map((e) => e.hp))).toBe(def(K.Lancer).dmg);
+    schedule(k, { t: 'order', p: 0, group: 2, mode: O.Attack, x: f.x, y: f.y });
+    for (let i = 0; i < 80 && guardsOf(k, 0).every((e) => e.hp === def(e.kind).hp); i++) step(k);
+    expect(def(K.Sentry).hp - Math.min(...guardsOf(k, 0).map((e) => e.hp))).toBe(def(K.Lancer).dmg);
   });
 
   it('when the last guard falls the chest goes to the side that did the most harm, and a hero that was there learns from every guard', () => {

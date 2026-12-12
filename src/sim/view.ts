@@ -2,7 +2,7 @@
 // so it plays under the same fog of war as a person.
 import { def, isWorker, leaderHp, RULES, worth } from './data';
 import { canPlace, onLayer, researchBlock, visibleTo, type Game } from './state';
-import { K, type Entity, type Faction, type GameMap, type Ghost, type GroupState, type Kind, type Mode } from './types';
+import { K, type Camp, type Entity, type Faction, type GameMap, type Ghost, type GroupState, type Kind, type Mode } from './types';
 
 export interface View {
   mode: Mode;
@@ -33,6 +33,10 @@ export interface View {
   ghosts: readonly Ghost[];
   /** Blocks piles. The map itself is common knowledge. */
   piles: readonly Entity[];
+  /** Classic's camps: where each is, how well guarded, how many guards stand and who took its chest. Common knowledge, like the map. */
+  camps: readonly Camp[];
+  /** Classic's Watchtowers: whose flag each flies (-1 for none) and whether a camp still guards it. Common knowledge too. */
+  towers: readonly { x: number; y: number; flag: number; guarded: boolean }[];
   /** Battery packs; `site` is the Refinery standing on one, or 0. */
   cells: readonly Entity[];
   map: GameMap;
@@ -77,7 +81,9 @@ export function makeView(g: Game, p: number): View {
   for (const ev of g.events) if (ev.t === 'hurt' && ev.owner === p) hurt.push({ x: ev.x, y: ev.y, kind: ev.kind });
   return {
     mode: g.mode, tick: g.tick, p, faction: pl.faction, foe: g.players[(p + 1) % g.players.length]!.faction, blocks: pl.blocks, gas: pl.gas, weapons: pl.weapons, armour: pl.armour, tech: pl.tech, supply: pl.supply, cap: pl.cap, rally: pl.rally, repeat: pl.repeat, groups: pl.groups,
-    own, enemies, ghosts: [...pl.seen.values()], piles, cells, map: g.map, hurt, vis: pl.vis, explored: pl.explored,
+    own, enemies, ghosts: [...pl.seen.values()], piles, cells, camps: g.camps,
+    towers: g.mode === 'classic' ? g.ents.filter((e) => e.kind === K.Tower).map((e) => ({ x: e.x, y: e.y, flag: e.lvl - 1, guarded: e.site > 0 && g.camps[e.site - 1]!.left > 0 })) : [],
+    map: g.map, hurt, vis: pl.vis, explored: pl.explored,
     canPlace: (kind, tx, ty) => canPlace(g, p, kind, tx, ty),
     researchWhy: (kind) => researchBlock(g, p, kind),
     blocked: (tx, ty) => g.nav.isBlocked(tx, ty),

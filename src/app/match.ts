@@ -157,6 +157,8 @@ export interface Hud {
   frenzy: FrenzyHud | null;
   /** Classic: the next hero to hire, or null once the side has three. */
   hire: HireInfo | null;
+  /** Classic: Watchtowers flying your flag. */
+  flags: number;
 }
 
 export interface Toast { id: number; text: string; kind: 'warn' | 'info'; x?: number; y?: number; until: number }
@@ -260,7 +262,7 @@ export class Match {
   hints = false;
   /** When each piece last fired, by id, in `performance.now()` time: the renderer's recoil and muzzle flashes. */
   readonly fired = new Map<number, number>();
-  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null, hire: null });
+  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null, hire: null, flags: 0 });
 
   private acc = 0;
   private last = 0;
@@ -513,6 +515,26 @@ export class Match {
             this.hear('coin', ev.x, ev.y, 1, 0.6);
           }
           break;
+        case 'loot': {
+          const mine = ev.owner === this.me || ev.owner === -2;
+          const share = ev.owner === -2 ? 2 : 1;
+          if (mine) {
+            const what = `${Math.trunc(ev.blocks / share)} Blocks${ev.gas > 0 ? ` and ${Math.trunc(ev.gas / share)} Batteries` : ''}`;
+            this.alert(`loot${ev.camp}`, ev.owner === -2 ? `The chest is shared: ${what} each` : `The chest is yours: ${what}`, 'info', ev.x, ev.y, 0);
+            this.fx.push({ t: 'coin', x1: ev.x, y1: ev.y, x2: 0, y2: 0, kind: 0, owner: this.me, born: now, life: 1400, mode: Math.trunc(ev.blocks / share) });
+            sfx.play('ding', 0.9);
+          } else this.alert(`loot${ev.camp}`, 'The enemy has taken a camp and its chest', 'info', ev.x, ev.y, 0);
+          break;
+        }
+        case 'flag':
+          if (ev.owner === this.me) {
+            this.alert('flag', `Your flag is up on the Watchtower: ${RULES.flagPay} Blocks every ${RULES.flagEvery / 10} seconds`, 'info', ev.x, ev.y, 0);
+            sfx.play('ding', 0.8);
+          } else this.alert('flagLost', ev.was === this.me ? 'The enemy has taken your Watchtower' : 'The enemy has raised a flag on a Watchtower', 'warn', ev.x, ev.y, 0);
+          break;
+        case 'pay':
+          if (ev.owner === this.me && seen(ev.x, ev.y)) this.fx.push({ t: 'coin', x1: ev.x, y1: ev.y, x2: 0, y2: 0, kind: 0, owner: ev.owner, born: now, life: 900, mode: ev.amount });
+          break;
         case 'out':
           if (ev.owner !== this.me) this.alert(`out${ev.owner}`, `${SIDES[ev.owner]} is out${ev.by === this.me ? ': your doing' : ''}`, 'info', undefined, undefined, 0);
           break;
@@ -584,7 +606,7 @@ export class Match {
     if (this.frenzy) {
       this.hud.value = {
         tick: g.tick, blocks: pl.blocks, gas: 0, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally,
-        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(), hire: null,
+        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(), hire: null, flags: 0,
       };
       return;
     }
@@ -668,7 +690,7 @@ export class Match {
       else if (e.kind === K.Barracks && e.built && e.queue.length === 0) idleBarracks++;
       else if (isRefinery(e.kind) && e.built && (g.byId.get(e.pile)?.amount ?? 0) > 0 && byHQ(e)) work += RULES.perRefinery;
     }
-    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null, hire };
+    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null, hire, flags: g.ents.reduce((n, e) => n + (e.kind === K.Tower && e.lvl === me + 1 ? 1 : 0), 0) };
     const p = this.placing.value;
     if (p) {
       const ok = canPlace(g, me, p.kind, p.tx, p.ty);
@@ -1187,7 +1209,7 @@ export class Match {
     else if (place) this.alert(`go${this.sel.value}`, `${this.groupName(this.sel.value, true)} is heading for ${place.name}`, 'info', place.x, place.y, 0);
   }
 
-  /** The places an army is sent to by name: every base site and every Watchtower. */
+  /** The places an army is sent to by name: every base site, every Watchtower and every camp still guarded. */
   places(): { x: number; y: number; name: string }[] {
     const g = this.g, out: { x: number; y: number; name: string }[] = [];
     const size = def(FACTIONS[g.players[this.me]!.faction].hall).size;
@@ -1195,7 +1217,9 @@ export class Match {
       const whose = b.side === this.me ? 'your' : "the enemy's";
       out.push({ x: (b.hx + size / 2) * TILE, y: (b.hy + size / 2) * TILE, name: `${whose} ${b.name.toLowerCase()} base` });
     }
-    for (const e of g.ents) if (e.kind === K.Tower) out.push({ x: e.x, y: e.y, name: 'the Watchtower' });
+    for (const e of g.ents) if (e.kind === K.Tower) out.push({ x: e.x, y: e.y, name: e.site > 0 && g.camps[e.site - 1]!.left > 0 ? 'the Watchtower, past its guards' : 'the Watchtower' });
+    // A camp still guarded: sent there, an army takes it on.
+    for (const c of g.camps) if (c.taken === -1) out.push({ x: c.x, y: c.y, name: ['the small camp', 'the camp', 'the big camp'][c.tier]! });
     return out;
   }
 

@@ -73,6 +73,13 @@ export interface BotOptions {
 interface Pt { x: number; y: number }
 interface Step { kind: Kind; refineries: number; after: number; bases?: number }
 
+/**
+ * Errands on the map, for an army that is waiting at home: from when, how big an army (in what it cost) each tier of
+ * camp wants (a Dino Pack's more: a Tin Giant's blast finds dinosaurs crowding it), how big a flag wants, and the
+ * biggest camp each level will try (Easy only the small ones).
+ */
+const ERRAND = { from: 1500, need: { green: [350, 900, 1800], dino: [450, 1100, 2400] }, flag: 250, tiers: [0, 2, 2, 2] } as const;
+
 const ARMY = 0, RAID = 1, SCOUT = 2;
 const d2 = (a: Pt, b: Pt) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
 const within = (a: Pt, b: Pt, tiles: number) => d2(a, b) <= tiles * TILE * tiles * TILE;
@@ -1020,6 +1027,27 @@ export class Bot {
       if (onLayer(v, v.vis, c) && !v.ghosts.some((gh) => within(gh, c, 5))) this.visited.add(s.id);
     }
 
+    // The map's camps and Watchtowers on this side's half are errands for an army with nothing better to do:
+    // the nearest camp it is strong enough to take, or the nearest Watchtower that could fly its flag and doesn't.
+    let errand: Pt | undefined;
+    if (v.camps.length > 0 && !trick && t >= ERRAND.from && t - this.threatSeen > 300) {
+      const home = this.siteCentre(mine[0]!), away = this.siteCentre(theirs[0]!);
+      const ours = (at: Pt) => d2(at, home) < d2(at, away);
+      let best = 1 << 30;
+      const offer = (at: Pt) => {
+        const d = d2(at, armyCen);
+        if (d < best) {
+          best = d;
+          errand = at;
+        }
+      };
+      for (const c of v.camps) {
+        if (c.taken !== -1 || !ours(c) || c.tier > ERRAND.tiers[this.level]! || armyValue < ERRAND.need[v.faction][c.tier]!) continue;
+        offer({ x: c.x, y: c.y });
+      }
+      for (const tw of v.towers) if (tw.flag !== p && !tw.guarded && ours(tw) && armyValue >= ERRAND.flag) offer({ x: tw.x, y: tw.y });
+    }
+
     if (army.length > 0) {
       if (this.state !== 'defend' && threatPower >= 60 && ownNear + 100 >= threatPower * 0.6
         && (this.state !== 'attack' || threatPower >= 250 || d2(armyCen, stage) < d2(armyCen, this.target ?? stage))) {
@@ -1069,6 +1097,11 @@ export class Bot {
             if (this.firstAttack < 0) this.firstAttack = t;
             // A big army opens a second front: a detachment goes for another base at the same time.
             if (this.level >= 1 && !trick && armyValue >= (this.level === 2 ? 700 : 1000)) this.frontAt = t;
+          } else if (errand) {
+            if (t - this.lastOrder >= 100) {
+              order(ARMY, O.Attack, errand);
+              this.lastOrder = t;
+            }
           } else if (t - this.lastOrder >= 100 && army.some((e) => !within(e, stage, 6))) {
             order(ARMY, O.Attack, stage);
             this.lastOrder = t;

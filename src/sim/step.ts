@@ -1357,17 +1357,17 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
     if (d.vs[od.cls] === 0) return;
     // Guards shoot soldiers and heroes: not Workers, eggs or buildings. And no building shoots at a guard.
     if (e.owner < 0 ? od.building || isWorker(o.kind) || o.kind === K.Egg : o.camp > 0 && d.building) return;
+    // Nobody goes looking for a camp's guards unasked: a unit takes one on only when it has been sent to that
+    // camp to fight, or when a guard has just hurt it.
+    if (o.camp > 0 && e.owner >= 0 && g.tick - e.riled > RULES.campRile) {
+      const c = g.camps[o.camp - 1]!;
+      if (e.mode !== O.Attack || Math.abs(e.dx - c.x) > RULES.campNear || Math.abs(e.dy - c.y) > RULES.campNear) return;
+    }
     // Every weapon takes a Classic hero, and a camp's guard, at face value: none is drawn to it or put off by what it is made of.
     const pct = o.lead > 0 || o.camp > 0 ? 100 : d.vs[od.cls]!;
     if (!wasVisibleTo(g, e.owner, o)) return;
     const dd = gap(e, d, o, o.px, o.py);
     if (dd > reachThen(g, e, o, d) + extra || dd < d.minRange) return;
-    // Nobody goes looking for a camp's guards unasked: a unit takes one on only when it is already within its
-    // reach, when it has just been hurt (by them, most likely), or when it has been sent to that camp to fight.
-    if (o.camp > 0 && e.owner >= 0 && dd > reachThen(g, e, o, d) && g.tick - e.hurt > RULES.campRile) {
-      const c = g.camps[o.camp - 1]!;
-      if (e.mode !== O.Attack || Math.abs(e.dx - c.x) > RULES.campNear || Math.abs(e.dy - c.y) > RULES.campNear) return;
-    }
     let score = dd;
     if (od.building) score += od.range > 0 && o.built ? 0 : TILE * 6;
     else if (o.kind === K.Egg) score += TILE * 5;
@@ -1597,7 +1597,12 @@ export function land(g: Game, hits: readonly Hit[]): void {
   const n = g.players.length;
   for (const { t, dmg, by } of hits) {
     // Harm done to a camp's guards is kept by side: its chest goes to the side that did the most.
-    if (t.camp > 0 && by >= 0) g.camps[t.camp - 1]!.harm[by]! += Math.max(0, Math.min(dmg, t.hp));
+    if (t.camp > 0 && by >= 0) {
+      const c = g.camps[t.camp - 1]!;
+      c.harm[by]! += Math.max(0, Math.min(dmg, t.hp));
+      c.wake = g.tick + RULES.campAwake;
+    }
+    if (by < 0) t.riled = g.tick;
     t.hp -= dmg;
     t.hurt = g.tick;
     const td = def(t.kind);
@@ -1647,8 +1652,12 @@ function shooting(g: Game, b: Buckets): void {
         t = undefined;
         e.tgt = 0;
       }
-      // A guard looks again every second: it aims at a hero only while there is no soldier to aim at.
-      if (e.camp > 0 ? g.tick % 10 === 0 : !t && g.tick % 2 === 0) e.tgt = acquire(g, b, e, d, 0);
+      // A guard keeps to itself until its camp is hurt. Woken, it looks again every second: it aims at a hero
+      // only while there is no soldier to aim at.
+      if (e.camp > 0) {
+        if (g.tick > g.camps[e.camp - 1]!.wake) e.tgt = 0;
+        else if (g.tick % 10 === 0 || !t) e.tgt = acquire(g, b, e, d, 0);
+      } else if (!t && g.tick % 2 === 0) e.tgt = acquire(g, b, e, d, 0);
     } else if (e.mode === O.Move && !e.arrived) {
       continue;
     }

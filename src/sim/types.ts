@@ -217,6 +217,8 @@ export interface Entity {
   gy: number;
   /** A camp's guard: the camp it stands over, plus one. 0 for everything else. */
   camp: number;
+  /** The tick a camp's guard last hurt this unit: for a little while after, it may turn on the guards. */
+  riled: number;
 }
 
 /** A Classic hero that has fallen, waiting to come back at a Headquarters. */
@@ -386,6 +388,8 @@ export interface Camp {
   harm: number[];
   /** Who took the chest: -1 while it is guarded, a side, or -2 when two sides shared it. */
   taken: number;
+  /** Guards keep to themselves until one is hurt: they shoot until this tick, and each new hurt puts it off again. */
+  wake: number;
 }
 
 export interface BaseSite {

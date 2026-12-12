@@ -180,7 +180,7 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Giant]: {
     ...base, kind: K.Giant, name: 'Tin Giant', plural: 'Tin Giants', short: 'Giant', cls: C.Armoured, hp: 600, cost: 200, time: 0, supply: 0,
-    radius: t(0.9), sight: 0, range: t(7.5), dmg: 20, cooldown: 12, size: 2, building: true, guard: true,
+    radius: t(0.9), sight: 0, range: t(7.5), dmg: 20, cooldown: 12, splash: t(0.7), size: 2, building: true, guard: true,
   },
   // ---------------------------------------------------------------- Frenzy's heroes
   // One a side. `hp` and `dmg` are for level 1 and grow with level (`FRENZY.hpPer`, `dmgPer`).
@@ -438,7 +438,7 @@ export const RULES = {
   /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
   heroLevels: 8,
   /** A camp's chest by tier: Blocks and Batteries for the side that did its guards the most harm. */
-  campLoot: [[150, 0], [200, 100], [350, 200]] as readonly (readonly [number, number])[],
+  campLoot: [[100, 0], [200, 100], [400, 200]] as readonly (readonly [number, number])[],
   /** Guards left alone this long mend, this many percent of full health a second: a camp is taken in one go or not at all. */
   campMendWait: 100,
   campMend: 5,
@@ -449,10 +449,12 @@ export const RULES = {
   flagPay: 20,
   /** A Watchtower within this of a camp's chest (each way) is that camp's to guard. */
   campTower: t(8),
-  /** An army sent to within this of a camp's chest (each way) has been sent to take the camp. */
-  campNear: t(9),
-  /** A unit hurt within this many ticks may turn on a guard that is not yet within its reach. */
-  campRile: 20,
+  /** An army sent to within this of a camp's chest (each way) has been sent to take the camp: no nearer place may be an army's errand. */
+  campNear: t(4),
+  /** A unit a guard has hurt within this many ticks may turn on the guards, sent or not. */
+  campRile: 30,
+  /** Guards keep to themselves until one of them is hurt; then they shoot what is within reach for this many ticks after the last hurt. */
+  campAwake: 100,
   heroXp: 250,
   /** What a fallen hero teaches the heroes that saw it fall, for each of its levels. */
   heroBounty: 100,

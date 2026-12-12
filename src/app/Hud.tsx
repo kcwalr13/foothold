@@ -522,6 +522,7 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
       <div class="top">
         <span class="stat"><BlocksIcon /> <b data-stat="blocks">{h.blocks}</b>
           {fz && <span class={`gain ${fz.collectors < 2 ? 'bad' : ''}`} data-stat="income" title={`${fz.collectors} of 2 Collectors standing`}>+{fz.income}</span>}
+          {!fz && h.flags > 0 && <span class="gain" data-stat="flags" title={`${h.flags} ${h.flags === 1 ? 'Watchtower flies' : 'Watchtowers fly'} your flag: ${h.flags * RULES.flagPay} Blocks every ${RULES.flagEvery / 10} seconds`}>⚑{h.flags}</span>}
         </span>
         {!fz && <span class="stat"><BatteryIcon /> <b data-stat="batteries">{h.gas}</b></span>}
         <span class={`stat ${capped ? 'bad' : ''}`}><span class="lbl">Supply</span> <b>{h.supply}/{h.cap}</b></span>

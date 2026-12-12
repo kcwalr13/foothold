@@ -290,14 +290,30 @@ export class Renderer {
     const onScreen = (px: number, py: number, pad: number) => px > -pad && py > -pad && px < m.viewW + pad && py < m.viewH + pad;
     const detail = z >= 11;
 
-    // Piles of Blocks, battery packs and watchtowers.
+    // Camps: the toy chest, shut while a guard stands and open once it has been taken.
+    for (const c of g.camps) {
+      const px = sx(c.x), py = sy(c.y);
+      if (onScreen(px, py, z * 2)) this.chest(st, px, py, c.taken !== -1);
+    }
+    // Piles of Blocks, battery packs, watchtowers and the tin guards of the camps.
     for (const e of g.ents) {
       if (e.owner >= 0) continue;
       const px = sx(e.x), py = sy(e.y);
       if (!onScreen(px, py, z * 2)) continue;
       if (e.kind === K.Pile) this.pile(st, px, py, e);
       else if (e.kind === K.Cell) this.pack(st, px, py, e);
-      else if (e.kind === K.Tower) this.tower(st, px, py, e.busy === me + 1 || seen(e) ? e.busy - 1 : -1, e.id);
+      else if (e.kind === K.Tower) {
+        // In Classic the flag is common knowledge, like the map; in Frenzy it is whoever is seen standing by.
+        this.tower(st, px, py, m.frenzy ? (e.busy === me + 1 || seen(e) ? e.busy - 1 : -1) : e.lvl - 1, e.id);
+        if (!m.frenzy && e.xp > 0 && (e.busy === me + 1 || seen(e))) {
+          // A flag on its way up: a ring that closes as the five seconds run out.
+          x.strokeStyle = TEAM[e.busy - 1]?.flag ?? '#fff';
+          x.lineWidth = Math.max(2, z * 0.14);
+          x.beginPath();
+          x.arc(px, py, z * 0.95, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * e.xp) / RULES.flagTicks);
+          x.stroke();
+        }
+      } else if (e.camp > 0) this.tin(st, px, py, e, seen(e));
     }
 
     // Fog of war: bare sketch where never seen, faded where not seen now.
@@ -988,6 +1004,56 @@ export class Renderer {
     home(st);
   }
 
+  /** A camp's toy chest from above: banded and shut while its guards stand, open and empty once it has been taken. */
+  private chest(st: Stage, px: number, py: number, open: boolean): void {
+    const s = st.toys.get(open ? 'chest0' : 'chest1', st.z, 0.66, (p) => {
+      p.b('#7a4d24', 0, 0, 1.06, 0.76, 0.09).k(PENCIL, 0.05);
+      if (open) {
+        p.b('#3f2814', 0, 0.05, 0.86, 0.5, 0.05);
+        p.b('#a8733c', 0, -0.44, 1.06, 0.2, 0.06).k(PENCIL, 0.04);
+      } else {
+        p.b('#a8733c', 0, 0, 0.96, 0.66, 0.07);
+        for (const dx of [-0.3, 0.3]) p.b('#f0b429', dx, 0, 0.11, 0.76, 0.02).k(PENCIL, 0.025);
+        p.b('#f7c531', 0, 0.14, 0.18, 0.22, 0.03).k(PENCIL, 0.03);
+        p.o(PENCIL, 0, 0.16, 0.04);
+      }
+    }, PENCIL, 'top');
+    shadow(st, s, px, py, 0, 1, 0.05, 0.22);
+    stamp(st, s, px, py);
+    home(st);
+  }
+
+  /**
+   * A tin guard from above: a riveted drum with a wind-up key in its back and a gun it turns on whatever it
+   * is shooting at. A Giant is the same toy, twice the size, with two guns.
+   */
+  private tin(st: Stage, px: number, py: number, e: Entity, lit: boolean): void {
+    const big = e.kind === K.Giant, r = big ? 0.92 : 0.46, { z } = st;
+    const s = st.toys.get(big ? 'tinG' : 'tinS', z, r + 0.14, (p) => {
+      p.o('#7f8a93', 0, 0, r).k(PENCIL, 0.05);
+      p.o('#aab5bd', -r * 0.12, -r * 0.12, r * 0.74);
+      const n = big ? 10 : 6;
+      for (let i = 0; i < n; i++) p.o('#5d666d', Math.cos((i / n) * Math.PI * 2) * r * 0.84, Math.sin((i / n) * Math.PI * 2) * r * 0.84, big ? 0.05 : 0.04);
+    }, PENCIL, 'top');
+    shadow(st, s, px, py, 0, 1, 0.06, 0.24);
+    stamp(st, s, px, py);
+    // The key, the guns and the red cap turn with its aim; the key ticks round while it is wound up.
+    const a = Math.atan2(e.fy, e.fx);
+    const p = brush(st, px, py, a);
+    const tick = Math.sin(st.now / 180 + e.id) * 0.1;
+    p.l(PENCIL, 0.1, [-r * 0.9, 0, -r - 0.2, 0]);
+    p.b('#f7c531', -r - 0.26, tick, 0.12, big ? 0.5 : 0.36, 0.04).k(PENCIL, 0.03);
+    for (const dy of big ? [-0.3, 0.3] : [0]) {
+      p.l(PENCIL, big ? 0.2 : 0.15, [0, dy, r + 0.3, dy]);
+      p.l('#4d565d', big ? 0.11 : 0.08, [0.05, dy, r + 0.27, dy]);
+    }
+    p.o('#d5412f', 0, 0, r * 0.42).k(PENCIL, 0.04);
+    p.o('#f08a7c', -r * 0.1, -r * 0.1, r * 0.16);
+    home(st);
+    const full = def(e.kind).hp;
+    if (lit && e.hp < full) this.hpBar(px, py - r * z - 7, def(e.kind).size * z * 0.8, e.hp / full);
+  }
+
   /** A watchtower from above: a plank platform on four posts, flying the colour of whoever holds it. */
   private tower(st: Stage, px: number, py: number, holder: number, id: number): void {
     const { z, now } = st;
@@ -1334,9 +1400,13 @@ export function drawMini(c: HTMLCanvasElement, r: Renderer, m: Match): void {
       if (e.kind === K.Cell) {
         x.fillStyle = '#e08a1e';
         x.fillRect(e.x * kx - 2, e.y * ky - 2, 4, 4);
+      } else if (e.camp > 0) {
+        // A camp still guarded: a grey dot for each guard round its chest.
+        x.fillStyle = '#6f7a83';
+        x.fillRect(e.x * kx - 1.5, e.y * ky - 1.5, 3, 3);
       } else if (e.kind === K.Tower) {
-        const holder = e.busy - 1, known = holder === m.me || (holder >= 0 && visibleTo(g, m.me, e));
-        x.fillStyle = known ? TEAM[holder]!.flag : '#fff';
+        const holder = m.frenzy ? e.busy - 1 : e.lvl - 1, known = !m.frenzy ? holder >= 0 : holder === m.me || (holder >= 0 && visibleTo(g, m.me, e));
+        x.fillStyle = !known ? '#fff' : m.frenzy ? TEAM[holder]!.flag : holder === m.me ? TEAM[0]!.fill : '#e0452b';
         x.strokeStyle = '#3a2d20';
         x.lineWidth = 1;
         x.fillRect(e.x * kx - 2.5, e.y * ky - 2.5, 5, 5);
