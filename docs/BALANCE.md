@@ -1,4 +1,86 @@
-# Balance report: M6 · The long game, first build
+# Balance report: M6 · The long game, second and third builds
+
+Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. The two
+builds go to the gate together and were measured as one. The full set of checks was run on the third build's
+code: `lab/fair.ts`, `lab/factions.ts 12` (and 6 seeds on Three Roads and on Crossroads, then 216 matches on
+each), `lab/league.ts 12` for both mirrors, `lab/levels.ts 8`, `lab/matrix.ts`, `lab/speed.ts`, `lab/hashes.ts`,
+`lab/fairfrenzy.ts` and `lab/frenzy.ts 12`. The second build's own headline was measured on the same seeds on
+the way, so each build's part in what moved can be told apart.
+
+What changed, at Kyle's asking (Dec 11: "neutral mobs, heroes, control points"; Dec 12: "Pick between 2 skills
+at each level"). **Build 2, the map**: camps of tin guards stand over toy chests, and the side that clears one
+takes its Blocks; a Watchtower held alone for a while flies that side's flag, which shows the country around it
+and pays a little every half minute. **Build 3, depth**: a hero picks one of two skills at each level, seven
+picks in all, every one passive; a Headquarters is raised to Tier 2 and Tier 3, and the bigger buildings and the
+later research wait for the tier; there are eight more things to study, fourteen a faction. The opponent goes
+for the camps and Watchtowers on its own half when its army is idle at home, picks its skills by its plan, and
+studies each tier a little ahead of the building that waits for it. Frenzy did not change (Kyle put it on hold
+on Dec 12): three Frenzy rounds give the same checksums as before and `lab/fairfrenzy.ts` finds every corner
+fair, so Frenzy's figures (further below) stand. Classic's twelve checksums changed on purpose.
+
+## The headline: three points nearer even on Twin Ridges
+
+| | Build 1 | Build 2 | Builds 2 and 3 |
+|---|---|---|---|
+| The Dino Pack wins, as the opponent plays both sides (Twin Ridges, 216 matches) | 55% (118) | 52% (113) | **52%** (112) |
+| The same on a second set of 216 seeds | 52% | 52% | 51% |
+| The same, every plan forced against every other | 67% | 61% (132) | 61% (132) |
+| Three Roads, as played, 216 matches | 47% | 45% | 53% |
+| Crossroads, as played, 216 matches | 46% | 45% | 55% |
+| Median length, as played, Twin Ridges | 9:11 | 9:13 | 9:11 |
+| Matches not over in 30 minutes, in all of the above | 0 | 0 | 0 |
+
+The target is that neither faction wins more than 55% of the headline: met, with three points to spare on the
+headline's own seeds and four on a second set (51% of 432 across both; 53% in build 1). The move on Twin Ridges
+came with build 2, the camps and flags, and build 3 left it there.
+
+The two newer maps went the other way with build 3: eight and ten points toward the Dino Pack, from the Green
+Army's side of even to the Dino Pack's, and Crossroads now sits at the limit. `factions.ts 6` on its six seeds
+gave 54% on each. Matches on those maps run longer (a mean of 11 minutes on Crossroads against 9 on Twin
+Ridges), and in a longer match the Dino Pack gets more out of the new tiers: on Crossroads it finishes 1.8
+levels of Claws and Hide a match to the Green Army's 0.8 of Weapons and Armour, and 6.2 other studies to 4.3.
+That is the figure to watch in the next build.
+
+## Tiers, skills and the plans
+
+Tiers arrive where the old buildings did. In six traced matches a side reached Tier 2 between 3:02 and 5:37 and
+Tier 3 between 6:58 and 10:30, and the median match is as long as it was (9:11). The opponent picks a hero's
+skill the moment it is offered.
+
+The Dino Pack's win rate by its own plan, as played on Twin Ridges: Stampede 69% of 35, Big nest 72% of 39, Horn
+charge 45% of 40, Sky raid 14% of 36, Pack hunt 76% of 29, Den 41% of 37. With every plan forced against every
+other (216 matches, 6 to a cell), by the Dino Pack's plan: Stampede 72%, Big nest 81%, Horn charge 47%, Sky raid
+39%, Pack hunt 83%, Den 44%; and against each of the Green Army's: Rush 33%, Fast expand 39%, Armour push 72%,
+Air raid 69%, Raider 61%, Fortress 92%. The shape is the one earlier builds had: a rush beats everything but
+the two greedy plans, which only a Fast expand answers.
+
+## Camps and flags in play
+
+Between two opponents (72 matches on Twin Ridges, 9.5 minutes a match), of each tier's two camps: 0.9 of the
+small ones are taken a match, the first at about 5 minutes; 0.4 of the middle ones, at about 8; 0.1 of the big
+ones, at about 12. Chests are worth 137 Blocks a match to a Dino Pack and 244 to a Green Army, and flags pay 42
+and 111: small beside what a base brings in, and more to the Green Army, which keeps an army at home longer and
+so runs more errands. The opponent only goes for what is on its own half, and only with an army that has
+nothing else to do, so a player who wants the camps will mostly find them standing.
+
+## The rest of the checks
+
+| Check | These builds | Against target |
+|---|---|---|
+| Fair to both sides | 36 mirrors (each plan of each faction on each map), camps, flags, tiers, skills and all, stay a mirror for 15 minutes; 18 seat-swapped matches are the same match | Met |
+| No best plan | Green mirror: Fast expand 88% and Rush 3% across the table. Dino mirror: Pack hunt 83%, Big nest 78%. Against each other, a Dino Pack hunt wins 76% of 29 | Not met, as in M4 |
+| No one-trick wins | All Lancers win 56% against a Green opponent and 25% against a Dino one; all Troopers 58% against a Dino one (50% in build 1) and 14% against a Green one; every other one-unit build 19% or less | Not met for the same two, as in M4 |
+| Levels | Normal beats Easy 94% to 100%; Brutal beats Hard 56% to 94%; Hard against Normal 38% to 56% | Not met for Hard, as in M4 |
+| Counter table | `lab/matrix.ts` prints exactly what it printed for M4, M5 and build 1 | Met |
+| Phone speed | Both sides at full supply: a tick of the rules takes 0.47 to 0.78 ms (median), the worst in twenty 2.1 to 7.2 ms; a Frenzy brawl 0.28 ms. About what build 1 took | Inside budget (100 ms); true frame rate needs a real phone |
+| Frenzy unchanged | Three rounds give M5's checksums; `lab/fairfrenzy.ts` finds every corner fair; `lab/frenzy.ts 12` runs as before | Met |
+| Tests | 145 unit tests; 156 runs of the browser suite across three screen sizes, the smallest 740 by 360 | Met |
+
+M4's open items (a Hard that beats Normal, a fast expansion the other plans punish, an answer to one-unit
+floods) are where they were. The opponent still leads one army with one hero: it does not hire a second or
+keep a Reserve.
+
+# M6 · The long game, first build
 
 Measured on Dec 11, 2026 with the bot lab: the computer opponent in every seat, no screen attached. The full set
 of checks was run on this build: `lab/fair.ts`, `lab/factions.ts 12` (and 6 seeds on Three Roads and on

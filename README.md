@@ -4,10 +4,12 @@ A real-time strategy game for a phone held in landscape: toy soldiers on a paper
 place buildings, and command armies in groups against a computer opponent that plays by the same rules.
 
 This is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
-first build puts a hero at the head of each of up to three armies, keeps new units at home as a Reserve that
-defends your bases by itself and joins an army as one body when you Reinforce, and replaces the Attack and
-Move switches with a tap to march and a Fall back button. Neutral camps, control points, deeper tech and a
-third faction (Knights and Castle) follow. Underneath it is M5: two
+first three builds are in. A hero leads each of up to three armies; new units wait at home as a Reserve that
+defends your bases by itself and joins an army as one body when you Reinforce; a tap sends an army to march and
+fight, with Fall back to bring it home. The map has camps of tin guards over toy chests, and Watchtowers that
+fly the flag of the last army to stand by them and pay for it. A hero picks one of two skills at each level,
+and each side climbs three tiers of tech, studied at its Headquarters. A third faction (Knights and Castle)
+follows. Underneath it is M5: two
 factions you can play or play against in any pairing, two ways to play them, a Classic opponent with six named
 plans a side and four levels, and everything a match on a flight needs: it saves itself, has sound, gives
 hints the first time through, ends with a report, and installs to run offline.
@@ -27,9 +29,10 @@ hints the first time through, ends with a report, and installs to run offline.
   near a Nest. Eight buildings, six dinosaurs from Raptors to the Rex.
 
 Both share two resources (Blocks and Batteries), a supply cap of 200 (five Headquarters or Nests), spare
-Workers that can be recycled for half their price, nine kinds of research a faction (Weapons and Armour to a
-third level, and seven more studied at the buildings they belong to, Field Repair and Mending for the late
-game), high ground, watchtowers, fog of war, and an opponent with six plans of its own (a rush, a fast expansion, an armour push, an air raid, a raider and a
+Workers that can be recycled for half their price, three tiers and thirteen kinds of research a faction
+(Weapons and Armour a level a tier, and eleven more studied at the buildings they belong to, Field Repair and
+Mending for the late game), heroes with skills to pick, camps and Watchtower flags on the map, high ground, fog
+of war, and an opponent with six plans of its own (a rush, a fast expansion, an armour push, an air raid, a raider and a
 fortress, each named on the result screen) that opens second fronts and concedes a lost match. In Frenzy each has a hero: the Captain (Grenade, Rally,
 Air strike) and the Alpha (Pounce, Roar, Call the Pack). The design lives in the design doc linked from
 `CLAUDE.md`.
