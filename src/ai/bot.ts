@@ -238,6 +238,8 @@ export class Bot {
   readonly tech: Tech;
   readonly level: number;
   readonly trick: Trick | undefined;
+  /** Whom it is playing against, when it has been told. */
+  readonly foe: Faction | undefined;
   /** The lab forced the tech path: then a Fortress follows that path, not its own. */
   private forcedTech: boolean;
   private rnd: () => number;
@@ -283,6 +285,7 @@ export class Bot {
     this.rnd = rng(opts.dice ?? seed * 7919 + p * 104729 + 13);
     this.level = Math.min(2, opts.level ?? 1);
     this.trick = opts.trick;
+    this.foe = opts.foe;
     // One of the six plans, weighted by who is playing whom. Easy never rushes and never raids: a newcomer gets
     // a few minutes to find the controls. Against a Dino Pack a Green Army does best by hitting it before its
     // eggs pay off or by out-growing it, so it rushes and expands more and pushes with armour or from the air
@@ -298,7 +301,7 @@ export class Bot {
       ? { rush: 0, expand: 2, armour: 2, air: 1, raider: 0, fortress: 2 }
       : intoEggs ? { rush: 2, expand: 3, armour: 1, air: 1, raider: 0.5, fortress: 0.5 }
       : knights && opts.foe === 'green' ? { rush: 0.5, expand: 2, armour: 2, air: 2, raider: 2, fortress: 1 }
-      : knights && opts.foe === 'dino' ? { rush: 3, expand: 2, armour: 2, air: 1, raider: 1, fortress: 0.5 }
+      : knights && opts.foe === 'dino' ? { rush: 4, expand: 2, armour: 0.5, air: 0.5, raider: 1.5, fortress: 0.25 }
       : { rush: 2, expand: 2, armour: 2, air: spitters ? 1 : 2, raider: 2, fortress: spitters ? 0.5 : 2 };
     // Hard knows which plans pay in which pairing, as a practised player does, and leans on them.
     if (this.level === 2) {
@@ -614,7 +617,7 @@ export class Bot {
         if (this.plan === 'greedy') expand = true;
         // (The Castle Knights put their first Stable down before their second Castle: Knights hold what Castles take.)
         else if (this.plan === 'standard') expand = rax.length >= raxOpen && (armyValue >= (dino ? 400 : 300) || t > 1800) && (!exposed0 || t > 3000)
-          && (!knight || this.level === 0 || factories.length > 0 || t > 3000);
+          && (!knight || this.foe === 'dino' || this.level === 0 || factories.length > 0 || t > 3000);
         else expand = t > (dino ? 2100 : 2400) || (rax.length >= raxRush && blocks > 500);
       } else if (dino) {
         // More Nests are more eggs as well as more Blocks: the Dino Pack takes its third base sooner, and
@@ -679,7 +682,7 @@ export class Bot {
     const opened = techTrick ? rax.length >= 1
       : this.plan === 'rush' ? rax.length >= raxRush && t > 1300
         // The Castle Knights' answer to a swarm is behind the second tier: their Mill goes up with the first Garrison.
-        : knight && this.plan === 'standard' ? rax.length >= 1 && t > 700
+        : knight && this.plan === 'standard' && this.foe !== 'dino' ? rax.length >= 1 && t > 700
         : this.plan === 'standard' ? rax.length >= raxRush && (hqs.length >= 2 || t > 2100)
           : hqs.length >= 2 && rax.length >= 1;
     const refineryCap = this.level === 0 ? 1 : 4;
@@ -1042,7 +1045,10 @@ export class Bot {
       if (builtRax.length > 0 && !techTrick) {
         // Pikemen are for armour and walls, and for nothing else: light units cut them down. So their share follows
         // the armour it has seen, and the buildings that make the kinds a Pikeman can catch.
-        let pikeShare = enemyTurrets > 0 ? Math.min(0.3, 0.1 + 0.05 * enemyTurrets) : 0;
+        // Against a Dino Pack the walls are Volcanoes behind a swarm, and a Pikeman among Raptors is a Pikeman wasted:
+        // there it is Swordsmen, whose blades catch a pack, three for every Archer.
+        const intoSwarm = this.foe === 'dino';
+        let pikeShare = enemyTurrets > 0 && !intoSwarm ? Math.min(0.3, 0.1 + 0.05 * enemyTurrets) : 0;
         pikeShare = Math.min(0.55, pikeShare + armShare * 0.9);
         if (ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.2);
         if (needUp) pikeShare *= 0.4;
@@ -1055,7 +1061,7 @@ export class Bot {
           if (have(K.Pikeman) < Math.floor(foot * pikeShare)) return K.Pikeman;
           if (needUp) return K.Archer;
           // Swordsmen hold the line, three for every two Archers behind them; more Archers the more there is in the air.
-          return have(K.Swordsman) * (2 + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
+          return have(K.Swordsman) * ((intoSwarm ? 1 : 2) + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
         });
       }
     }
