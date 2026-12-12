@@ -1355,14 +1355,16 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
     if (o.owner === e.owner || (o.owner < 0 && o.camp === 0) || o.hp <= 0) return;
     const od = def(o.kind);
     if (d.vs[od.cls] === 0) return;
-    // Every weapon takes a Classic hero at face value: none is drawn to it or put off by what it is made of.
-    const pct = o.lead > 0 ? 100 : d.vs[od.cls]!;
+    // Guards shoot soldiers and heroes: not Workers, eggs or buildings. And no building shoots at a guard.
+    if (e.owner < 0 ? od.building || isWorker(o.kind) || o.kind === K.Egg : o.camp > 0 && d.building) return;
+    // Every weapon takes a Classic hero, and a camp's guard, at face value: none is drawn to it or put off by what it is made of.
+    const pct = o.lead > 0 || o.camp > 0 ? 100 : d.vs[od.cls]!;
     if (!wasVisibleTo(g, e.owner, o)) return;
     const dd = gap(e, d, o, o.px, o.py);
     if (dd > reachThen(g, e, o, d) + extra || dd < d.minRange) return;
     // Nobody goes looking for a camp's guards unasked: a unit takes one on only when it is already within its
-    // reach, or when it has been sent to that camp to fight.
-    if (o.camp > 0 && e.owner >= 0 && dd > reachThen(g, e, o, d)) {
+    // reach, when it has just been hurt (by them, most likely), or when it has been sent to that camp to fight.
+    if (o.camp > 0 && e.owner >= 0 && dd > reachThen(g, e, o, d) && g.tick - e.hurt > RULES.campRile) {
       const c = g.camps[o.camp - 1]!;
       if (e.mode !== O.Attack || Math.abs(e.dx - c.x) > RULES.campNear || Math.abs(e.dy - c.y) > RULES.campNear) return;
     }
@@ -1567,7 +1569,7 @@ function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   // A hero hits as its level and its Might make it; a Frenzy base's Turret (marked by `lvl`) harder than a Classic one.
   const basis = by.lead > 0 ? leaderDmg(by.kind, by.lvl) : d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : d.dmg;
   // A Classic hero takes every weapon at face value: no kind of army is the one that kills heroes.
-  const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 ? 100 : d.vs[td.cls]!)) / 100));
+  const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 || t.camp > 0 ? 100 : d.vs[td.cls]!)) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
   // And a hero helps its own army, while it is near.
   const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg);
@@ -1645,7 +1647,8 @@ function shooting(g: Game, b: Buckets): void {
         t = undefined;
         e.tgt = 0;
       }
-      if (!t && g.tick % 2 === 0) e.tgt = acquire(g, b, e, d, 0);
+      // A guard looks again every second: it aims at a hero only while there is no soldier to aim at.
+      if (e.camp > 0 ? g.tick % 10 === 0 : !t && g.tick % 2 === 0) e.tgt = acquire(g, b, e, d, 0);
     } else if (e.mode === O.Move && !e.arrived) {
       continue;
     }

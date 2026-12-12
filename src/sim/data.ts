@@ -172,14 +172,15 @@ export const DEFS: Record<number, Def> = {
     radius: t(0.5), sight: 0, size: 1,
   },
   // ---------------------------------------------------------------- Classic's camps
-  // Tin guards: they stand where they were wound up and shoot what comes within reach. `cost` is what a hero learns from one.
+  // Tin guards: they stand where they were wound up and shoot the soldiers and heroes that come within reach, out to
+  // further than a Lancer's. Every weapon does them its plain harm. `cost` is what a hero learns from one.
   [K.Sentry]: {
-    ...base, kind: K.Sentry, name: 'Tin Sentry', plural: 'Tin Sentries', short: 'Sentry', cls: C.Light, hp: 150, cost: 50, time: 0, supply: 0,
-    radius: t(0.45), sight: 0, range: t(5.5), dmg: 6, cooldown: 10, size: 1, building: true, guard: true,
+    ...base, kind: K.Sentry, name: 'Tin Sentry', plural: 'Tin Sentries', short: 'Sentry', cls: C.Light, hp: 180, cost: 50, time: 0, supply: 0,
+    radius: t(0.45), sight: 0, range: t(7.5), dmg: 8, cooldown: 10, size: 1, building: true, guard: true,
   },
   [K.Giant]: {
     ...base, kind: K.Giant, name: 'Tin Giant', plural: 'Tin Giants', short: 'Giant', cls: C.Armoured, hp: 600, cost: 200, time: 0, supply: 0,
-    radius: t(0.9), sight: 0, range: t(6), dmg: 20, cooldown: 12, splash: t(0.8), size: 2, building: true, guard: true,
+    radius: t(0.9), sight: 0, range: t(7.5), dmg: 20, cooldown: 12, size: 2, building: true, guard: true,
   },
   // ---------------------------------------------------------------- Frenzy's heroes
   // One a side. `hp` and `dmg` are for level 1 and grow with level (`FRENZY.hpPer`, `dmgPer`).
@@ -450,6 +451,8 @@ export const RULES = {
   campTower: t(8),
   /** An army sent to within this of a camp's chest (each way) has been sent to take the camp. */
   campNear: t(9),
+  /** A unit hurt within this many ticks may turn on a guard that is not yet within its reach. */
+  campRile: 20,
   heroXp: 250,
   /** What a fallen hero teaches the heroes that saw it fall, for each of its levels. */
   heroBounty: 100,
