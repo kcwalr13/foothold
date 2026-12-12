@@ -126,15 +126,25 @@ most three taste questions.
     `FACTIONS[f].hero` hires the next (`hireHero`, `heroPrice`, three at most), which arrives from `pl.bench`
     like a fallen one coming back (`heroesReturn`, at the Headquarters nearest where it fell). `maxHp` and
     `damage` use `leaderHp` and `leaderDmg` for it, not Frenzy's `heroHp`. Its own army within
-    `RULES.auraReach` hits harder and takes less by its level (`aura`); it learns from enemies that fall within
-    `heroReach` (`afterLosses`, all summed before anyone levels). A hero cannot change army (`cmdAssign` skips it);
+    `RULES.auraReach` hits harder and takes less by its level (`aura`); it learns from enemy soldiers and heroes
+    that fall within `heroReach`, never from Workers, eggs or buildings (`fights`, `afterLosses`, all summed
+    before anyone levels). A hero cannot change army (`cmdAssign` skips it);
+  - a Classic hero starts modest and grows (`LEADERS`: 260 and 300 health, 7 and 8 damage; `heroHpPer` 15,
+    `heroDmgPer` 10 a level), every weapon does it its plain harm (`damage` and `acquire` take 100% for a
+    target with `lead`, whatever `vs` says of its class), and a fallen one comes back at the nearest
+    Headquarters with no enemy soldier within `heroQuiet`, or the nearest of all (`nearestHallTo(..., true)`).
+    All four answer one finding: with a hero in Frenzy's proportions (420 health, Armoured) an army of nothing
+    but Lancers beat the Normal opponent 80 to 97% of the time in five minutes (61% and 3% in M5), because the
+    Captain was half an early army, Lancers did a hero 170%, and a hero coming back into a lost fight every
+    half minute fed the attacker's hero levels. `npx tsx lab/_trick.ts lancers 3`: 56% and 14% now. Do not make a
+    hero a strong fighter at level 1 again without rerunning the one-trick leagues;
   - `acquire` aims at a Classic hero last (five tiles' handicap). Without that a melee hero soaks an army's
     fire: the lab's faction headline went from 60% to 84% for the Dino Pack on the same 108 seeds, and back;
   - the opponent sizes a Classic hero up as a fighter though it costs nothing: `power()` in `view.ts` gives it
     `RULES.heroPower + heroPowerPer * lvl` Blocks' worth (Frenzy's heroes still count for nothing there, so
     Frenzy is unchanged). Blind to heroes, an opponent would not turn back for one loose in its base, nor count
-    its own: with that and an Alpha in Frenzy's proportions the Dino Pack won 66% of the headline's 216; with
-    the Alpha at 480 and 11 to the Captain's 420 and 10 (`LEADERS`) and heroes counted, 52% (54% before heroes);
+    its own: with an Alpha in Frenzy's proportions the Dino Pack won 66% of the headline's 216 before heroes
+    were counted, and counting them was worth eight points on the same seeds;
   - units assigned to an army whose hero stands get `e.join` and walk to the hero wherever it goes (`fallIn`),
     taking its order when within `joinReach`. That is the player's Reinforce (`Match.reinforce`: an `assign`
     of the whole Reserve);
@@ -275,5 +285,9 @@ most three taste questions.
 `npx tsx lab/fairfrenzy.ts` and `npx tsx lab/frenzy.ts 12`, with the results written into
 `docs/BALANCE.md` and the doc's Verification section. Match outcomes swing on small things: a hundred matches
 can sit eight points from the truth, so judge a change by a league run on the same seeds before and after,
-never by a handful of matches. Neither faction may win more than 55% of `lab/factions.ts`'s headline. On GitHub the same-match check also
+never by a handful of matches. Neither faction may win more than 55% of `lab/factions.ts`'s headline.
+Quick tools for the loop before the full run: `lab/_headline.ts 216 --factions` is that headline alone (ten
+minutes) and without `--factions` a second set of seeds; `lab/_headby.ts` breaks it down by plan and length;
+`lab/_trick.ts` plays a one-unit army against both Normal opponents; `lab/_herostats.ts` and `lab/_herofight.ts`
+say what heroes do in matches and in equal-cost fights. On GitHub the same-match check also
 runs in WebKit. Then confirm the deploy landed (the built bundle carries the commit in the menu's build line).

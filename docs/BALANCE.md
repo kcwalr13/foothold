@@ -1,4 +1,128 @@
-# Balance report: M5 · Flight-ready, second build
+# Balance report: M6 · The long game, first build
+
+Measured on Dec 11, 2026 with the bot lab: the computer opponent in every seat, no screen attached. The full set
+of checks was run on this build: `lab/fair.ts`, `lab/factions.ts 12` (and 6 seeds on Three Roads and on
+Crossroads, then 216 matches on each), `lab/league.ts 12` for both mirrors, `lab/levels.ts 8`, `lab/matrix.ts`,
+`lab/speed.ts`, `lab/hashes.ts`, `lab/fairfrenzy.ts` and `lab/frenzy.ts 12`.
+
+What changed, at Kyle's asking (Dec 11: more depth, less steering, "a little more like Heroes of Might and
+Magic"): in Classic **a hero leads each army**. Each side starts with one and can hire two more. A hero's own
+army, within 8 tiles of it, hits 3% harder and takes 2% less for each of the hero's levels, to level 8; the hero
+learns from enemy soldiers and heroes that fall near it; a fallen hero comes back after 20 seconds and 5 more a
+level. New units wait in a **Reserve** that defends its side's bases by itself and joins an army as one body.
+The opponent leads its main army with its starting hero; it does not yet hire a second or keep a Reserve.
+Frenzy did not change: three Frenzy rounds give the same checksums as before and `lab/fairfrenzy.ts` finds every
+corner fair, so Frenzy's figures (further below) stand. Classic's twelve checksums changed on purpose.
+
+## The headline: the factions are where M5 left them
+
+| | M5 second build | This build |
+|---|---|---|
+| The Dino Pack wins, as the opponent plays both sides (Twin Ridges, 216 matches) | 54% (117) | **55%** (118) |
+| The same on a second set of 216 seeds | 56% | 52% |
+| The same, every plan forced against every other | 63% | 67% |
+| Three Roads, as played, 216 matches | 53% | 47% |
+| Crossroads, as played, 216 matches | 52% | 46% |
+| Median length, as played, Twin Ridges | 9:00 | 9:11 |
+| Matches not over in 30 minutes, Three Roads and Crossroads, of 108 each | 1 and 1 | 0 and 0 |
+
+The target is that neither faction wins more than 55% of the headline: met, with nothing to spare on the
+headline's own seeds and three points to spare on a second set. Across both sets the Dino Pack wins 53% of 432
+(55% in M5). On the two newer maps the Green Army now has the edge, inside the same limit. `factions.ts 6` on
+its six seeds gave 53% on Three Roads and 56% on Crossroads.
+
+## How the heroes got their numbers
+
+The first cut used Frenzy's heroes as they stood: a Captain with 420 health, an Alpha with 560, both armoured,
+both aimed at like any other unit. Four findings changed that, each measured on the same seeds before and after.
+
+1. **A hero that fights hand to hand soaked up an army's fire.** The Dino Pack won 84% of 216. Enemies now aim
+   at a hero last (it is picked only when nothing else is nearly as near): 66% on the headline's seeds, 64% on
+   the second set.
+2. **Without heroes this build plays M5's matches exactly**: the same 54%, row for row, plan by plan. So
+   everything that moved was the heroes. It was not the fights themselves: of ten equal-cost fights, eight come
+   out within five points with and without heroes, and the other two move toward the Green Army. It was what
+   happens around them.
+3. **The opponent took a hero for nothing, because it costs nothing.** It would not turn back for a hero loose
+   in its base, and did not count its own when sizing up a fight. Counting a hero as a fighter (about three
+   Troopers' worth at level 1, more with each level) was worth eight points on the same 216 matches.
+4. **A strong hero was half an early army, and one kind of army could farm it.** An army of nothing but Lancers,
+   with its Captain to hold off what Lancers can't, beat the Normal opponent 86% and 89% of the time (Green and
+   Dino opponents; 61% and 0% in M5), in about five minutes. Three things fed it: a Captain with 420 armoured
+   health was a large part of an early army; Lancers did a hero 170%, as they do a Tank, so the defender's hero melted;
+   and a fallen hero came back every half minute into the same lost fight and taught the attacker's hero a level
+   each time, as did every Worker and building razed. On 72 one-trick matches of their own (61% and 3% in M5,
+   83% and 75 to 97% with the first heroes):
+
+   | Tried | All Lancers against the Green opponent | against the Dino opponent |
+   |---|---|---|
+   | Experience from soldiers only, and a hero that comes back elsewhere | 79% | 97% |
+   | Every weapon does a hero its plain harm | 74% | 39% |
+   | The same, and heroes with 70% of their health and 80% of their damage | 82% | 42% |
+   | The same, and heroes with half their health and 60% of their damage | 61% | 39% |
+   | **As built**: a modest hero that grows, plain harm in aiming too, soldiers-only experience, a quiet place to come back | **56%** | **14%** |
+
+   As built, a hero starts at about six Troopers' worth of health (Captain 260, Alpha 300) and gains 15% health
+   and 10% damage a level, so it is about twice as tough at level 8; every weapon does it its plain harm and no
+   weapon is drawn to it or put off by it; it learns from soldiers and heroes, not Workers or buildings; and it
+   comes back at the nearest Headquarters with no enemy at its door. In the full league all Lancers win 50%
+   against the Green opponent (61% in M5) and 11% against the Dino one.
+
+Also found on the way, and fixed: **the opponent searched four base sites where Three Roads and Crossroads have
+five.** A side whose last Headquarters stood on the fifth was never found, and the match ran to the 30-minute
+limit (1 of 108 on each map in M5, 2 to 7 of 108 on Three Roads with heroes). It now walks every site on the
+enemy's side. Twin Ridges has four a side and plays exactly as it did.
+
+## Heroes in play
+
+From 72 matches between Normal opponents, Green Army against Dino Pack, Twin Ridges:
+
+| | Captain | Alpha |
+|---|---|---|
+| Level at 5:00, at 8:00, at the end | 2.4, 4.9, 5.3 | 2.2, 3.6, 4.0 |
+| Falls a match (by 5:00) | 2.3 (0.6) | 3.3 (0.7) |
+| Share of its side's fighting done inside its aura | 70% | 41% |
+| Share done while it was down | 9% | 21% |
+
+The Alpha fights hand to hand, so it is in the thick of it, falls more and learns less; the Dino opponent also
+sends packs of Raptors raiding in a group of their own, which no hero leads. The factions come out even all the
+same. A player's armies each have a hero, so a player gets more from an Alpha than the opponent does.
+
+## What heroes did to the plans
+
+A hero at home from the first second makes an early rush harder to land, most of all in a mirror.
+
+| Wins by its own plan, as played | M5 | This build |
+|---|---|---|
+| Green mirror: Rush | 41% of 27 | 15% of 27 |
+| Green mirror: Fast expand | 80% of 40 | 85% of 40 |
+| Dino mirror: Stampede | 36% of 39 | 15% of 39 |
+| Dino mirror: Big nest | 63% of 51 | 75% of 51 |
+| Dino mirror: Pack hunt | 69% of 45 | 72% of 47 |
+| Green against Dino: Rush | 62% of 52 | 63% of 52 |
+| Dino against Green: Stampede | 66% of 35 | 63% of 35 |
+
+Between the factions a rush is as good as it was. In a mirror it now loses to almost everything, and the fast
+expansion it was meant to punish is further ahead. That fits a slower game with more to plan, but it leaves M4's
+open item (a fast expansion the other plans can punish) further off than it was. Build 2's camps and control
+points are the next lever for it: they give an army something to win before the enemy's front door.
+
+## The rest of the checks
+
+| Check | This build | Against target |
+|---|---|---|
+| Fair to both sides | 36 mirrors (each plan of each faction on each map), heroes and all, stay a mirror for 15 minutes; 18 seat-swapped matches are the same match | Met |
+| No best plan | Green mirror: Fast expand 85% as played. Dino mirror: Big nest 75%, Pack hunt 72%. Against each other, a Dino Pack hunt wins 76% of 29 | Not met, as in M4; a mirror's rush is weaker (above) |
+| No one-trick wins | All Lancers win 50% against a Green opponent and 11% against a Dino one; all Troopers 50% against a Dino one; every other one-unit build 19% or less | Not met for the same two, as in M4 |
+| Levels | Normal beats Easy every time; Brutal beats Hard 50% to 94%; Hard against Normal 38% to 50% | Not met for Hard, as in M4 |
+| Counter table | `lab/matrix.ts` prints exactly what it printed for M4 and M5 | Met |
+| Phone speed | Both sides at full supply (222 to 254 fighting units with 84 Workers): a tick of the rules takes 0.42 to 0.77 ms (median), the worst in twenty 2.9 to 4.6 ms; a Frenzy brawl 0.26 ms. Heroes cost about 40% more a tick than M5 | Inside budget (100 ms); true frame rate needs a real phone |
+| Frenzy unchanged | Three rounds give M5's checksums; `lab/fairfrenzy.ts` finds every corner fair; `lab/frenzy.ts 12` runs as before | Met |
+
+M4's open items (a Hard that beats Normal, a fast expansion the other plans punish, an answer to one-unit
+floods) are where they were, the second a little further off.
+
+# M5 · Flight-ready, second build
 
 Measured on Nov 17, 2026 with the bot lab: the computer opponent in every seat, no screen attached. The full set
 of checks was run on this build: `lab/fair.ts`, `lab/factions.ts 12` (and 6 seeds on Three Roads and on
