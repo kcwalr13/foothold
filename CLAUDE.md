@@ -213,22 +213,44 @@ most three taste questions.
   tan), not the faction.
 - The Castle Knights' rules are the Green Army's (Peasants build as Workers do, units train at buildings) with
   one of their own, and it is data: a Castle is a hall with a weapon (`def(K.Castle).range`), so every base
-  shoots for itself, half as hard as a Bastion. The opponent counts those arrows for little (`power()` in
-  `view.ts` prices a hall that shoots at 60, not at its cost). Their pieces: Peasant; Swordsman (melee, sturdy),
+  shoots for itself, nearly as hard as a Bastion (12 a shot to its 14, the same reach). The opponent counts those arrows for little (`power()` in
+  `view.ts` prices a hall that shoots at 60, not at its cost). Their pieces: Peasant; Swordsman (melee, sturdy, `charge`, and a small `splash`: its blade catches whoever is
+  pressed close),
   Archer (long reach, shoots up) and Pikeman (melee with reach and `charge`, breaks armour) at the Garrison;
-  Knight (armoured, fast, `charge`) at the Stable and Catapult (a Mortar by another name) at the Workshop, both
+  Knight (armoured, fast, `charge`, and a `splash` of its own: it tramples; a lighter blow than a Tank's, so armour
+  stops it) at the Stable and Catapult (a Mortar by another name) at the Workshop, both
   tier 2; Dragon (a flyer with a blast) at the Dragon's Lair, tier 3, which is also `top`. Blades and Mail are
   their Weapons and Armour; the Champion is their hero (`LEADERS`). In `Bot`: `knight` and `green` beside
   `dino`; Stables stand where `factories` are counted, Workshops where `airfields` are, the Lair where
-  `heavies` are; `KNIGHT_PATHS` and `KNIGHT_FORT_PATH`; a production block of their own; Knights raid as
-  Raptors do (from the army, when it can spare them) and a Swordsman scouts until there are Knights. What the
+  `heavies` are; `KNIGHT_PATHS` and `KNIGHT_FORT_PATH` (a Stable is the first step of every path); a production block of
+  their own, in which Stables, Workshops and Lairs choose before the Garrisons spend, and Pikemen follow the armour
+  and Turrets seen (never a Dino Pack's Volcanoes); plans weighted by foe (`knights` in the constructor: no Sally
+  into a Green Army's Turrets, mostly Sally and Two castles against a Dino Pack, and one more Bastion there, `walls`);
+  Knights raid as Raptors do (from the army, when it can spare them) and a Swordsman scouts until there are Knights. What the
   other factions' opponents know of an enemy is by list (`FLYERS`, `AIR_NESTS`, `GUNS`) or by class, so a new
   faction's flyers and Turrets are seen for what they are. Their art is `src/app/knights.ts` (sprite keys
   start with `k`), their shots in `render.ts` (a thrust, an arrow, a lobbed stone, fire).
   `npx tsx lab/_headby.ts 216 --pair=knight,green` is a headline for any pairing, `lab/factions.ts 12
   --pair=knight,dino` the full table, `lab/league.ts 12 1 knight` their mirror, `lab/levels.ts 8
   --factions=knight` their ladder; `lab/fair.ts` runs their mirrors and nine seat swaps with them in, and
-  `lab/hashes.ts` prints fifteen more checksums after the twelve it always had.
+  `lab/hashes.ts` prints fifteen more checksums after the twelve it always had; the twelve did not change when the
+  Castle Knights came, so the Green Army and the Dino Pack play each other exactly as they did.
+- Where the Castle Knights stand (M6 build 4, first cut): 51% of 108 against the Green Army, **28% of 108 against
+  the Dino Pack**, which is the open item. The Dino Pack's two greedy plans (Big nest, Pack hunt) beat them 45 times
+  in 45; against its other four they win 48%. The Green Army answers those two plans only with a Fast expand that
+  holds its second base at about 5:40 with Troopers and Turrets trading three for one; the same stand with
+  Swordsmen and Archers does not hold. What five rounds of tuning tried, each measured on the same 108 seeds: a
+  trample for Knights and a cleave for Swordsmen (equal-cost fights swing hard, matches hardly move: 27% to 30%);
+  an earlier Mill and Stable in the standard openings (worse against both; undone); Archers two to a Swordsman
+  against a swarm (they die first; undone); volleys from Castles and Bastions, and no tech before 5:00 (matches
+  run longer, none won; not kept); a charge for Swordsmen (kept: it is what every other melee piece has). In equal
+  fights on open ground (`lab/arena.ts`) their foot beats both other factions' handily, and an army of nothing
+  but Swordsmen or Archers beats the Dino Pack's Normal opponent 56% and 63% (`lab/_trick.ts`), so the trouble is
+  not the pieces' numbers: it is holding a second base against a swarm twice the size at five minutes.
+  `lab/_scan.ts 7 --a=expand --b=expand` plays the Green Army's and the Castle Knights' fast expansions against a
+  Dino Pack's on the same seeds (4 of 7 and 1 of 7); `lab/_econ.ts`, `lab/_trace2.ts` and `lab/_trace3.ts` show
+  what each side has, minute by minute. Their own Cavalry charge and Stronghold lose to a Green Army nearly every
+  time (5% and 10%): Lancers stop Knights.
 - The Dino Pack's rules, all in `src/sim`: a Nest lays an egg every `RULES.eggTicks` and holds `eggMax`;
   `train` spends an egg from the fullest Nest and lays an `Egg` entity beside it that hatches after the unit's
   `time` (Raptors two to an egg, `brood`); a building costs the Gatherer that walks over and becomes it
@@ -356,10 +378,13 @@ most three taste questions.
 `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e`, then `npx tsx lab/fair.ts`,
 `npx tsx lab/factions.ts 12` (and `npx tsx lab/factions.ts 6 --map=roads` and `--map=cross`), `npx tsx lab/league.ts 12`, `npx tsx lab/league.ts 12 1 dino`,
 `npx tsx lab/levels.ts 8`, `npx tsx lab/matrix.ts` and `npx tsx lab/speed.ts`, and for Frenzy
-`npx tsx lab/fairfrenzy.ts` and `npx tsx lab/frenzy.ts 12`, with the results written into
+`npx tsx lab/fairfrenzy.ts` and `npx tsx lab/frenzy.ts 12`, and for the Castle Knights
+`npx tsx lab/_headby.ts 108 --pair=knight,green` and `--pair=knight,dino`, `npx tsx lab/league.ts 12 1 knight` and
+`npx tsx lab/levels.ts 8 --factions=knight`, with the results written into
 `docs/BALANCE.md` and the doc's Verification section. Match outcomes swing on small things: a hundred matches
 can sit eight points from the truth, so judge a change by a league run on the same seeds before and after,
-never by a handful of matches. Neither faction may win more than 55% of `lab/factions.ts`'s headline.
+never by a handful of matches. Neither faction may win more than 55% of `lab/factions.ts`'s headline, and the
+same holds for each pairing with the Castle Knights (not yet met against the Dino Pack: see above).
 Quick tools for the loop before the full run: `lab/_headline.ts 216 --factions` is that headline alone (ten
 minutes) and without `--factions` a second set of seeds; `lab/_headby.ts` breaks it down by plan and length;
 `lab/_trick.ts` plays a one-unit army against both Normal opponents; `lab/_herostats.ts` and `lab/_herofight.ts`

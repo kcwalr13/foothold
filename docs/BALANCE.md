@@ -1,4 +1,90 @@
-# Balance report: M6 · The long game, second and third builds
+# Balance report: M6 · The long game, fourth build: the Castle Knights, a first cut
+
+Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. This build
+adds a third faction to Classic and changes nothing else. `lab/hashes.ts` prints the same twelve checksums for
+the Green Army and the Dino Pack as builds 2 and 3 did, so those two play each other and themselves exactly as
+before and the report below this one stands as written; only the Castle Knights' own pairings are new. Checked
+for them: `lab/fair.ts` with their mirrors and seat swaps in, `lab/_headby.ts 108` for each pairing,
+`lab/league.ts 12 1 knight`, `lab/levels.ts 8 --factions=knight`, `lab/matrix.ts`, `lab/speed.ts` and
+`lab/hashes.ts`.
+
+**One target is missed, and by a long way: the Castle Knights win 28% of their matches against the Dino Pack.**
+The build goes to the gate all the same, as a first cut, because the faction's look, its roster and how it
+feels under two thumbs are Kyle's to judge and cannot be judged from a branch. The miss is the next work on it.
+
+## The headline
+
+| Twin Ridges, as the opponent plays both sides | The Castle Knights win | Target: 45% to 55% |
+|---|---|---|
+| Against the Green Army, 108 matches | **51%** | Met |
+| Against the Dino Pack, 108 matches | **28%** | Not met |
+| The Green Army against the Dino Pack | Unchanged, match for match: the Dino Pack 52% of 216 | Met |
+
+**Against the Green Army** they are even on the whole and uneven inside. By their own plan: Outriders 83% of
+18, Dragon flight 73% of 22, Two castles 65% of 34; Cavalry charge 5% of 19, Stronghold 10% of 10, Sally 0% of
+5. Lancers stop Knights, so the plan built on Knights fails, and Turrets stop a Sally, which is why the opponent
+seldom picks one there. By the Green Army's plan, they lose to its two greedy ones (Fast expand 33% of 18,
+Raider 19% of 27) and beat the rest. By length: 60% of the 10 matches under eight minutes, 52% of the 81
+between eight and twelve, 41% of the 17 that run longer.
+
+**Against the Dino Pack** the whole gap is two plans. A Big nest beats them 18 times in 18 and a Pack hunt 27
+in 27; against the Dino Pack's other four plans they win 48% of 63. By their own plan: Sally 42% of 57, Two
+castles 17% of 23, Outriders 12% of 17, the other three 0% of 11. By length: none of the 25 matches under eight
+minutes, 27% of the 59 between eight and twelve, 58% of the 24 that run longer. If they are still standing at
+twelve minutes they are the favourites; the trouble is getting there against a swarm that is twice their army
+at five.
+
+## What was tried, and what it showed
+
+Five rounds, each measured on the same 108 seeds for each pairing.
+
+| Round | What changed | Against Green | Against Dino |
+|---|---|---|---|
+| As first built | | 44% | 26% |
+| 1 | A Castle shoots nearly as hard as a Bastion; Pikemen only for armour; more Swordsmen; an earlier Stable | 41% | 17% |
+| 2 | Knights trample; a Stable first on every path; Stables choose before Garrisons spend; plans weighted by foe | 52% | 27% |
+| 3 | A Swordsman's blade catches those pressed close; a Mill with the first Garrison and a Stable before the second Castle | not measured | 30% |
+| 4 | Against a Dino Pack: no Pikemen for Volcanoes, three Swordsmen to an Archer, mostly Sally | 45% | 28% |
+| 5, this build | Swordsmen charge; the standard openings as they were before round 3; one more Bastion against a Dino Pack | **51%** | **28%** |
+
+What the rounds say:
+
+- **It is not the pieces' numbers.** In equal-cost fights on open ground the Castle Knights' foot beats both
+  other factions' handily (twelve Swordsmen and eight Archers against eighteen Troopers and four Lancers: 65% of
+  their worth left), and with the cleave it beats twice its number of Raptors. An army of nothing but Swordsmen
+  beats the Dino Pack's Normal opponent 56% of the time and one of nothing but Archers 63%, both better than the
+  full opponent does. The cleave turns an equal fight against Raptors from a loss into a rout, and moved the
+  headline three points.
+- **It is holding a second base at five minutes.** The Green Army beats the Dino Pack's two greedy plans only
+  with a Fast expand of its own (67% in the forced table). In a traced match it stands at its second base at
+  5:40 with some thirty Troopers and Lancers and three Turrets, and trades three for one. The Castle Knights'
+  Two castles on the same seven seeds won none with the same build (no tech before 5:00) and one once its
+  Swordsmen could charge, where the Green Army wins four (`lab/_scan.ts`). Shooters hit a swarm as it arrives;
+  a line of swords has to go and meet it, away from its walls.
+- **Tech earlier made it worse.** A Mill with the first Garrison and a Stable before the second Castle cost them
+  seven points against the Green Army (a Dragon flight went from 68% to 36%) and won nothing against the Dino
+  Pack. Undone, and the seven points came back.
+- **More Archers made it worse**: against a swarm of twice the size they are the first to fall. Undone. Volleys
+  from Castles and Bastions made matches longer and won none. Not kept.
+
+Where the work goes next: what the Castle Knights have at home at five minutes (Archers behind Bastions that
+count, or a cheaper way to wall a second base), and their two losing plans against the Green Army.
+
+## The rest of the checks
+
+| Check | This build | Against target |
+|---|---|---|
+| Fair to both sides | 54 mirrors (each plan of each of three factions on each map) stay a mirror for 15 minutes; 27 seat-swapped matches, nine of them with the Castle Knights in, are the same match | Met |
+| Nothing else moved | The twelve Green Army and Dino Pack checksums are those of builds 2 and 3; Frenzy has no Castle Knights and is untouched | Met |
+| Levels | Normal beats Easy every time; Hard beats Normal 63%; Brutal beats Hard 94% | Met |
+| No best plan | Their mirror: Outriders 83%, Two castles 78%, Dragon flight 62%, Cavalry charge 45%, Stronghold 26%, Sally 5% | Not met, in the way the other mirrors are not |
+| Matches that end | 4 of the mirror's 108 are not over in 30 minutes: two sides of Castles and Bastions can sit each other out. Against the other two factions every match ends | Not met in the mirror |
+| No one-trick wins | Against their own Normal opponent, all Archers win 38% and all Swordsmen 31%; all Pikemen and all Knights 13% or less. Against a Dino opponent all Archers win 63% and all Swordsmen 56% | Not met for those two, in the way Troopers are not |
+| Counter table | Rules tests pin the pairings: Swordsmen beat Raptors and lose to Tanks; Pikemen beat Tanks and Horns; Knights run down Troopers, Raptors and Spitters and lose to Lancers, Pikemen, Tanks and Horns; Archers shoot up | Met |
+| Phone speed | `lab/speed.ts` has no full-supply match of Castle Knights yet; its Green Army and Dino Pack matches run as before (0.41 to 0.72 ms a tick). The Castle Knights add no rule heavier than the splash Tanks already have | Inside budget; to be measured for them |
+| Tests | 153 unit tests; 165 runs of the browser suite across three screen sizes, with the same-match check for the Castle Knights against the Dino Pack | Met |
+
+# M6 · The long game, second and third builds
 
 Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. The two
 builds go to the gate together and were measured as one. The full set of checks was run on the third build's

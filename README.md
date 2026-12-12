@@ -4,12 +4,13 @@ A real-time strategy game for a phone held in landscape: toy soldiers on a paper
 place buildings, and command armies in groups against a computer opponent that plays by the same rules.
 
 This is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
-first three builds are in. A hero leads each of up to three armies; new units wait at home as a Reserve that
+four builds are in. A hero leads each of up to three armies; new units wait at home as a Reserve that
 defends your bases by itself and joins an army as one body when you Reinforce; a tap sends an army to march and
 fight, with Fall back to bring it home. The map has camps of tin guards over toy chests, and Watchtowers that
 fly the flag of the last army to stand by them and pay for it. A hero picks one of two skills at each level,
-and each side climbs three tiers of tech, studied at its Headquarters. A third faction (Knights and Castle)
-follows. Underneath it is M5: two
+and each side climbs three tiers of tech, studied at its Headquarters. The fourth build is a first cut of a third
+faction for Classic, the Castle Knights: Swordsmen, Archers and Pikemen in front of Knights, Catapults and a
+Dragon, behind Castles that shoot for themselves. Underneath it is M5: two
 factions you can play or play against in any pairing, two ways to play them, a Classic opponent with six named
 plans a side and four levels, and everything a match on a flight needs: it saves itself, has sound, gives
 hints the first time through, ends with a report, and installs to run offline.
@@ -27,6 +28,11 @@ hints the first time through, ends with a report, and installs to run offline.
 - **The Dino Pack** is the plastic dinosaurs: cheap, fast and many, strongest in the open. Everything hatches
   from eggs at its Nests, a building costs the Gatherer that becomes it, and it builds only on nesting ground
   near a Nest. Eight buildings, six dinosaurs from Raptors to the Rex.
+- **The Castle Knights** (Classic only, a first cut) are the medieval play set: fewer pieces and tougher ones.
+  Swordsmen fight hand to hand in front with Archers behind and Pikemen for armour; Knights on horseback run
+  infantry down; Catapults break walls; a Dragon has the last word. They build as the Green Army does, and every
+  Castle shoots for itself. Eight buildings, six fighting units. Against the Green Army the computer plays
+  them even (51% in the lab); against the Dino Pack it does not yet (28%), and that is being worked on.
 
 Both share two resources (Blocks and Batteries), a supply cap of 200 (five Headquarters or Nests), spare
 Workers that can be recycled for half their price, three tiers and thirteen kinds of research a faction
@@ -55,7 +61,7 @@ Classic:
   group to jump to it.
 - **Speed.** Pause, top right, also sets the speed: half or three-quarter to take your time, normal, or
   double. The game remembers it and shows it beside the clock.
-- **Units.** The pause sheet (and How to play) opens a guide to every unit of both factions: its toy in
+- **Units.** The pause sheet (and How to play) opens a guide to every unit of every faction: its toy in
   your colour and the opponent's, what it does, what it beats and what beats it, and its numbers.
 - **Map.** Drag to pan, pinch to zoom out to the whole map. High ground sees down, shoots further and can't be
   seen from below; a unit standing by a watchtower shows you the road.
