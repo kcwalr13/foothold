@@ -195,7 +195,7 @@ const KNIGHT_PATHS: Record<Tech, Step[]> = {
     { kind: K.Stable, refineries: 3, after: 0 },
   ],
   armour: [
-    { kind: K.Stable, refineries: 1, after: 1500 },
+    { kind: K.Stable, refineries: 1, after: 1200 },
     { kind: K.Stable, refineries: 2, after: 2400 },
     { kind: K.Smithy, refineries: 1, after: 3300, bases: 2 },
     { kind: K.Workshop, refineries: 2, after: 0 },
@@ -612,7 +612,9 @@ export class Bot {
         expand = hqs.length === 1 && t > 1800;
       } else if (hqs.length === 1) {
         if (this.plan === 'greedy') expand = true;
-        else if (this.plan === 'standard') expand = rax.length >= raxOpen && (armyValue >= (dino ? 400 : 300) || t > 1800) && (!exposed0 || t > 3000);
+        // (The Castle Knights put their first Stable down before their second Castle: Knights hold what Castles take.)
+        else if (this.plan === 'standard') expand = rax.length >= raxOpen && (armyValue >= (dino ? 400 : 300) || t > 1800) && (!exposed0 || t > 3000)
+          && (!knight || this.level === 0 || factories.length > 0 || t > 3000);
         else expand = t > (dino ? 2100 : 2400) || (rax.length >= raxRush && blocks > 500);
       } else if (dino) {
         // More Nests are more eggs as well as more Blocks: the Dino Pack takes its third base sooner, and
@@ -676,6 +678,8 @@ export class Bot {
     const usesGas = techTrick || (!trick && (this.level > 0 || t > 2400));
     const opened = techTrick ? rax.length >= 1
       : this.plan === 'rush' ? rax.length >= raxRush && t > 1300
+        // The Castle Knights' answer to a swarm is behind the second tier: their Mill goes up with the first Garrison.
+        : knight && this.plan === 'standard' ? rax.length >= 1 && t > 700
         : this.plan === 'standard' ? rax.length >= raxRush && (hqs.length >= 2 || t > 2100)
           : hqs.length >= 2 && rax.length >= 1;
     const refineryCap = this.level === 0 ? 1 : 4;
@@ -1060,7 +1064,8 @@ export class Bot {
       const wallow = wallows.some((e) => e.built), roost = roosts.some((e) => e.built), cave = caves.some((e) => e.built);
       // Slow shooters are food for Raptors and Pteros; splash is what kills a swarm.
       const slow = (seen(K.Lancer) * price(K.Lancer) + seen(K.Mortar) * price(K.Mortar) + seen(K.Catapult) * price(K.Catapult) + seen(K.Archer) * price(K.Archer) * 0.5) / eAll;
-      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto) + seen(K.Dragon) * price(K.Dragon) + seen(K.Knight) * price(K.Knight)) / eAll;
+      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto) + seen(K.Dragon) * price(K.Dragon) + seen(K.Knight) * price(K.Knight)
+        + seen(K.Swordsman) * price(K.Swordsman) * 0.5) / eAll;
       const lancerHeavy = (seen(K.Lancer) * price(K.Lancer) + seen(K.Pikeman) * price(K.Pikeman)) > eAll * 0.45;
       // What the enemy can shoot upward with sets how many Pteros are worth having.
       const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;

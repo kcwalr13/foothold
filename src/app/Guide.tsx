@@ -38,10 +38,10 @@ const WORDS: Partial<Record<Kind, Words>> = {
   [K.Rex]: { job: 'Late-game heavy that eats vehicles.', beats: 'Anything armoured: Tanks, Juggernauts, Horns.', beatenBy: 'Massed Lancers and flyers.' },
   [K.Alpha]: { job: 'Your hero: teeth, speed, and three abilities.', beats: 'Whatever its abilities catch bunched up.', beatenBy: 'Being caught alone.' },
   [K.Peasant]: { job: 'Hauls Blocks and Batteries, and puts up buildings.', beats: 'Nothing: keep it out of fights.', beatenBy: 'Raiders: Runners, Gunships, Raptors and Pteros.' },
-  [K.Swordsman]: { job: 'Sturdy foot soldier who fights hand to hand: the front line.', beats: 'Light units it can reach, one for one.', beatenBy: 'Splash, armour, and flyers: it can’t touch them.' },
+  [K.Swordsman]: { job: 'Sturdy foot soldier who fights hand to hand: the front line. Its blade catches whoever is pressed close.', beats: 'Raptors, and other light units it can reach.', beatenBy: 'Splash, armour, and flyers: it can’t touch them.' },
   [K.Archer]: { job: 'Long bow that shoots ground and air from behind the line.', beats: 'Flyers and light units.', beatenBy: 'Anything that gets close, and splash.' },
   [K.Pikeman]: { job: 'Anti-armour foot soldier with a long reach.', beats: 'Tanks, Horns, Knights, Turrets and buildings.', beatenBy: 'Troopers, Raptors and other light units.' },
-  [K.Knight]: { job: 'Armoured rider who charges: fast, and hard to stop.', beats: 'Infantry, Mortars, and Workers.', beatenBy: 'Lancers, Pikemen, Rexes and Gunships.' },
+  [K.Knight]: { job: 'Armoured rider who charges and tramples whoever stands close together: fast, and hard to stop.', beats: 'Infantry, Mortars, and Workers.', beatenBy: 'Lancers, Pikemen, Tanks, Horns, Rexes and Gunships.' },
   [K.Catapult]: { job: 'Long-range splash. Fires only after standing still a moment, and can’t hit what is close.', beats: 'Massed infantry, Turrets and buildings.', beatenBy: 'Anything fast, and flyers.' },
   [K.Dragon]: { job: 'Late-game flyer that breathes fire over a crowd.', beats: 'Ground armies with little that shoots up.', beatenBy: 'Flak Tracks, Pteros, massed Troopers, Spitters and Archers.' },
 };
