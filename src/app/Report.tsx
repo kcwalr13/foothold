@@ -16,6 +16,8 @@ function said(e: Entry): string {
     case 'research': return d.levels > 1 ? `${d.name} ${e.level}` : d.name;
     case 'upgrade': return `${d.name} ${e.level}`;
     case 'unlock': return `${d.plural} unlocked`;
+    case 'camp': return `${['A small camp', 'A camp', 'A big camp'][(e.level ?? 1) - 1]}'s chest`;
+    case 'flag': return 'A flag on a Watchtower';
   }
 }
 

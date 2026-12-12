@@ -175,11 +175,11 @@ export const DEFS: Record<number, Def> = {
   // Tin guards: they stand where they were wound up and shoot the soldiers and heroes that come within reach, out to
   // further than a Lancer's. Every weapon does them its plain harm. `cost` is what a hero learns from one.
   [K.Sentry]: {
-    ...base, kind: K.Sentry, name: 'Tin Sentry', plural: 'Tin Sentries', short: 'Sentry', cls: C.Light, hp: 180, cost: 50, time: 0, supply: 0,
-    radius: t(0.45), sight: 0, range: t(7.5), dmg: 8, cooldown: 10, size: 1, building: true, guard: true,
+    ...base, kind: K.Sentry, name: 'Tin Sentry', plural: 'Tin Sentries', short: 'Sentry', cls: C.Light, hp: 260, cost: 60, time: 0, supply: 0,
+    radius: t(0.45), sight: 0, range: t(7.5), dmg: 7, cooldown: 10, size: 1, building: true, guard: true,
   },
   [K.Giant]: {
-    ...base, kind: K.Giant, name: 'Tin Giant', plural: 'Tin Giants', short: 'Giant', cls: C.Armoured, hp: 600, cost: 200, time: 0, supply: 0,
+    ...base, kind: K.Giant, name: 'Tin Giant', plural: 'Tin Giants', short: 'Giant', cls: C.Armoured, hp: 900, cost: 250, time: 0, supply: 0,
     radius: t(0.9), sight: 0, range: t(7.5), dmg: 20, cooldown: 12, splash: t(0.7), size: 2, building: true, guard: true,
   },
   // ---------------------------------------------------------------- Frenzy's heroes
@@ -438,7 +438,7 @@ export const RULES = {
   /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
   heroLevels: 8,
   /** A camp's chest by tier: Blocks and Batteries for the side that did its guards the most harm. */
-  campLoot: [[100, 0], [200, 100], [400, 200]] as readonly (readonly [number, number])[],
+  campLoot: [[150, 0], [250, 150], [500, 300]] as readonly (readonly [number, number])[],
   /** Guards left alone this long mend, this many percent of full health a second: a camp is taken in one go or not at all. */
   campMendWait: 100,
   campMend: 5,

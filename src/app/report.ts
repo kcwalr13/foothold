@@ -9,7 +9,8 @@ export interface Entry {
   tick: number;
   kind: Kind;
   /** A building placed, the first of a kind of unit, research finished, or (Frenzy) something unlocked or bought. */
-  what: 'build' | 'first' | 'research' | 'upgrade' | 'unlock';
+  /** `camp`: a camp's chest taken (`level` is its tier, 1 to 3). `flag`: a flag raised on a Watchtower. */
+  what: 'build' | 'first' | 'research' | 'upgrade' | 'unlock' | 'camp' | 'flag';
   /** For research and upgrades, the level reached. */
   level?: number;
 }
@@ -63,6 +64,9 @@ export class Chronicle {
     }
     this.lastId = Math.max(this.lastId, g.nextId - 1);
     for (const ev of g.events) {
+      if (ev.t === 'loot') {
+        for (const pl of g.players) if (ev.owner === pl.id || ev.owner === -2) this.sides[pl.id]?.entries.push({ tick: g.tick, kind: K.Sentry, what: 'camp', level: g.camps[ev.camp]!.tier + 1 });
+      } else if (ev.t === 'flag') this.sides[ev.owner]?.entries.push({ tick: g.tick, kind: K.Tower, what: 'flag' });
       if (ev.t !== 'done') continue;
       const side = this.sides[ev.owner];
       if (!side || def(ev.kind).building) continue;

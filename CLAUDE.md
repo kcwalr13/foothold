@@ -162,7 +162,35 @@ most three taste questions.
     `Match.hireHero`), `Match.groupName`, `Match.places()` and `placeNear` (a minimap tap within `SNAP`
     tiles of a base site or Watchtower goes to it). The lab's test fights use group 2, not the Reserve.
   Frenzy has none of this and its checksums are unchanged; Classic's changed on purpose (every match starts
-  with a hero). Still to come: neutral camps and control points (build 2), tech tiers (3), Knights and Castle (4).
+  with a hero). Frenzy is on hold (Kyle, Dec 12): M6 is Classic's alone until he says otherwise.
+- M6 build 2, the map (`camps` in `map.ts`, `g.camps`, `campsFall` and `flags` in `step.ts`, numbers in `RULES`
+  and `GUARDS`): camps of tin guards over a toy chest, and Watchtowers that fly a flag.
+  - A guard (`K.Sentry`, `K.Giant`: `Def.guard`, `e.camp` = its camp plus one) is a building with a weapon that
+    belongs to nobody (`owner` -1). Guards keep to themselves until their camp is hurt (`Camp.wake`), then shoot
+    soldiers and heroes within reach for `campAwake` ticks after the last hurt, never Workers, eggs or buildings;
+    no building shoots at a guard; left alone `campMendWait` they mend. A unit takes a guard on only when its own
+    order point is within `campNear` of the chest in Attack mode (it was sent there) or a guard has just hurt
+    it (`e.riled`). That inertness is the point: with guards that shot whatever came near, the Dino Pack won
+    83% of 24 lab matches (50% without camps) with no opponent ever going for a camp, because armies sent to
+    a base near a camp were drawn into it and ranged units notice from further than melee ones. Keep every
+    other place an army may be sent (base sites, Watchtowers) more than `campNear` from a chest.
+  - Every weapon does a guard its plain harm, like a hero (`acquire`, `damage`), and guards reach past a
+    Lancer: otherwise one faction's units clear camps for nothing. A woken guard looks again every second, so
+    it aims at a hero last. The Giant's small blast is there for swarms that crowd it.
+  - The chest (`RULES.campLoot` by tier) goes to the side that did the guards the most harm (`Camp.harm`), half
+    each on a tie; heroes near learn from every guard (`afterLosses`). Camps do not come back.
+  - A guard between two targets equally good can't go by side or id: it takes the one that lies first as its
+    own camp is turned (`Camp.turn`, 0 or 2). A camp and its twin are made in the same order with offsets
+    turned (`campsOf`, `createGame`), so ids keep their order across the map; no camp may be its own twin.
+  - Classic's Watchtowers: `busy` is still who stands by alone; `lvl` is the flag (side plus one), raised after
+    `flagTicks` alone (`xp` counts) and kept until the other side does the same; `site` is the camp at its
+    foot (plus one), and a tower can't be flagged while a guard of it stands. A flag shows the country to its
+    side (`fog.ts`) and pays `flagPay` every `flagEvery`. Frenzy's tower is untouched.
+  - Camps and flags are common knowledge (`View.camps`, `View.towers`, both minimaps). `Bot` treats the
+    camps and Watchtowers on its own half as errands for an army waiting at home (`ERRAND`: thresholds in
+    what the army cost, higher for a Dino Pack). In the app: `chest`, `tin` and the flag in `render.ts`,
+    `Hud.flags`, `places()` names camps, `loot`/`flag`/`pay` events in `Match.tick`, `MapCards` in the guide.
+  Still to come: a pick of two skills at each hero level and tech tiers (build 3), Knights and Castle (4).
 - Units are commanded as groups (0 to 3). Classic has no single-unit selection and no activated abilities;
   do not add them without Kyle. Frenzy's hero is the one exception, and Kyle's call: it is the only member
   of group `FRENZY.heroGroup` (nothing can join it), and its abilities are `cast` commands.

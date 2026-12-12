@@ -40,7 +40,7 @@ test('the unit guide, from the pause sheet and from How to play: every unit of b
   await expect(guide).toBeVisible();
   // It opens on your own faction: a card a unit, Gatherer to Rex, each with its toy in your colour and in tan.
   await expect(guide.getByRole('button', { name: 'Dino Pack' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(guide.locator('.ucard:not(.tcard):not(.lcard)')).toHaveCount(7);
+  await expect(guide.locator('.ucard:not(.tcard):not(.lcard):not(.mcard)')).toHaveCount(7);
   // Its hero: what it does for its army, read from the rules.
   await expect(guide.locator('.lcard')).toContainText('Alpha');
   await expect(guide.locator('.lcard')).toContainText('hits 3% harder and takes 2% less for each of its levels');
@@ -62,9 +62,13 @@ test('the unit guide, from the pause sheet and from How to play: every unit of b
   await noSmallButtons(p);
   // The other faction is a tap away.
   await guide.getByRole('button', { name: 'Green Army' }).tap();
-  await expect(guide.locator('.ucard:not(.tcard):not(.lcard)')).toHaveCount(9);
+  await expect(guide.locator('.ucard:not(.tcard):not(.lcard):not(.mcard)')).toHaveCount(9);
   await expect(guide.locator('.lcard')).toContainText('a second for 200 Blocks · 100 Batteries');
   await expect(guide.locator(`.tcard[data-kind="${K.BigLoads}"]`)).toContainText('Workers carry 6 Blocks a trip, not 5');
+  // The map: camps and Watchtowers, every number from the rules.
+  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('150 Blocks from a small camp (3 Tin Sentries)');
+  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('500 Blocks and 300 Batteries from a big one (2 Tin Giants and 3 Tin Sentries)');
+  await expect(guide.locator('.mcard[data-map="towers"]')).toContainText('pays 20 Blocks every 10 s');
   await expect(guide.locator(`.ucard[data-kind="${K.Jugger}"]`)).toContainText('Batteries');
   await expect(guide.locator(`.ucard[data-kind="${K.Jugger}"]`)).toContainText('Heavy Works');
   await expect(guide.locator(`.ucard[data-kind="${K.Flak}"]`)).toContainText('flyers only');
@@ -250,6 +254,51 @@ test('a second hero is hired from the card of an army that has none, and leads i
   await run(p, 310);
   await expect(card.locator('[data-lead="1"]')).toHaveText('L1');
   expect(await state<number>(p, '(m) => m.g.ents.filter((e) => e.owner === 0 && e.lead > 0).length')).toBe(2);
+  await noSmallButtons(p);
+});
+
+test('camps and Watchtowers: an army sent to a camp takes its chest, and a flag raised on a Watchtower pays', async ({ page: p }, info) => {
+  await start(p);
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    for (let i = 0; i < 14; i++) m.debugSpawn(2, 0, 20 + (i % 5) * 0.7, 39 + Math.floor(i / 5) * 0.7);
+    for (const e of m.g.ents) if (e.owner === 0 && e.group === 3) e.group = 0;
+    m.cam.x = 3 * 256;
+    m.cam.y = 34 * 256;
+    m.cam.zoom = 20;
+    m.clampCam();
+  });
+  await run(p, 30);
+  // Soldiers standing by a camp are left alone, and leave it alone.
+  expect(await state<number[]>(p, '(m) => [m.g.camps[0].left, m.g.camps[0].wake, m.g.ents.filter((e) => e.owner === 0 && e.kind === 2).length]')).toEqual([3, 0, 14]);
+  await p.screenshot({ path: info.outputPath('camp.png') });
+  // A thumb on the minimap near the camp is taken to mean the camp.
+  await p.getByRole('button', { name: 'Army 1', exact: true }).tap();
+  const mini = (await p.locator('.mini').boundingBox())!;
+  await p.touchscreen.tap(mini.x + mini.width * (12 / 144), mini.y + mini.height * (43 / 72));
+  await expect(p.locator('.toast', { hasText: 'heading for' })).toContainText('Army 1 is heading for the small camp');
+  await run(p, 450);
+  expect(await state<number[]>(p, '(m) => [m.g.camps[0].left, m.g.camps[0].taken, m.g.players[0].stats.loot]')).toEqual([0, 0, 150]);
+  await expect(p.locator('.toast', { hasText: 'The chest is yours' })).toContainText('150 Blocks');
+  await p.screenshot({ path: info.outputPath('camp-taken.png') });
+  // The camp is no longer a place to send an army to.
+  expect(await state<boolean>(p, '(m) => m.places().some((q) => q.name.includes("small camp") && q.x < 30 * 256)')).toBe(false);
+  // A Watchtower: its guards cleared away, a soldier standing by it alone raises the flag, and the flag pays.
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    const tower = m.g.ents.find((e: Any) => e.kind === 42 && e.y > 60 * 256);
+    for (const e of m.g.ents) if (e.camp === tower.site) e.hp = 0;
+    m.debugSpawn(2, 0, tower.x / 256, tower.y / 256 - 1.5);
+    m.cam.x = tower.x - 8 * 256;
+    m.cam.y = tower.y - 8 * 256;
+    m.clampCam();
+  });
+  await run(p, 70);
+  await expect(p.locator('.toast', { hasText: 'Your flag is up' })).toContainText('20 Blocks every 10 seconds');
+  await expect(p.locator('[data-stat="flags"]')).toHaveText('⚑1');
+  await p.screenshot({ path: info.outputPath('flag.png') });
+  await run(p, 110);
+  expect(await state<number>(p, '(m) => m.g.players[0].stats.flagPay')).toBeGreaterThanOrEqual(20);
   await noSmallButtons(p);
 });
 

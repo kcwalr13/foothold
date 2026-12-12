@@ -1,6 +1,6 @@
 // First-match hints: one short line at a time, the first time the moment for it comes. Each is shown once and
 // remembered; "No more hints" stops them, and How to play turns them back on.
-import { FACTIONS, def, isHall, isWorker } from '../sim/data';
+import { FACTIONS, RULES, def, isHall, isWorker } from '../sim/data';
 import { hasBuilt } from '../sim/state';
 import { K } from '../sim/types';
 import type { Match } from './match';
@@ -45,6 +45,14 @@ const HINTS: Hint[] = [
   {
     id: 'attacked', mode: 'classic', when: (m) => m.alerted('base') || m.alerted('workers'),
     text: () => "You're under attack. Your Reserve goes to help by itself. To bring an army home as well, tap it, then Fall back. Double-tap an army to jump to it.",
+  },
+  {
+    id: 'camp', mode: 'classic', when: (m) => m.g.tick >= 1800 && (m.hud.value.groups[0]?.count ?? 0) >= 6 && m.g.camps.some((c) => c.taken === -1),
+    text: () => 'Tin guards stand over toy chests around the map: the grey dots on the minimap. They keep to themselves until you send an army at them. Tap an army, then a camp: the chest pays Blocks, and your hero learns from the fight. Start with a small one.',
+  },
+  {
+    id: 'flag', mode: 'classic', when: (m) => m.g.camps.some((c) => c.taken === m.me),
+    text: () => `A Watchtower flies the flag of the last army to stand by it alone. Yours pays ${RULES.flagPay} Blocks every ${RULES.flagEvery / 10} seconds and shows you the country around it. Some have guards at their foot to clear first.`,
   },
   {
     id: 'expand', mode: 'classic', when: (m) => m.g.tick >= 3000 && halls(m) === 1,

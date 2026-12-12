@@ -1,7 +1,7 @@
 // The unit guide: every unit of both factions, its toy in your colour and the opponent's, what it does, what it
 // beats and what beats it, with its numbers read from the game's own data, so the guide can never go stale.
 import { useState } from 'preact/hooks';
-import { ABILITIES, FACTIONS, FRENZY, RULES, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, leaderDmg, leaderHp, techBlurb } from '../sim/data';
+import { ABILITIES, FACTIONS, FRENZY, GUARDS, RULES, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, leaderDmg, leaderHp, techBlurb } from '../sim/data';
 import { C, K, type Faction, type Kind } from '../sim/types';
 import { toyIcon } from './icons';
 import { UnitIcon } from './Hud';
@@ -131,6 +131,33 @@ function LeaderCard({ kind }: { kind: Kind }) {
   );
 }
 
+/** Classic's map: the camps and the Watchtowers, every number from the rules. */
+function MapCards() {
+  const s = def(K.Sentry), gi = def(K.Giant);
+  const chest = (tier: number) => { const [b, g] = RULES.campLoot[tier]!; return g > 0 ? `${b} Blocks and ${g} Batteries` : `${b} Blocks`; };
+  const count = (tier: number, kind: Kind) => GUARDS[tier]!.filter((x) => x.kind === kind).length;
+  const guards = (tier: number) => [count(tier, K.Giant) > 0 ? `${count(tier, K.Giant)} ${count(tier, K.Giant) === 1 ? gi.name : gi.plural}` : '', `${count(tier, K.Sentry)} ${s.plural}`].filter(Boolean).join(' and ');
+  return (
+    <>
+      <div class="ucard mcard" data-map="camps">
+        <div class="utext">
+          <div class="uname">Camps<span class="utag">belong to nobody</span></div>
+          <div class="uline">Tin guards stand over a toy chest. They keep to themselves until an army is sent at them: tap an army, then the camp. Woken, they shoot soldiers and heroes within {tiles(s.range)}, never {def(K.Worker).plural} or buildings; left alone for {seconds(RULES.campMendWait)} they wind themselves up again.</div>
+          <div class="uline"><b>The chest</b> goes to the side that did the guards the most harm: {chest(0)} from a small camp ({guards(0)}), {chest(1)} from a camp with a Giant ({guards(1)}), {chest(2)} from a big one ({guards(2)}). A hero that is near learns from every guard that falls.</div>
+          <div class="ustats">{s.name}: health {s.hp} · {s.dmg} every {seconds(s.cooldown)} · {gi.name}: health {gi.hp} · {gi.dmg} every {seconds(gi.cooldown)}, with a small blast · every weapon does them its plain harm</div>
+        </div>
+      </div>
+      <div class="ucard mcard" data-map="towers">
+        <div class="utext">
+          <div class="uname">Watchtowers<span class="utag">fly a flag</span></div>
+          <div class="uline">Stand soldiers by one, alone, for {seconds(RULES.flagTicks)} and it flies your flag, until the enemy does the same. It need not be held: the flag stays up when your army walks on.</div>
+          <div class="uline"><b>Yours</b> pays {RULES.flagPay} Blocks every {seconds(RULES.flagEvery)} and shows you the country {RULES.towerSight} tiles around it. A Watchtower with guards at its foot cannot be flagged until they are cleared.</div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** The guide itself. It opens on your own faction; the other is a tap away. */
 export function UnitGuide({ frenzy, me, onBack }: { frenzy: boolean; me: Faction; onBack: () => void }) {
   const [side, setSide] = useState<Faction>(me);
@@ -154,6 +181,8 @@ export function UnitGuide({ frenzy, me, onBack }: { frenzy: boolean; me: Faction
         {!frenzy && <LeaderCard kind={roster.hero} />}
         {!frenzy && <h3 class="usub">Research</h3>}
         {!frenzy && roster.tech.map((k) => <TechCard key={k} kind={k} />)}
+        {!frenzy && <h3 class="usub">The map</h3>}
+        {!frenzy && <MapCards />}
       </div>
     </div>
   );
