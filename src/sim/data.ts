@@ -191,10 +191,10 @@ export const DEFS: Record<number, Def> = {
     speed: 84, radius: t(0.6), sight: 10, range: t(2.2), dmg: 18, cooldown: 10, vs: [100, 90, 80, 70], splash: t(0.8), air: true, madeAt: K.Lair,
   },
   // ---------------------------------------------------------------- Castle Knights buildings
-  // A Castle has arrow slits: it shoots for itself, half as hard as a Bastion, so a base is never quite undefended.
+  // A Castle has arrow slits: it shoots for itself, nearly as hard as a Bastion, so a base is never undefended.
   [K.Castle]: {
     ...base, kind: K.Castle, name: 'Castle', plural: 'Castles', short: 'Castle', cls: C.Structure, hp: 1300, cost: 450, time: 480, supply: 0,
-    radius: t(2), sight: 10, range: t(6), dmg: 8, cooldown: 9, vs: [100, 60, 100, 100], size: 4, provides: 40, building: true,
+    radius: t(2), sight: 10, range: t(6.5), dmg: 12, cooldown: 8, vs: [100, 60, 100, 100], size: 4, provides: 40, building: true,
   },
   [K.Mill]: {
     ...base, kind: K.Mill, name: 'Mill', plural: 'Mills', short: 'Mill', cls: C.Structure, hp: 400, cost: 75, time: 200, supply: 0,

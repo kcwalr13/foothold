@@ -193,7 +193,7 @@ const KNIGHT_PATHS: Record<Tech, Step[]> = {
     { kind: K.Stable, refineries: 3, after: 0 },
   ],
   armour: [
-    { kind: K.Stable, refineries: 1, after: 1800, bases: 2 },
+    { kind: K.Stable, refineries: 1, after: 1800 },
     { kind: K.Smithy, refineries: 1, after: 3300, bases: 2 },
     { kind: K.Workshop, refineries: 2, after: 0 },
     { kind: K.Stable, refineries: 2, after: 0 },
@@ -1016,9 +1016,11 @@ export class Bot {
       const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;
       const needUp = airComing && have(K.Archer) / 3 + have(K.Dragon) * 2 < flyersSeen * 1.2 + (airNests > 0 ? 1.5 : 0);
       if (builtRax.length > 0 && !techTrick) {
-        let pikeShare = enemyTurrets > 0 ? Math.min(0.35, 0.15 + 0.06 * enemyTurrets) : t > 3000 ? 0.1 : 0;
-        pikeShare = Math.min(0.6, pikeShare + armShare * 0.9);
-        if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Wallow) > 0 || ghost(K.Cave) > 0 || ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.25);
+        // Pikemen are for armour and walls, and for nothing else: light units cut them down. So their share follows
+        // the armour it has seen, and the buildings that make the kinds a Pikeman can catch.
+        let pikeShare = enemyTurrets > 0 ? Math.min(0.3, 0.1 + 0.05 * enemyTurrets) : 0;
+        pikeShare = Math.min(0.55, pikeShare + armShare * 0.9);
+        if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.2);
         if (needUp) pikeShare *= 0.4;
         if (trick === 'swordsmen' || trick === 'archers') pikeShare = 0;
         train(builtRax, () => {
@@ -1028,12 +1030,12 @@ export class Bot {
           const foot = have(K.Swordsman) + have(K.Archer) + have(K.Pikeman) + 1;
           if (have(K.Pikeman) < Math.floor(foot * pikeShare)) return K.Pikeman;
           if (needUp) return K.Archer;
-          // Swordsmen hold the line against whatever shoots; against a melee swarm the Archers behind them do the work.
-          return have(K.Swordsman) * (1 + airShare * 2) <= have(K.Archer) ? K.Swordsman : K.Archer;
+          // Swordsmen hold the line, three for every two Archers behind them; more Archers the more there is in the air.
+          return have(K.Swordsman) * (2 + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
         });
       }
       if (factories.some((e) => e.built)) {
-        const knightCap = trick === 'knights' ? 99 : Math.max(3, 14 - Math.round(pikeBreakers / 150));
+        const knightCap = trick === 'knights' ? 99 : Math.max(3, 16 - Math.round(pikeBreakers / 150));
         train(factories, () => (have(K.Knight) < knightCap ? K.Knight : 0), true);
       }
       if (airfields.some((e) => e.built) && this.level > 0 && !trick) {
@@ -1226,7 +1228,8 @@ export class Bot {
           // Easy never gets that far up the tree, so its Fortress does not wait; nor does one that has had a
           // good look and seen next to nothing of the enemy's army.
           const passive = t - this.lookedAt < 600 && this.enemySeen < 150 && armyValue >= 800;
-          const holding = fortress && !dino && this.level >= 1 && !maxed && !passive && count(knight ? K.Dragon : K.Jugger) < 2;
+          // A Stronghold waits for its Catapults, not its Dragons: they are too long coming.
+          const holding = fortress && !dino && this.level >= 1 && !maxed && !passive && (knight ? count(K.Catapult) < 3 && t < 6000 : count(K.Jugger) < 2);
           // Early on it also wants to have looked lately: no walking across the map on a guess.
           const blind = early && t - this.lookedAt > 600;
           if (!tooSoon && !blind && !holding && ((maxed && !early) || armyValue >= Math.max(this.waveAt, trick ? 0 : this.enemySeen * edge) + turretTax)) {
