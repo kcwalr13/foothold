@@ -1,9 +1,9 @@
 // Game state: creation, entity bookkeeping and small shared helpers.
-import { DEFS, FACTIONS, FRENZY, RULES, def, frenzyUnits, heroHp, isHall, isRefinery, leaderHp, techLevel } from './data';
+import { DEFS, FACTIONS, FRENZY, GUARDS, RULES, def, frenzyUnits, heroHp, isHall, isRefinery, leaderHp, techLevel } from './data';
 import { updateFog } from './fog';
 import { fourCorners, twinRidges } from './map';
 import { Nav, dist } from './nav';
-import { K, O, TILE, W, type Command, type Entity, type Faction, type GameEvent, type GameMap, type Kind, type Mode, type Player } from './types';
+import { K, O, TILE, W, type Camp, type Command, type Entity, type Faction, type GameEvent, type GameMap, type Kind, type Mode, type Player } from './types';
 
 /** Something an ability has set going and that has yet to happen. */
 export interface Pending {
@@ -28,6 +28,8 @@ export interface Game {
   turns: number[];
   /** Frenzy: abilities on their way to going off. */
   casts: Pending[];
+  /** Classic: the map's camps. */
+  camps: Camp[];
   nav: Nav;
   /** Every entity, in id order. */
   ents: Entity[];
@@ -88,7 +90,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0,
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -113,7 +115,7 @@ function newPlayer(id: number, tiles: number, faction: Faction): Player {
     id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
     groups: Array.from({ length: RULES.groups }, () => ({ mode: O.Idle, x: 0, y: 0 })),
     vis: new Uint8Array(tiles), visAir: new Uint8Array(tiles), explored: new Uint8Array(tiles), seen: new Map(),
-    stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1 },
+    stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1, loot: 0, flagPay: 0 },
     unlocked: [], muster: 0, haul: 0, might: 0, grit: 0, tempo: 0, bank: 0, turn: 0, hero: 0, heroLvl: 0, heroXp: 0, heroBack: 0, cds: [0, 0, 0],
   };
 }
@@ -131,7 +133,7 @@ export function createGame(seed: number, map?: GameMap, factions: readonly Facti
     turns: map.seats === 4 ? [0, 1, 2, 3] : [0, 2],
     ents: [], byId: new Map(), nextId: 1,
     players: factions.map((f, i) => newPlayer(i, map!.w * map!.h, f)),
-    pending: [], casts: [], log: [], events: [], winner: -1, rebalance: 0,
+    pending: [], casts: [], camps: [], log: [], events: [], winner: -1, rebalance: 0,
   };  // A Brutal opponent's extra income, fixed before the first tick and validated like a command would be.
   g.players.forEach((pl, i) => { pl.bonus = Math.max(0, Math.min(100, Math.trunc(bonus[i] ?? 0))); });
 
@@ -147,9 +149,26 @@ export function createGame(seed: number, map?: GameMap, factions: readonly Facti
       g.nav.setRect(c.tx, c.ty, 2, 1);
     }
   }
+  const towers: Entity[] = [];
   for (const t of map.towers) {
-    spawn(g, K.Tower, -1, t.tx * TILE + TILE / 2, t.ty * TILE + TILE / 2);
+    towers.push(spawn(g, K.Tower, -1, t.tx * TILE + TILE / 2, t.ty * TILE + TILE / 2));
     g.nav.setRect(t.tx, t.ty, 1, 1);
+  }
+  // Classic's camps: the guards of each, a camp and its twin in the same order, so that what has the same place
+  // on either side has ids in the same order too.
+  if (mode === 'classic') for (const c of map.camps) {
+    const camp: Camp = { id: g.camps.length, x: c.tx * TILE + TILE / 2, y: c.ty * TILE + TILE / 2, tier: c.tier, turn: c.turn, left: 0, harm: g.players.map(() => 0), taken: -1 };
+    g.camps.push(camp);
+    const sign = c.turn === 2 ? -1 : 1;
+    for (const gd of GUARDS[c.tier]!) {
+      const e = spawn(g, gd.kind, -1, camp.x + sign * gd.ox, camp.y + sign * gd.oy);
+      e.camp = camp.id + 1;
+      const f = footprint(e);
+      g.nav.setRect(f.tx, f.ty, f.size, 1);
+      camp.left++;
+    }
+    // A Watchtower with a camp at its foot can't be flagged until the camp is cleared: `site` on it is that camp, plus one.
+    for (const t of towers) if (Math.abs(t.x - camp.x) <= RULES.campTower && Math.abs(t.y - camp.y) <= RULES.campTower) t.site = camp.id + 1;
   }
   // One thing at a time for every side in turn, so that the same thing has ids in the same order on every side.
   for (const pl of g.players) {
@@ -364,12 +383,15 @@ export function onLayer(g: Game, layer: Uint8Array, x: number, y: number): boole
 
 /** Can this player see this thing right now? Flyers are seen from any height; the ground is not. */
 export function visibleTo(g: Game, owner: number, e: Entity): boolean {
+  // A camp's guards belong to nobody and see whatever is within their reach.
+  if (owner < 0) return true;
   const pl = g.players[owner]!;
   return onLayer(g, def(e.kind).air ? pl.visAir : pl.vis, e.x, e.y);
 }
 
 /** The same, judged by where the thing stood when this tick's moves began. */
 export function wasVisibleTo(g: Game, owner: number, e: Entity): boolean {
+  if (owner < 0) return true;
   const pl = g.players[owner]!;
   return onLayer(g, def(e.kind).air ? pl.visAir : pl.vis, e.px, e.py);
 }
@@ -406,6 +428,12 @@ export function hash(g: Game): number {
     mix(b.kind + b.lvl * 256 + b.group * 4096);
     mix(b.back);
   }
+  // Classic's camps and flags: a match with neither (every Frenzy round) keeps the checksum it had.
+  for (const c of g.camps) {
+    mix(c.left + (c.taken + 2) * 16 + 32768);
+    for (const v of c.harm) mix(v);
+  }
+  if (g.mode === 'classic') for (const e of g.ents) if (e.kind === K.Tower) mix(e.lvl + e.xp * 8 + 65536);
   // Research beyond Weapons and Armour, and research under way: only a side that has some adds to the
   // checksum, so Frenzy's is unchanged.
   for (const p of g.players) for (let i = 0; i < p.tech.length; i++) if (p.tech[i]) mix(4096 + i * 8 + p.tech[i]!);

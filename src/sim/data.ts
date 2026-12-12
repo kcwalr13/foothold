@@ -5,7 +5,7 @@ const t = (tiles: number) => Math.round(tiles * TILE);
 
 const base = {
   gas: 0, speed: 0, range: 0, dmg: 0, cooldown: 0, vs: [100, 100, 100, 100] as const, splash: 0, minRange: 0, setup: 0,
-  air: false, melee: false, charge: 0, raider: false, brood: 1, size: 0, provides: 0, levels: 1, building: false, hero: false, needs: [] as Kind[],
+  air: false, melee: false, charge: 0, raider: false, guard: false, brood: 1, size: 0, provides: 0, levels: 1, building: false, hero: false, needs: [] as Kind[],
 };
 
 /** A research item of Classic's: one level, studied at `at` once `needs` stand. Cost and time are for that level. */
@@ -170,6 +170,16 @@ export const DEFS: Record<number, Def> = {
   [K.Tower]: {
     ...base, kind: K.Tower, name: 'Watchtower', plural: 'Watchtowers', short: 'Tower', cls: C.Structure, hp: 1, cost: 0, time: 0, supply: 0,
     radius: t(0.5), sight: 0, size: 1,
+  },
+  // ---------------------------------------------------------------- Classic's camps
+  // Tin guards: they stand where they were wound up and shoot what comes within reach. `cost` is what a hero learns from one.
+  [K.Sentry]: {
+    ...base, kind: K.Sentry, name: 'Tin Sentry', plural: 'Tin Sentries', short: 'Sentry', cls: C.Light, hp: 150, cost: 50, time: 0, supply: 0,
+    radius: t(0.45), sight: 0, range: t(5.5), dmg: 6, cooldown: 10, size: 1, building: true, guard: true,
+  },
+  [K.Giant]: {
+    ...base, kind: K.Giant, name: 'Tin Giant', plural: 'Tin Giants', short: 'Giant', cls: C.Armoured, hp: 600, cost: 200, time: 0, supply: 0,
+    radius: t(0.9), sight: 0, range: t(6), dmg: 20, cooldown: 12, splash: t(0.8), size: 2, building: true, guard: true,
   },
   // ---------------------------------------------------------------- Frenzy's heroes
   // One a side. `hp` and `dmg` are for level 1 and grow with level (`FRENZY.hpPer`, `dmgPer`).
@@ -426,6 +436,20 @@ export const RULES = {
   heroTime: 300,
   /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
   heroLevels: 8,
+  /** A camp's chest by tier: Blocks and Batteries for the side that did its guards the most harm. */
+  campLoot: [[150, 0], [200, 100], [350, 200]] as readonly (readonly [number, number])[],
+  /** Guards left alone this long mend, this many percent of full health a second: a camp is taken in one go or not at all. */
+  campMendWait: 100,
+  campMend: 5,
+  /** Standing alone by a Watchtower this long raises your flag on it; it flies until the other side does the same. */
+  flagTicks: 50,
+  /** Every so many ticks each Watchtower pays the side whose flag it flies this many Blocks. */
+  flagEvery: 100,
+  flagPay: 20,
+  /** A Watchtower within this of a camp's chest (each way) is that camp's to guard. */
+  campTower: t(8),
+  /** An army sent to within this of a camp's chest (each way) has been sent to take the camp. */
+  campNear: t(9),
   heroXp: 250,
   /** What a fallen hero teaches the heroes that saw it fall, for each of its levels. */
   heroBounty: 100,
@@ -687,6 +711,19 @@ export const heroDmg = (kind: number, level: number, might = 0): number =>
  * Classic's heroes lead; they are no army by themselves. What each is at level 1: full health and the damage
  * of one hit (its reach, pace and the rest are its Def's). The toys are Frenzy's Captain and Alpha.
  */
+/**
+ * A camp's guards by tier, as offsets from the chest in sub-units (a Giant's so that it stands on a tile corner).
+ * The twin camp on the far side of the map has every offset turned half a circle.
+ */
+export const GUARDS: readonly (readonly { kind: Kind; ox: number; oy: number }[])[] = [
+  [{ kind: K.Sentry, ox: t(-2), oy: t(1) }, { kind: K.Sentry, ox: t(2), oy: t(1) }, { kind: K.Sentry, ox: 0, oy: t(-2) }],
+  [{ kind: K.Giant, ox: t(0.5), oy: t(-2.5) }, { kind: K.Sentry, ox: t(-3), oy: t(1) }, { kind: K.Sentry, ox: t(3), oy: t(1) }],
+  [
+    { kind: K.Giant, ox: t(-3.5), oy: t(-0.5) }, { kind: K.Giant, ox: t(3.5), oy: t(-0.5) },
+    { kind: K.Sentry, ox: t(-2), oy: t(2) }, { kind: K.Sentry, ox: t(2), oy: t(2) }, { kind: K.Sentry, ox: 0, oy: t(-3) },
+  ],
+];
+
 export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
   [K.Captain]: { hp: 260, dmg: 7 },
   [K.Alpha]: { hp: 300, dmg: 8 },

@@ -26,7 +26,7 @@ describe('the map', () => {
     const turned = (k: number) => g.ents.filter((e) => e.kind === k).map((e) => `${m.w * TILE - e.x},${m.h * TILE - e.y},${e.amount}`).sort();
     for (const k of [K.Pile, K.Cell, K.Tower]) expect(ents(k)).toEqual(turned(k));
     expect(ents(K.Cell).length).toBe(10);
-    expect(ents(K.Tower).length).toBe(2);
+    expect(ents(K.Tower).length).toBe(4);
   });
 
   it('has a ramp up onto each ridge, and a main that is high ground', () => {
@@ -34,10 +34,10 @@ describe('the map', () => {
     const m = g.map;
     const from = m.bases[0]!;
     const field = g.nav.field(99998, () => [(from.hy + 5) * m.w + from.hx + 5]);
-    const top = 23 * m.w + 57; // the middle of the north-west ridge
+    const top = 19 * m.w + 52; // on top of the north-west ridge
     expect(m.high[top]).toBe(1);
     expect(field[top]).toBeLessThan(0xffff);
-    expect(field[(m.h - 1 - 23) * m.w + (m.w - 1 - 57)]).toBeLessThan(0xffff);
+    expect(field[(m.h - 1 - 19) * m.w + (m.w - 1 - 52)]).toBeLessThan(0xffff);
     expect(m.high[(from.hy + 1) * m.w + from.hx + 1]).toBe(1);
     expect(m.high[58 * m.w + 30]).toBe(0); // the ramp itself is low
     const nat = m.bases[1]!;
@@ -805,6 +805,176 @@ describe('heroes and armies', () => {
   });
 });
 
+describe('camps and flags', () => {
+  type G = ReturnType<typeof createGame>;
+  const army = (g: G, p: number, n: number, tx: number, ty: number, kind: Kind = K.Trooper) =>
+    Array.from({ length: n }, (_, i) => {
+      const e = spawn(g, kind, p, Math.round((tx + (i % 4) * 0.7) * TILE), Math.round((ty + Math.floor(i / 4) * 0.7) * TILE));
+      e.group = 2;
+      return e;
+    });
+  const guardsOf = (g: G, camp: number) => g.ents.filter((e) => e.camp === camp + 1);
+
+  it('every Classic map has its camps and Watchtowers on open ground, each the twin of one across the map, and all can be walked to', () => {
+    for (const { id } of CLASSIC_MAPS) {
+      const g = createGame(1, classicMap(id));
+      const m = g.map, Wd = m.w * TILE, Ht = m.h * TILE;
+      expect(g.camps.length, id).toBe(6);
+      expect(g.camps.map((c) => c.tier), id).toEqual([0, 1, 2, 0, 1, 2]);
+      const from = m.bases[0]!;
+      const field = g.nav.field(99997, () => [(from.hy + 5) * m.w + from.hx + 5]);
+      for (const c of g.camps) {
+        // The chest's tile is open and can be walked to; no guard stands on rock, a pile or another guard.
+        const tx = Math.floor(c.x / TILE), ty = Math.floor(c.y / TILE);
+        expect(m.rock[ty * m.w + tx], `${id} camp ${c.id}`).toBe(0);
+        expect(field[ty * m.w + tx], `${id} camp ${c.id}`).toBeLessThan(0xffff);
+        const twin = g.camps[(c.id + 3) % 6]!;
+        expect([twin.x, twin.y, twin.tier, twin.turn], id).toEqual([Wd - c.x, Ht - c.y, c.tier, 2 - c.turn]);
+        const mine = guardsOf(g, c.id), theirs = guardsOf(g, twin.id);
+        expect(mine.length).toBe([3, 3, 5][c.tier]);
+        expect(c.left).toBe(mine.length);
+        mine.forEach((e, i) => {
+          expect([theirs[i]!.kind, theirs[i]!.x, theirs[i]!.y], id).toEqual([e.kind, Wd - e.x, Ht - e.y]);
+          const size = def(e.kind).size, x0 = Math.floor((e.x - (size * TILE) / 2) / TILE), y0 = Math.floor((e.y - (size * TILE) / 2) / TILE);
+          for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) expect(m.rock[y * m.w + x], `${id} guard at ${x},${y}`).toBe(0);
+        });
+      }
+      const tiles = new Set<number>();
+      for (const e of g.ents) if (e.camp > 0 || e.kind === K.Tower || e.kind === K.Pile || e.kind === K.Cell || def(e.kind).building) {
+        const size = Math.max(1, def(e.kind).size), x0 = Math.floor((e.x - (size * TILE) / 2) / TILE), y0 = Math.floor((e.y - (size * TILE) / 2) / TILE);
+        for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) {
+          expect(tiles.has(y * m.w + x), `${id}: two things on ${x},${y}`).toBe(false);
+          tiles.add(y * m.w + x);
+        }
+      }
+      // Every Watchtower can be stood beside, and the ones with a camp at their foot know it.
+      const towers = g.ents.filter((e) => e.kind === K.Tower);
+      expect(towers.length, id).toBe(id === 'twin' ? 4 : 2);
+      for (const t of towers) {
+        const tx = Math.floor(t.x / TILE), ty = Math.floor(t.y / TILE);
+        expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => field[(ty + dy!) * m.w + tx + dx!]! < 0xffff), `${id} tower ${tx},${ty}`).toBe(true);
+        expect(t.site, `${id} tower ${tx},${ty}`).toBeGreaterThan(0);
+        expect(g.camps[t.site - 1]!.tier).toBeGreaterThan(0);
+      }
+    }
+    // A Frenzy round has none of it.
+    expect(createGame(1, undefined, ['green', 'dino', 'green', 'dino']).camps.length).toBe(0);
+  });
+
+  it('guards shoot what comes within reach, but nobody goes looking for them unasked', () => {
+    const g = createGame(1);
+    const c = g.camps[0]!;
+    // Idle soldiers ten tiles off stay where they are, and nobody is hurt.
+    const men = army(g, 0, 4, c.x / TILE + 9, c.y / TILE - 2);
+    const at = men.map((e) => e.x);
+    run(g, 60);
+    expect(men.map((e) => e.x)).toEqual(at);
+    expect(men.every((e) => e.hp === def(K.Trooper).hp)).toBe(true);
+    expect(guardsOf(g, 0).every((e) => e.hp === def(e.kind).hp)).toBe(true);
+    // One that wanders within a guard's reach is shot at, and shoots back.
+    const stray = spawn(g, K.Trooper, 0, c.x + 4 * TILE, c.y - TILE);
+    stray.group = 3;
+    run(g, 30);
+    expect(stray.hp).toBeLessThan(def(K.Trooper).hp);
+    expect(guardsOf(g, 0).some((e) => e.hp < def(e.kind).hp)).toBe(true);
+    expect(men.map((e) => e.x)).toEqual(at);
+    // Sent to the camp, they go and take it on.
+    schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: c.x, y: c.y });
+    run(g, 80);
+    expect(men.some((e) => g.byId.get(e.tgt)?.camp === 1)).toBe(true);
+  });
+
+  it('when the last guard falls the chest goes to the side that did the most harm, and a hero that was there learns from every guard', () => {
+    const g = createGame(1);
+    const c = g.camps[0]!;
+    const hero = g.ents.find((e) => e.owner === 0 && e.lead === 1)!;
+    hero.x = hero.px = c.x + 6 * TILE;
+    hero.y = hero.py = c.y;
+    hero.dx = hero.x;
+    hero.dy = hero.y;
+    hero.mode = O.Hold;
+    army(g, 0, 12, c.x / TILE + 5, c.y / TILE - 2);
+    const [b0, g0] = [g.players[0]!.stats.loot, g.players[0]!.gas];
+    schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: c.x, y: c.y });
+    const seen: string[] = [];
+    for (let i = 0; i < 600 && c.taken === -1; i++) {
+      step(g);
+      for (const ev of g.events) if (ev.t === 'loot') seen.push(`${ev.owner}:${ev.camp}:${ev.blocks}:${ev.gas}`);
+    }
+    expect([c.left, c.taken]).toEqual([0, 0]);
+    expect(c.harm[0]).toBe(3 * def(K.Sentry).hp);
+    expect(c.harm[1]).toBe(0);
+    expect(g.players[0]!.stats.loot - b0).toBe(RULES.campLoot[0]![0]);
+    expect(g.players[0]!.gas - g0).toBe(RULES.campLoot[0]![1]);
+    expect(seen).toEqual([`0:0:${RULES.campLoot[0]![0]}:${RULES.campLoot[0]![1]}`]);
+    expect(hero.lvl * 1000 + hero.xp).toBe(1000 + 3 * worth(K.Sentry));
+    // The guards' ground is open again.
+    expect(g.nav.isBlocked(Math.floor(c.x / TILE), Math.floor(c.y / TILE) - 2)).toBe(false);
+    // Two sides that did the same harm share the chest.
+    const d = g.camps[1]!;
+    const before = [g.players[0]!.blocks, g.players[1]!.blocks, g.players[0]!.gas, g.players[1]!.gas];
+    d.harm = [500, 500];
+    for (const e of guardsOf(g, 1)) e.hp = 0;
+    step(g);
+    expect(d.taken).toBe(-2);
+    const earned = (p: number) => g.players[p]!.stats.loot;
+    expect(earned(1)).toBe((RULES.campLoot[1]![0] + RULES.campLoot[1]![1]) / 2);
+    expect(g.players[1]!.gas - before[3]!).toBe(RULES.campLoot[1]![1] / 2);
+    expect(g.players[0]!.gas - before[2]!).toBe(RULES.campLoot[1]![1] / 2);
+  });
+
+  it('guards left alone wind themselves up again, and a Watchtower with guards at its foot cannot be flagged', () => {
+    const g = createGame(1);
+    const giant = g.ents.find((e) => e.kind === K.Giant)!;
+    giant.hp = 100;
+    giant.hurt = g.tick;
+    run(g, RULES.campMendWait - 10);
+    expect(giant.hp).toBe(100);
+    run(g, 30);
+    expect(giant.hp).toBeGreaterThan(100);
+    run(g, 400);
+    expect(giant.hp).toBe(def(K.Giant).hp);
+    const tower = g.ents.find((e) => e.kind === K.Tower)!;
+    const man = spawn(g, K.Trooper, 0, tower.x, tower.y - TILE);
+    man.mode = O.Hold;
+    man.hp = 100000;
+    run(g, RULES.flagTicks + 10);
+    expect([tower.busy, tower.lvl]).toEqual([1, 0]);
+    for (const e of g.ents) if (e.camp === tower.site) e.hp = 0;
+    run(g, RULES.flagTicks + 4);
+    expect(tower.lvl).toBe(1);
+  });
+
+  it('is fair to both sides: two armies that take twin camps the same way stay mirror images, guards and all', () => {
+    for (const tier of [0, 1, 2]) {
+      const g = createGame(3);
+      const Wd = g.map.w * TILE, Ht = g.map.h * TILE;
+      const a = g.camps[tier]!, b = g.camps[tier + 3]!;
+      const n = [8, 14, 24][tier]!;
+      for (let i = 0; i < n; i++) {
+        const kind = i % 3 === 2 ? K.Lancer : K.Trooper;
+        const x = a.x + Math.round((7 + (i % 5) * 0.7) * TILE), y = a.y + Math.round((2 + Math.floor(i / 5) * 0.7) * TILE);
+        const u = spawn(g, kind, 0, x, y), v = spawn(g, kind, 1, Wd - x, Ht - y);
+        u.group = v.group = 2;
+      }
+      schedule(g, { t: 'order', p: 0, group: 2, mode: O.Attack, x: a.x, y: a.y });
+      schedule(g, { t: 'order', p: 1, group: 2, mode: O.Attack, x: b.x, y: b.y });
+      for (let t = 0; t < 700; t++) {
+        step(g);
+        const key = (e: Entity, flip: boolean) => `${e.kind}:${flip ? Wd - e.x : e.x}:${flip ? Ht - e.y : e.y}:${e.hp}`;
+        const mine = g.ents.filter((e) => e.owner === 0).map((e) => key(e, false)).sort();
+        const theirs = g.ents.filter((e) => e.owner === 1).map((e) => key(e, true)).sort();
+        expect(theirs, `tier ${tier} tick ${g.tick}`).toEqual(mine);
+        const near = g.ents.filter((e) => e.camp === a.id + 1).map((e) => key(e, false)).sort();
+        const far = g.ents.filter((e) => e.camp === b.id + 1).map((e) => key(e, true)).sort();
+        expect(far, `tier ${tier} tick ${g.tick}`).toEqual(near);
+      }
+      expect([a.taken, b.taken], `tier ${tier}`).toEqual([0, 1]);
+      expect(g.players[0]!.blocks).toBe(g.players[1]!.blocks);
+    }
+  });
+});
+
 describe('building', () => {
   it('goes anywhere on open ground, blocks movement, and can be cancelled for a refund', () => {
     const g = createGame(1);
@@ -1044,23 +1214,43 @@ describe('high ground and watchtowers', () => {
     expect(g.players[0]!.vis[tileIndex(g, ship.x, ship.y)]).toBe(0);
   });
 
-  it('a watchtower shows the road to the side that stands by it alone', () => {
+  it('a Watchtower flies the flag of the side that stood by it alone: it shows that side the road and pays it, until the other side takes it', () => {
     const g = createGame(1);
     const tower = g.ents.find((e) => e.kind === K.Tower)!;
+    // Its camp is cleared away first: a guarded tower can't be flagged (that is tested with the camps).
+    for (const e of g.ents) if (e.camp === tower.site) e.hp = 0;
     const far = tileIndex(g, tower.x + 10 * TILE, tower.y);
     run(g, 2);
     expect(g.players[0]!.vis[far]).toBe(0);
-    const mine = spawn(g, K.Runner, 0, tower.x, tower.y + TILE);
+    const mine = spawn(g, K.Runner, 0, tower.x, tower.y - TILE);
     mine.mode = O.Hold;
-    run(g, 2);
-    expect(g.players[0]!.vis[far]).toBe(1);
-    expect(tower.busy).toBe(1);
-    const theirs = spawn(g, K.Jugger, 1, tower.x + TILE, tower.y + 2 * TILE);
-    theirs.mode = O.Hold;
-    mine.hp = 100000;
-    run(g, 2);
+    run(g, 4);
+    expect([tower.busy, tower.lvl]).toEqual([1, 0]);
     expect(g.players[0]!.vis[far]).toBe(0);
-    expect(tower.busy).toBe(0);
+    run(g, RULES.flagTicks);
+    expect(tower.lvl).toBe(1);
+    expect(g.players[0]!.vis[far]).toBe(1);
+    // It pays every ten seconds, and keeps flying when the Runner has gone.
+    mine.hp = 0;
+    const before = g.players[0]!.stats.flagPay;
+    run(g, 2 * RULES.flagEvery);
+    expect(g.players[0]!.stats.flagPay - before).toBe(2 * RULES.flagPay);
+    expect([tower.busy, tower.lvl]).toEqual([0, 1]);
+    expect(g.players[0]!.vis[far]).toBe(1);
+    // Two sides standing by it change nothing; the other side alone takes it in its turn.
+    const theirs = spawn(g, K.Jugger, 1, tower.x + TILE, tower.y - 2 * TILE);
+    theirs.mode = O.Hold;
+    const back = spawn(g, K.Runner, 0, tower.x, tower.y - TILE);
+    back.mode = O.Hold;
+    back.hp = theirs.hp = 100000;
+    run(g, RULES.flagTicks + 10);
+    expect([tower.busy, tower.lvl]).toEqual([0, 1]);
+    back.hp = 0;
+    run(g, RULES.flagTicks + 6);
+    expect(tower.lvl).toBe(2);
+    expect(g.players[0]!.vis[far]).toBe(0);
+    expect(g.players[1]!.vis[far]).toBe(1);
+    expect(g.players[1]!.stats.flagPay).toBe(0);
   });
 });
 

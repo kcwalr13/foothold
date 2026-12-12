@@ -491,7 +491,7 @@ function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: n
 }
 
 /** A soldier or a hero: what a hero learns from, and what makes a Headquarters no place for a hero to come back to. */
-const fights = (e: Entity): boolean => e.lead > 0 || (!def(e.kind).building && !isWorker(e.kind) && e.kind !== K.Egg && def(e.kind).range > 0);
+const fights = (e: Entity): boolean => e.lead > 0 || e.camp > 0 || (!def(e.kind).building && !isWorker(e.kind) && e.kind !== K.Egg && def(e.kind).range > 0);
 
 /**
  * Heroes that were hired or had fallen come back when their time is up: at the Headquarters nearest where they
@@ -550,7 +550,7 @@ function afterLosses(g: Game, dead: readonly Entity[]): void {
   const L = scratch(g).leaders;
   const gain = new Map<Entity, number>();
   for (const e of dead) {
-    if (e.owner < 0 || e.progress === -1) continue;
+    if ((e.owner < 0 && e.camp === 0) || e.progress === -1) continue;
     if (e.lead > 0) {
       const back = g.tick + RULES.heroBack + RULES.heroBackPer * e.lvl;
       g.players[e.owner]!.bench.push({ kind: e.kind, lvl: e.lvl, group: e.lead - 1, back, x: e.x, y: e.y });
@@ -560,10 +560,14 @@ function afterLosses(g: Game, dead: readonly Entity[]): void {
     if (!fights(e)) continue;
     const w = e.lead > 0 ? RULES.heroBounty * e.lvl : worth(e.kind);
     if (w <= 0) continue;
+    // From an enemy, the other side's heroes that were near; from a camp's guard, every hero that was.
     const near: Entity[] = [];
-    for (let k = 0; k < RULES.reserve; k++) {
-      const h = L[(1 - e.owner) * RULES.groups + k];
-      if (h && h.hp > 0 && dist(h.x, h.y, e.x, e.y) <= RULES.heroReach) near.push(h);
+    for (const pl of g.players) {
+      if (pl.id === e.owner) continue;
+      for (let k = 0; k < RULES.reserve; k++) {
+        const h = L[pl.id * RULES.groups + k];
+        if (h && h.hp > 0 && dist(h.x, h.y, e.x, e.y) <= RULES.heroReach) near.push(h);
+      }
     }
     for (const h of near) gain.set(h, (gain.get(h) ?? 0) + Math.trunc(w / near.length));
   }
@@ -1347,7 +1351,8 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
   const n = g.players.length;
   const far = d.range + boost(g, e.owner, e.kind).range + RULES.highRange + extra + (d.building && e.lvl > 0 ? FRENZY.turretReach : 0);
   b.near(e.x, e.y, far + TILE * 3, (o) => {
-    if (o.owner === e.owner || o.owner < 0 || o.hp <= 0) return;
+    // A camp's guards are fair game to both sides; the rest of what belongs to nobody is not a target.
+    if (o.owner === e.owner || (o.owner < 0 && o.camp === 0) || o.hp <= 0) return;
     const od = def(o.kind);
     if (d.vs[od.cls] === 0) return;
     // Every weapon takes a Classic hero at face value: none is drawn to it or put off by what it is made of.
@@ -1355,6 +1360,12 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
     if (!wasVisibleTo(g, e.owner, o)) return;
     const dd = gap(e, d, o, o.px, o.py);
     if (dd > reachThen(g, e, o, d) + extra || dd < d.minRange) return;
+    // Nobody goes looking for a camp's guards unasked: a unit takes one on only when it is already within its
+    // reach, or when it has been sent to that camp to fight.
+    if (o.camp > 0 && e.owner >= 0 && dd > reachThen(g, e, o, d)) {
+      const c = g.camps[o.camp - 1]!;
+      if (e.mode !== O.Attack || Math.abs(e.dx - c.x) > RULES.campNear || Math.abs(e.dy - c.y) > RULES.campNear) return;
+    }
     let score = dd;
     if (od.building) score += od.range > 0 && o.built ? 0 : TILE * 6;
     else if (o.kind === K.Egg) score += TILE * 5;
@@ -1366,7 +1377,20 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
     // Two targets equally good: with more than two sides, the one whose side comes first going round from the
     // shooter's own; then the older. (Ids are only ever compared between two units of one side.)
     const round = n > 2 ? (o.owner - e.owner + n) % n : 0;
-    if (score < bestScore || (score === bestScore && (round < bestRound || (round === bestRound && o.id < best)))) {
+    // A guard belongs to no side, so between two targets equally good it can't go by whose they are or by their
+    // ids (they may be on different sides): it takes the one that lies first from where it stands, as its own
+    // camp is turned. Its twin across the map then makes the twin choice.
+    let wins = score < bestScore;
+    if (!wins && score === bestScore) {
+      if (e.owner >= 0) wins = round < bestRound || (round === bestRound && o.id < best);
+      else {
+        const was = g.byId.get(best)!;
+        const sign = g.camps[e.camp - 1]!.turn === 2 ? -1 : 1;
+        const ax = (o.px - e.x) * sign, ay = (o.py - e.y) * sign, bx = (was.px - e.x) * sign, by = (was.py - e.y) * sign;
+        wins = ax < bx || (ax === bx && (ay < by || (ay === by && o.id < best)));
+      }
+    }
+    if (wins) {
       bestScore = score;
       bestRound = round;
       best = o.id;
@@ -1569,10 +1593,13 @@ export interface Hit {
  */
 export function land(g: Game, hits: readonly Hit[]): void {
   const n = g.players.length;
-  for (const { t, dmg } of hits) {
+  for (const { t, dmg, by } of hits) {
+    // Harm done to a camp's guards is kept by side: its chest goes to the side that did the most.
+    if (t.camp > 0 && by >= 0) g.camps[t.camp - 1]!.harm[by]! += Math.max(0, Math.min(dmg, t.hp));
     t.hp -= dmg;
     t.hurt = g.tick;
     const td = def(t.kind);
+    if (t.owner < 0) continue;
     if (td.building || isWorker(t.kind)) {
       g.events.push({ t: 'hurt', owner: t.owner, x: t.x, y: t.y, kind: t.kind });
       if (g.mode === 'classic') raiseAlarm(g, t);
@@ -1634,7 +1661,7 @@ function shooting(g: Game, b: Buckets): void {
     if (dmg > 0) hits.push({ t, dmg, by: e.owner });
     if (d.splash > 0) {
       b.near(t.x, t.y, d.splash + TILE * 2, (o) => {
-        if (o === t || o.owner === e.owner || o.owner < 0 || o.hp <= 0) return;
+        if (o === t || o.owner === e.owner || (o.owner < 0 && o.camp === 0) || o.hp <= 0) return;
         const od = def(o.kind);
         if (od.air !== td.air || d.vs[od.cls] === 0) return;
         if (dist(t.x, t.y, o.x, o.y) - od.radius > d.splash) return;
@@ -1682,13 +1709,67 @@ function cleanup(g: Game): void {
           }
         }
         g.events.push({ t: 'death', kind: e.kind, owner: e.owner, x: e.x, y: e.y, fx: e.fx, fy: e.fy });
+      } else if (e.camp > 0) {
+        g.events.push({ t: 'death', kind: e.kind, owner: -1, x: e.x, y: e.y, fx: e.fx, fy: e.fy });
       }
       g.byId.delete(e.id);
     }
     if (dead.length === 0) break;
-    if (g.mode === 'classic') afterLosses(g, dead);
+    if (g.mode === 'classic') {
+      afterLosses(g, dead);
+      campsFall(g, dead);
+    }
     g.ents = g.ents.filter((e) => e.hp > 0);
     if (g.mode !== 'frenzy' || pass === 1 || !frenzyDeaths(g, dead)) break;
+  }
+}
+
+/**
+ * A camp whose last guard has fallen gives up its chest: to the side that did its guards the most harm, or
+ * half each to two sides that did the same.
+ */
+function campsFall(g: Game, dead: readonly Entity[]): void {
+  for (const e of dead) {
+    if (e.camp === 0) continue;
+    const c = g.camps[e.camp - 1]!;
+    if (--c.left > 0 || c.taken !== -1) continue;
+    const [blocks, gas] = RULES.campLoot[c.tier]!;
+    const most = Math.max(...c.harm);
+    const winners = g.players.filter((pl) => c.harm[pl.id] === most);
+    c.taken = winners.length === 1 ? winners[0]!.id : -2;
+    for (const pl of winners) {
+      pl.blocks += Math.trunc(blocks / winners.length);
+      pl.gas += Math.trunc(gas / winners.length);
+      pl.stats.loot += Math.trunc((blocks + gas) / winners.length);
+    }
+    g.events.push({ t: 'loot', owner: c.taken, camp: c.id, x: c.x, y: c.y, blocks, gas });
+  }
+}
+
+/**
+ * Classic's Watchtowers fly a flag. A side that alone has soldiers standing by one for `flagTicks` raises its
+ * own, and the flag stays up when they walk on, until the other side does the same. A tower with a camp at
+ * its foot can't be flagged while a guard stands. Every `flagEvery` ticks each flag pays its side.
+ */
+function flags(g: Game): void {
+  const pay = g.tick % RULES.flagEvery === 0;
+  for (const t of g.ents) {
+    if (t.kind !== K.Tower) continue;
+    const by = t.busy;
+    const guarded = t.site > 0 && g.camps[t.site - 1]!.left > 0;
+    if (by > 0 && by !== t.lvl && !guarded) {
+      if (++t.xp >= RULES.flagTicks) {
+        g.events.push({ t: 'flag', owner: by - 1, was: t.lvl - 1, x: t.x, y: t.y });
+        t.lvl = by;
+        t.xp = 0;
+      }
+    } else t.xp = 0;
+    if (pay && t.lvl > 0) {
+      const pl = g.players[t.lvl - 1]!;
+      pl.blocks += RULES.flagPay;
+      pl.stats.flagPay += RULES.flagPay;
+      g.events.push({ t: 'pay', owner: pl.id, amount: RULES.flagPay, x: t.x, y: t.y });
+    }
   }
 }
 
@@ -1696,6 +1777,12 @@ function cleanup(g: Game): void {
 function mend(g: Game): void {
   if (g.mode !== 'classic' || g.tick % 10 !== 0) return;
   for (const e of g.ents) {
+    if (e.camp > 0 && e.hp > 0 && g.tick - e.hurt >= RULES.campMendWait) {
+      // A camp's guards, left alone, wind themselves up again: a camp is taken in one go or not at all.
+      const full = def(e.kind).hp;
+      if (e.hp < full) e.hp = Math.min(full, e.hp + Math.max(1, Math.trunc((full * RULES.campMend) / 100)));
+      continue;
+    }
     if (e.owner < 0 || e.hp <= 0 || g.tick - e.hurt < RULES.mendWait) continue;
     const m = boost(g, e.owner, e.kind).mend;
     if (m === 0) continue;
@@ -1735,7 +1822,7 @@ export function step(g: Game): void {
   const s = scratch(g);
   if (g.mode === 'frenzy') frenzyTick(g);
   muster(g);
-  s.all.fill(g.ents, (e) => e.owner >= 0 && e.hp > 0);
+  s.all.fill(g.ents, (e) => (e.owner >= 0 || e.camp > 0) && e.hp > 0);
   workers(g);
   units(g, s.all);
   separate(g, s.mobile);
@@ -1743,5 +1830,6 @@ export function step(g: Game): void {
   cleanup(g);
   mend(g);
   if (g.tick % 2 === 0) updateFog(g);
+  if (g.mode === 'classic') flags(g);
   accounts(g);
 }

@@ -14,6 +14,8 @@ export const K = {
   Nest: 30, Dig: 31, Den: 32, Wallow: 33, Roost: 34, BonePit: 35, Cave: 36, Volcano: 37,
   /** Neutral things on the map: Blocks, a battery pack, a watchtower. */
   Pile: 40, Cell: 41, Tower: 42,
+  /** Classic's camps: tin guards that stand over a toy chest and shoot what comes near. They belong to nobody. */
+  Sentry: 43, Giant: 44,
   /** Frenzy's heroes: one a side, steered by hand. */
   Captain: 50, Alpha: 51,
   /** Frenzy only. The Green Army's foot soldier with a fixed bayonet: its free unit, and it fights hand to hand. */
@@ -96,6 +98,8 @@ export interface Def {
   charge: number;
   /** Goes for Workers first. */
   raider: boolean;
+  /** A camp's guard: it belongs to nobody, never moves, and shoots whatever comes within reach. */
+  guard: boolean;
   /** How many come out of one egg. */
   brood: number;
   /** Footprint in tiles (buildings and piles). */
@@ -211,6 +215,8 @@ export interface Entity {
   guard: number;
   gx: number;
   gy: number;
+  /** A camp's guard: the camp it stands over, plus one. 0 for everything else. */
+  camp: number;
 }
 
 /** A Classic hero that has fallen, waiting to come back at a Headquarters. */
@@ -249,6 +255,9 @@ export interface Stats {
   killedUnits: number;
   killedBuildings: number;
   firstAttackTick: number;
+  /** Classic: Blocks and Batteries out of camps' chests, and Blocks paid by Watchtowers. */
+  loot: number;
+  flagPay: number;
 }
 
 export interface Player {
@@ -355,7 +364,29 @@ export type GameEvent =
   /** A side is out of the match, and who put it out (-1 for nobody). */
   | { t: 'out'; owner: number; by: number }
   /** Frenzy's overtime has begun: every base but the middle-holder's starts to crumble. */
-  | { t: 'overtime' };
+  | { t: 'overtime' }
+  /** A camp's last guard fell and its chest went to `owner` (-2: shared between the two sides). */
+  | { t: 'loot'; owner: number; camp: number; x: number; y: number; blocks: number; gas: number }
+  /** A Watchtower flies `owner`'s flag now; `was` flew there before (-1 for none). */
+  | { t: 'flag'; owner: number; was: number; x: number; y: number }
+  /** A Watchtower paid its holder. */
+  | { t: 'pay'; owner: number; amount: number; x: number; y: number };
+
+/** A camp in a match: tin guards over a toy chest. */
+export interface Camp {
+  id: number;
+  /** Where the chest stands, in sub-units. */
+  x: number;
+  y: number;
+  tier: number;
+  turn: number;
+  /** Guards still standing. */
+  left: number;
+  /** Harm each side has done its guards: the chest goes to the side that did the most. */
+  harm: number[];
+  /** Who took the chest: -1 while it is guarded, a side, or -2 when two sides shared it. */
+  taken: number;
+}
 
 export interface BaseSite {
   id: number;
@@ -385,6 +416,11 @@ export interface GameMap {
   bases: BaseSite[];
   /** Watchtowers: whoever alone stands beside one sees the country around it. */
   towers: { tx: number; ty: number }[];
+  /**
+   * Classic's camps, by the tile the toy chest stands on. `tier` 0 to 2 is how well it is guarded and how much
+   * it holds; `turn` is 0 or 2, a camp and its twin on the far side of the map being each other turned half a circle.
+   */
+  camps: { tx: number; ty: number; tier: number; turn: number }[];
   /** Frenzy: what each side starts with beside its base. Top-left tiles for the Turrets and the Collectors; sub-units for the hero. */
   posts: { side: number; turrets: { tx: number; ty: number }[]; collectors: { tx: number; ty: number }[]; hero: { x: number; y: number } }[];
   /** Decoration for the renderer, in tile coordinates. */

@@ -66,7 +66,10 @@ export function updateFog(g: Game): void {
     }
     // `busy` on a watchtower is its holder plus one, or 0 when nobody (or both sides) stand by.
     t.busy = holder >= 0 ? holder + 1 : 0;
-    if (holder >= 0) mark(g.players[holder]!, Math.floor(t.x / TILE), Math.floor(t.y / TILE), RULES.towerSight, false);
+    // In Classic it is the flag that counts (`lvl`, the side it flies for plus one): it shows the country to
+    // that side whether or not anyone still stands by.
+    const shows = g.mode === 'classic' ? t.lvl - 1 : holder;
+    if (shows >= 0) mark(g.players[shows]!, Math.floor(t.x / TILE), Math.floor(t.y / TILE), RULES.towerSight, false);
   }
   for (const pl of g.players) {
     const { vis, explored } = pl;

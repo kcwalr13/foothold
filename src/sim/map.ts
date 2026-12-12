@@ -64,7 +64,10 @@ export function twinRidges(): GameMap {
     });
   }
   // One watchtower on each long road, half-way along.
-  const towers = [{ tx: 71, ty: 6 }, { tx: w - 1 - 71, ty: h - 1 - 6 }];
+  // Two Watchtowers on the edges of the Pass, and one on top of each ridge.
+  const towers = [{ tx: 71, ty: 6 }, { tx: w - 1 - 71, ty: h - 1 - 6 }, { tx: 57, ty: 22 }, { tx: w - 1 - 57, ty: h - 1 - 22 }];
+  // Camps: a small one by each third base, one at each Watchtower by the Pass, a big one on each ridge.
+  const camps = campsOf(w, h, [[10, 42, 0], [71, 10, 1], [57, 26, 2]]);
 
   const flip = (pts: { x: number; y: number }[]) => pts.map((p) => ({ x: w - p.x, y: h - p.y }));
   const north = [{ x: 15, y: 9 }, { x: 40, y: 7.5 }, { x: 72, y: 6.5 }, { x: 88, y: 8 }];
@@ -80,7 +83,15 @@ export function twinRidges(): GameMap {
     { text: 'Watchtower', x: 71.6, y: 9.2, rot: 0.03, small: true },
     { text: 'Watchtower', x: 72.4, y: 63.4, rot: 0.03, small: true },
   ];
-  return { name: 'Twin Ridges', seats: 2, w, h, rock, high, bases, towers, posts: [], roads, labels };
+  return { name: 'Twin Ridges', seats: 2, w, h, rock, high, bases, towers, camps, posts: [], roads, labels };
+}
+
+/** Camps given as [chest tile x, y, tier] on one side, each with its twin on the other: the near ones first, then their twins in the same order. */
+function campsOf(w: number, h: number, near: readonly (readonly [number, number, number])[]): GameMap['camps'] {
+  return [
+    ...near.map(([tx, ty, tier]) => ({ tx, ty, tier, turn: 0 })),
+    ...near.map(([tx, ty, tier]) => ({ tx: w - 1 - tx, ty: h - 1 - ty, tier, turn: 2 })),
+  ];
 }
 
 /** What every two-sided map is made with: tiles set in pairs, one on each side, so the map is always fair. */
@@ -165,7 +176,9 @@ export function threeRoads(): GameMap {
     { text: 'Watchtower', x: 72.6, y: 14.2, rot: 0.03, small: true },
     { text: 'Watchtower', x: 71.4, y: 58.4, rot: 0.03, small: true },
   ];
-  return { name: 'Three Roads', seats: 2, w, h, rock, high, bases, towers: tower(71, 16), posts: [], roads, labels };
+  // Camps: a small one between the two bases of the north road, one by each Watchtower, a big one on the south road.
+  const camps = campsOf(w, h, [[36, 3, 0], [75, 18, 1], [44, 68, 2]]);
+  return { name: 'Three Roads', seats: 2, w, h, rock, high, bases, towers: tower(71, 16), camps, posts: [], roads, labels };
 }
 
 /**
@@ -210,7 +223,9 @@ export function crossroads(): GameMap {
     { text: 'Watchtower', x: 71.6, y: 16.4, rot: 0.03, small: true },
     { text: 'Watchtower', x: 72.4, y: 56.2, rot: 0.03, small: true },
   ];
-  return { name: 'Crossroads', seats: 2, w, h, rock, high, bases, towers: tower(71, 14), posts: [], roads, labels };
+  // Camps: a small one south of each natural, one by each Watchtower, a big one in each far corner.
+  const camps = campsOf(w, h, [[26, 46, 0], [75, 16, 1], [28, 66, 2]]);
+  return { name: 'Crossroads', seats: 2, w, h, rock, high, bases, towers: tower(71, 14), camps, posts: [], roads, labels };
 }
 
 /** The Classic maps, in the order the menu offers them. */
@@ -289,5 +304,5 @@ export function fourCorners(): GameMap {
     road = road.map((q) => turnPoint(q.x, q.y, n));
     edge = edge.map((q) => turnPoint(q.x, q.y, n));
   }
-  return { name: 'Four Corners', seats: 4, w: n, h: n, rock, high, bases, towers, posts, roads, labels };
+  return { name: 'Four Corners', seats: 4, w: n, h: n, rock, high, bases, towers, camps: [], posts, roads, labels };
 }
