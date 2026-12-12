@@ -1071,7 +1071,7 @@ export class Renderer {
     x.font = `800 ${big ? 13 : 11}px system-ui, sans-serif`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
-    x.fillText(String(i + 1), px, py - h / 2 + 0.5);
+    x.fillText(!this.m.frenzy && i === RULES.reserve ? "R" : String(i + 1), px, py - h / 2 + 0.5);
     x.fillStyle = 'rgba(40,30,20,0.55)';
     x.fillRect(px - w / 2, py + 1.5, w, 3);
     x.fillStyle = hp > 0.5 ? '#58c04a' : hp > 0.25 ? '#e9b730' : '#d9463d';

@@ -7,7 +7,7 @@ import { DEFS, FACTIONS, RULES, TECH, def, isHall, leaderHp, researchCost, techL
 import { CLASSIC_MAPS, classicMap, twinRidges } from './map';
 import { canPlace, createGame, hash, maxHp, schedule, spawn, tileIndex, visibleTo } from './state';
 import { step } from './step';
-import { makeView } from './view';
+import { makeView, power } from './view';
 import { boost, forgetBoosts, speedOf } from './tech';
 import { K, O, TILE, W, type Entity, type Kind, type Player } from './types';
 
@@ -522,6 +522,21 @@ describe('heroes and armies', () => {
     u.group = group;
     return u;
   };
+
+  it('an opponent sizes a hero up as a real fighter, more with each level and less when it is hurt, though it costs nothing', () => {
+    const g = createGame(1, undefined, ['green', 'dino']);
+    const cap = heroOf(g, 0), alpha = heroOf(g, 1);
+    expect(worth(K.Captain)).toBe(0);
+    expect([power(cap), power(alpha)]).toEqual([RULES.heroPower + RULES.heroPowerPer, RULES.heroPower + RULES.heroPowerPer]);
+    cap.lvl = 5;
+    cap.hp = maxHp(cap);
+    expect(power(cap)).toBe(RULES.heroPower + 5 * RULES.heroPowerPer);
+    cap.hp = Math.trunc(maxHp(cap) / 2);
+    expect(power(cap)).toBe(Math.round(((RULES.heroPower + 5 * RULES.heroPowerPer) * cap.hp) / maxHp(cap)));
+    // Frenzy's heroes are sized up as they always were.
+    const f = createGame(1, undefined, ['green', 'dino', 'green', 'dino']);
+    expect(power(f.ents.find((e) => e.kind === K.Captain)!)).toBe(0);
+  });
 
   it('each side starts with a level 1 hero leading its first army, on open ground on every map, and it takes no supply', () => {
     for (const { id } of CLASSIC_MAPS) {

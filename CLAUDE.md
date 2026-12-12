@@ -55,8 +55,8 @@ most three taste questions.
     land later wait in `g.casts` and are resolved together: leaps, then packs, then blasts;
   - everything that falls on a tick is paid for and learnt from before any side is put out (`frenzyDeaths`).
   Classic must not change when Frenzy does: `npx tsx lab/hashes.ts` prints twelve checksums to compare before
-  and after any change to `src/sim`. (They last changed on purpose with M4: the opponent's six plans and the
-  bigger map.)
+  and after any change to `src/sim`. (They last changed on purpose with M6's first build: every Classic
+  match starts with a hero. Frenzy's did not.)
 - Every change to a match is a `Command` (`src/sim/types.ts`), scheduled for the next tick. The player and the
   opponent use the same commands; the sim validates every field, because a command may one day come from
   another phone.
@@ -73,9 +73,12 @@ most three taste questions.
   `UNLOCK`, `WORK` and `ABILITIES`; only the words (job, beats, beaten by) are written there, and they follow
   the design doc's unit tables. A new unit needs its words in `WORDS`. In Classic it also lists the faction's
   research, every word from `techBlurb`.
-- Attack or Move is one setting for the whole army, in both modes: `Match.mode` belongs to no group, stays
+- Attack or Move is one setting for the whole army, in Frenzy: `Match.mode` belongs to no group, stays
   as pressed until the other is pressed (whatever is selected, falls or comes back), and its two buttons are
-  never disabled. Kyle asked for exactly this, twice: do not make it per group or reset it anywhere.
+  never disabled. Kyle asked for exactly this, twice: do not make it per group or reset it anywhere. Classic
+  has neither since M6 (Kyle found the two switches hard to change between on a phone, Dec 11): a tap sends an
+  army to march and fight (`orderTo` is always `O.Attack` there), and Fall back (`Match.fallBack`) is a Move
+  order to the nearest Headquarters.
 - Frenzy in the app: `Match.frenzy`, `Match.rivals` (the three `FrenzyBot`s), `hud.frenzy` for the panels
   (`collectors`, `income`, `upgrades`). The hero is steered like a group and goes on its own. Follow
   (`Match.follow`, remembered, off unless the player switches it on: Kyle's call) makes an order to the hero
@@ -115,6 +118,41 @@ most three taste questions.
 - Every control is at least 44 px; the e2e suite checks it on three screen sizes (the shortest is 340 px
   tall, where the three-by-three panel grids have 47 px a row, and Frenzy's right panel has six rows of 44). Panels are sized by `INSET` in
   `src/app/match.ts` and the matching CSS variables in `style.css`: change them together.
+- M6 · The long game (Kyle, Dec 11: more depth, less steering, "a little more like Heroes of Might and
+  Magic") reshapes Classic in four builds; the design doc's section of that name has the plan. Build 1, all in
+  `src/sim/step.ts` under "Classic's heroes and armies", numbers in `RULES` and `LEADERS`:
+  - groups 0 to 2 are armies and group `RULES.reserve` (3) is the Reserve. A Classic hero (`e.lead` = its
+    army's number, 1 to 3; `e.lvl`, `e.xp`) leads an army: each side starts with one, and `train` with
+    `FACTIONS[f].hero` hires the next (`hireHero`, `heroPrice`, three at most), which arrives from `pl.bench`
+    like a fallen one coming back (`heroesReturn`, at the Headquarters nearest where it fell). `maxHp` and
+    `damage` use `leaderHp` and `leaderDmg` for it, not Frenzy's `heroHp`. Its own army within
+    `RULES.auraReach` hits harder and takes less by its level (`aura`); it learns from enemies that fall within
+    `heroReach` (`afterLosses`, all summed before anyone levels). A hero cannot change army (`cmdAssign` skips it);
+  - `acquire` aims at a Classic hero last (five tiles' handicap). Without that a melee hero soaks an army's
+    fire: the lab's faction headline went from 60% to 84% for the Dino Pack on the same 108 seeds, and back;
+  - the opponent sizes a Classic hero up as a fighter though it costs nothing: `power()` in `view.ts` gives it
+    `RULES.heroPower + heroPowerPer * lvl` Blocks' worth (Frenzy's heroes still count for nothing there, so
+    Frenzy is unchanged). Blind to heroes, an opponent would not turn back for one loose in its base, nor count
+    its own: with that and an Alpha in Frenzy's proportions the Dino Pack won 66% of the headline's 216; with
+    the Alpha at 480 and 11 to the Captain's 420 and 10 (`LEADERS`) and heroes counted, 52% (54% before heroes);
+  - units assigned to an army whose hero stands get `e.join` and walk to the hero wherever it goes (`fallIn`),
+    taking its order when within `joinReach`. That is the player's Reinforce (`Match.reinforce`: an `assign`
+    of the whole Reserve);
+  - the Reserve is the home guard: a hurt building or Worker raises an alarm (`raiseAlarm` in `land`,
+    `pl.alarms`), and an idle Reserve unit within `guardReach` goes there and walks back after (`guardDuty`,
+    `e.guard`, `e.gx`/`e.gy`). Units on Hold stay. The player's new units join the Reserve because the app
+    sends `rally` to group 3 on a Classic match's first tick; the sim's default rally is still group 0, which
+    the opponent uses as its army. `Bot` leads its ARMY with its starting hero and does not yet hire another
+    or keep a Reserve;
+  - in `spawnUnit` a hero is not a gathering place (members exclude it), and a group never sent anywhere has
+    no destination to follow: before that fix the far side's units headed for the wrong corner;
+  - a starting hero stands half a tile off its Headquarters' line: nothing may stand exactly on the line
+    between two tiles (the buckets and the tile tests would favour one side);
+  - in the app: `GroupInfo.leader`, `Hud.hire` (the card of the first army without a hero hires one:
+    `Match.hireHero`), `Match.groupName`, `Match.places()` and `placeNear` (a minimap tap within `SNAP`
+    tiles of a base site or Watchtower goes to it). The lab's test fights use group 2, not the Reserve.
+  Frenzy has none of this and its checksums are unchanged; Classic's changed on purpose (every match starts
+  with a hero). Still to come: neutral camps and control points (build 2), tech tiers (3), Knights and Castle (4).
 - Units are commanded as groups (0 to 3). Classic has no single-unit selection and no activated abilities;
   do not add them without Kyle. Frenzy's hero is the one exception, and Kyle's call: it is the only member
   of group `FRENZY.heroGroup` (nothing can join it), and its abilities are `cast` commands.

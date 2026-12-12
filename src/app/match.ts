@@ -917,7 +917,7 @@ export class Match {
     if (!best) return;
     this.issue({ t: 'order', p: this.me, group: i, mode: O.Move, x: best.x, y: best.y });
     this.fx.push({ t: 'ripple', x1: best.x, y1: best.y, x2: 0, y2: 0, kind: 0, owner: this.me, born: performance.now(), life: 520, mode: O.Move });
-    this.alert(`back${i}`, `${this.groupName(i)} is falling back to your ${def(best.kind).name}`, 'info', best.x, best.y, 0);
+    this.alert(`back${i}`, `${this.groupName(i, true)} is falling back to your ${def(best.kind).name}`, 'info', best.x, best.y, 0);
   }
 
   /** Classic: everyone in the Reserve joins the selected army, and walks to its hero as one body. */
@@ -930,8 +930,8 @@ export class Match {
   }
 
   /** What a group is called: Classic has three armies and the Reserve. */
-  groupName(i: number): string {
-    return this.frenzy ? `Group ${i + 1}` : i === RULES.reserve ? 'The Reserve' : `Army ${i + 1}`;
+  groupName(i: number, first = false): string {
+    return this.frenzy ? `Group ${i + 1}` : i === RULES.reserve ? (first ? 'The Reserve' : 'the Reserve') : `Army ${i + 1}`;
   }
 
   assign(from: number, to: number, kind: number, count: number): void {
@@ -1184,7 +1184,7 @@ export class Match {
     // Classic: a thumb on the minimap is a rough aim, so a tap near a place goes to the place.
     const place = this.frenzy ? undefined : this.placeNear(x, y);
     if (!this.orderTo(place?.x ?? x, place?.y ?? y)) this.lookAt(x, y);
-    else if (place) this.alert(`go${this.sel.value}`, `${this.groupName(this.sel.value)} is heading for ${place.name}`, 'info', place.x, place.y, 0);
+    else if (place) this.alert(`go${this.sel.value}`, `${this.groupName(this.sel.value, true)} is heading for ${place.name}`, 'info', place.x, place.y, 0);
   }
 
   /** The places an army is sent to by name: every base site and every Watchtower. */

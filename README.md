@@ -3,7 +3,11 @@
 A real-time strategy game for a phone held in landscape: toy soldiers on a paper map. You run an economy,
 place buildings, and command armies in groups against a computer opponent that plays by the same rules.
 
-This is milestone **M5 · Flight-ready**, being built, with the end of M4 (a sharper opponent) alongside: two
+This is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
+first build puts a hero at the head of each of up to three armies, keeps new units at home as a Reserve that
+defends your bases by itself and joins an army as one body when you Reinforce, and replaces the Attack and
+Move switches with a tap to march and a Fall back button. Neutral camps, control points, deeper tech and a
+third faction (Knights and Castle) follow. Underneath it is M5: two
 factions you can play or play against in any pairing, two ways to play them, a Classic opponent with six named
 plans a side and four levels, and everything a match on a flight needs: it saves itself, has sound, gives
 hints the first time through, ends with a report, and installs to run offline.

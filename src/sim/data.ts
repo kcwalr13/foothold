@@ -436,6 +436,9 @@ export const RULES = {
   auraDmg: 3,
   auraTaken: 2,
   /** Ticks a fallen hero stays away, and more for each level. */
+  /** What an opponent takes a hero to be worth in a fight, in Blocks: so much, and so much more a level. */
+  heroPower: 200,
+  heroPowerPer: 50,
   heroBack: 150,
   heroBackPer: 50,
   /** A unit sent to join an army walks to its hero, and falls in once it is this near. */
@@ -682,7 +685,7 @@ export const heroDmg = (kind: number, level: number, might = 0): number =>
  */
 export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
   [K.Captain]: { hp: 420, dmg: 10 },
-  [K.Alpha]: { hp: 560, dmg: 13 },
+  [K.Alpha]: { hp: 480, dmg: 11 },
 };
 export const leaderHp = (kind: number, level: number): number =>
   Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100);

@@ -1,6 +1,6 @@
 // What one player is allowed to know. The computer opponent reads the match only through this,
 // so it plays under the same fog of war as a person.
-import { def, isWorker, worth } from './data';
+import { def, isWorker, leaderHp, RULES, worth } from './data';
 import { canPlace, onLayer, researchBlock, visibleTo, type Game } from './state';
 import { K, type Entity, type Faction, type GameMap, type Ghost, type GroupState, type Kind, type Mode } from './types';
 
@@ -91,6 +91,8 @@ export function power(e: Entity): number {
   const d = def(e.kind);
   if (d.building) return d.range > 0 && e.built ? Math.round((d.cost * 2.6 * e.hp) / d.hp) : 0;
   if (isWorker(e.kind) || e.kind === K.Egg) return 0;
+  // A Classic hero costs nothing, but it is no small thing to meet: about five Troopers' worth, and more with each level.
+  if (e.lead > 0) return Math.round(((RULES.heroPower + RULES.heroPowerPer * e.lvl) * e.hp) / leaderHp(e.kind, e.lvl));
   const weight = e.kind === K.Lancer ? 0.7 : e.kind === K.Runner ? 0.85 : e.kind === K.Flak ? 0.5 : 1;
   return Math.round((worth(e.kind) * weight * e.hp) / d.hp);
 }

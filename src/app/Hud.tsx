@@ -504,7 +504,7 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
   const out = m.outcome.value;
   const aimed = fz && m.aim.value >= 0 ? fz.abilities[m.aim.value] : undefined;
   // Who a tap on the map will send: the selected group, or in Frenzy the hero and, with Follow on, the army.
-  let who = sel >= 0 && ((h.groups[sel]?.count ?? 0) > 0 || h.groups[sel]?.leader?.back === 0) ? m.groupName(sel) : '';
+  let who = sel >= 0 && ((h.groups[sel]?.count ?? 0) > 0 || h.groups[sel]?.leader?.back === 0) ? m.groupName(sel, true) : '';
   if (fz && sel === HERO) who = [fz.hero.alive ? def(fz.hero.kind).name : '', m.follow.value ? `Group ${h.rally + 1}` : ''].filter(Boolean).join(' and ');
   useEffect(() => {
     if (placing) setTab('build');
