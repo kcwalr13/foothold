@@ -190,7 +190,6 @@ most three taste questions.
     camps and Watchtowers on its own half as errands for an army waiting at home (`ERRAND`: thresholds in
     what the army cost, higher for a Dino Pack). In the app: `chest`, `tin` and the flag in `render.ts`,
     `Hud.flags`, `places()` names camps, `loot`/`flag`/`pay` events in `Match.tick`, `MapCards` in the guide.
-  Still to come: Knights and Castle (build 4).
 - M6 build 3, hero skills (Kyle, Dec 12: "Pick between 2 skills at each level"): `SKILLS` and `SKILL_PICKS` in
   `data.ts`, `e.skills` (how many times each has been picked; kept on `Benched` through a fall), `picksWaiting`,
   and a `skill` command (`cmdSkill`: army 0 to 2, pick 0 or 1; it runs in the first phase, like an order). The
@@ -206,10 +205,30 @@ most three taste questions.
 - Units are commanded as groups (0 to 3). Classic has no single-unit selection and no activated abilities;
   do not add them without Kyle. Frenzy's hero is the one exception, and Kyle's call: it is the only member
   of group `FRENZY.heroGroup` (nothing can join it), and its abilities are `cast` commands.
-- Version 1 has two factions, both in the build: the Green Army and the Dino Pack. `FACTIONS` in `data.ts`
-  names each one's hall, worker, refinery, turret, research building and lists; code asks `isHall`, `isWorker`,
-  `isRefinery` and `FACTIONS[f]`, never a faction's own kinds, so a third faction is data. Team colour is the
-  side (you green, the opponent tan), not the faction.
+- There are three factions: the Green Army, the Dino Pack and, since M6 build 4, the Castle Knights (`'knight'`,
+  Classic only: `FACTIONS.knight.frenzy` is empty and `FRENZY_FACTIONS` leaves it out, because Frenzy is on
+  hold). `FACTIONS` in `data.ts` names each one's hall, worker, refinery, turret, research building, tier and
+  lists; code asks `isHall`, `isWorker`, `isRefinery`, `isArms` (Weapons and Armour by any faction's names),
+  `isTier` and `FACTIONS[f]`, never a faction's own kinds. Team colour is the side (you green, the opponent
+  tan), not the faction.
+- The Castle Knights' rules are the Green Army's (Peasants build as Workers do, units train at buildings) with
+  one of their own, and it is data: a Castle is a hall with a weapon (`def(K.Castle).range`), so every base
+  shoots for itself, half as hard as a Bastion. The opponent counts those arrows for little (`power()` in
+  `view.ts` prices a hall that shoots at 60, not at its cost). Their pieces: Peasant; Swordsman (melee, sturdy),
+  Archer (long reach, shoots up) and Pikeman (melee with reach and `charge`, breaks armour) at the Garrison;
+  Knight (armoured, fast, `charge`) at the Stable and Catapult (a Mortar by another name) at the Workshop, both
+  tier 2; Dragon (a flyer with a blast) at the Dragon's Lair, tier 3, which is also `top`. Blades and Mail are
+  their Weapons and Armour; the Champion is their hero (`LEADERS`). In `Bot`: `knight` and `green` beside
+  `dino`; Stables stand where `factories` are counted, Workshops where `airfields` are, the Lair where
+  `heavies` are; `KNIGHT_PATHS` and `KNIGHT_FORT_PATH`; a production block of their own; Knights raid as
+  Raptors do (from the army, when it can spare them) and a Swordsman scouts until there are Knights. What the
+  other factions' opponents know of an enemy is by list (`FLYERS`, `AIR_NESTS`, `GUNS`) or by class, so a new
+  faction's flyers and Turrets are seen for what they are. Their art is `src/app/knights.ts` (sprite keys
+  start with `k`), their shots in `render.ts` (a thrust, an arrow, a lobbed stone, fire).
+  `npx tsx lab/_headby.ts 216 --pair=knight,green` is a headline for any pairing, `lab/factions.ts 12
+  --pair=knight,dino` the full table, `lab/league.ts 12 1 knight` their mirror, `lab/levels.ts 8
+  --factions=knight` their ladder; `lab/fair.ts` runs their mirrors and nine seat swaps with them in, and
+  `lab/hashes.ts` prints fifteen more checksums after the twelve it always had.
 - The Dino Pack's rules, all in `src/sim`: a Nest lays an egg every `RULES.eggTicks` and holds `eggMax`;
   `train` spends an egg from the fullest Nest and lays an `Egg` entity beside it that hatches after the unit's
   `time` (Raptors two to an egg, `brood`); a building costs the Gatherer that walks over and becomes it
@@ -274,7 +293,11 @@ most three taste questions.
   Refinery, Barracks, Factory, Airfield, Armory, Heavy Works, Turrets, Watchtowers; Troopers, Lancers, Runners,
   Tanks, Mortars, Flak Tracks, Gunships, Juggernauts. For the Dino Pack: Gatherers, eggs, Nest, Dig, Den,
   Wallow, Roost, Bone Pit, Great Cave, Volcano, nesting ground; Raptors, Spitters, Horns, Pteros, Brontos,
-  Rexes; Claws and Hide; the tab is Hatch, not Train. Panel buttons use each `Def`'s `short` name. In Frenzy:
+  Rexes; Claws and Hide; the tab is Hatch, not Train. For the Castle Knights: Peasants, Castle, Mill, Garrison,
+  Stable, Workshop, Smithy, Dragon's Lair, Bastions; Swordsmen, Archers, Pikemen, Knights, Catapults, Dragons;
+  Blades and Mail; the Champion. Tiers are "Tier 2" and "Tier 3"; a hero's skills are Offence, Defence,
+  Logistics, Leadership, First aid, Learning, Treasure hunting and Vitality. Panel buttons use each `Def`'s
+  `short` name. In Frenzy:
   Classic and Frenzy; the base, the Spawn tab, the mix; Bayonets; Collectors; Muster, Haul, Might, Grit and
   Tempo; the Captain (Grenade, Rally, Air strike) and the Alpha (Pounce, Roar, Call the Pack); Follow; the
   middle; Overtime; the sides are Green (you), Tan, Blue
