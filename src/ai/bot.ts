@@ -181,27 +181,29 @@ const DINO_PATHS: Record<Tech, Step[]> = {
 };
 
 /**
- * The Castle Knights' paths: a Smithy and upgraded foot, Knights from a Stable with Catapults behind, or a
- * Dragon's Lair as soon as the third tier allows. Every path has a Stable, which is all Easy builds.
+ * The Castle Knights' paths: Knights from a Stable first, then a Smithy and upgraded foot, more Stables with
+ * Catapults behind, or a Dragon's Lair as soon as the third tier allows. A Stable is all Easy builds.
  */
 const KNIGHT_PATHS: Record<Tech, Step[]> = {
+  // A Stable comes first on every path: Knights are what the Castle Knights have against a swarm, and Batteries
+  // gathered with no Stable to spend them in are Peasants wasted.
   infantry: [
-    { kind: K.Smithy, refineries: 1, after: 1800, bases: 2 },
-    { kind: K.Stable, refineries: 1, after: 2700 },
-    { kind: K.Workshop, refineries: 2, after: 3600 },
+    { kind: K.Stable, refineries: 1, after: 1800 },
+    { kind: K.Smithy, refineries: 1, after: 2700, bases: 2 },
+    { kind: K.Workshop, refineries: 2, after: 3900 },
     { kind: K.Lair, refineries: 2, after: 5700 },
     { kind: K.Stable, refineries: 3, after: 0 },
   ],
   armour: [
-    { kind: K.Stable, refineries: 1, after: 1800 },
+    { kind: K.Stable, refineries: 1, after: 1500 },
+    { kind: K.Stable, refineries: 2, after: 2400 },
     { kind: K.Smithy, refineries: 1, after: 3300, bases: 2 },
     { kind: K.Workshop, refineries: 2, after: 0 },
-    { kind: K.Stable, refineries: 2, after: 0 },
     { kind: K.Lair, refineries: 2, after: 5100 },
     { kind: K.Stable, refineries: 3, after: 0 },
   ],
   air: [
-    { kind: K.Stable, refineries: 1, after: 1800, bases: 2 },
+    { kind: K.Stable, refineries: 1, after: 1800 },
     { kind: K.Smithy, refineries: 1, after: 2700, bases: 2 },
     { kind: K.Lair, refineries: 2, after: 3900 },
     { kind: K.Lair, refineries: 3, after: 0 },
@@ -210,8 +212,8 @@ const KNIGHT_PATHS: Record<Tech, Step[]> = {
 };
 const KNIGHT_FORT_PATH: Step[] = [
   { kind: K.Workshop, refineries: 1, after: 1800, bases: 2 },
-  { kind: K.Smithy, refineries: 1, after: 2400 },
-  { kind: K.Stable, refineries: 2, after: 3000 },
+  { kind: K.Stable, refineries: 1, after: 2400 },
+  { kind: K.Smithy, refineries: 1, after: 3000 },
   { kind: K.Lair, refineries: 2, after: 3900 },
   { kind: K.Workshop, refineries: 3, after: 0 },
 ];
@@ -289,9 +291,14 @@ export class Bot {
     // and a Den that sits at home is outgrown the same way.
     const intoEggs = opts.faction === 'green' && opts.foe === 'dino';
     const spitters = opts.faction === 'dino' && opts.foe === 'dino';
+    // The Castle Knights do not sally against a Green Army, whose Turrets their swords must walk up to, and do not
+    // sit in a Stronghold while a Dino Pack grows: against eggs they strike early or bring Knights.
+    const knights = opts.faction === 'knight';
     const weights: Record<Scheme, number> = this.level === 0
       ? { rush: 0, expand: 2, armour: 2, air: 1, raider: 0, fortress: 2 }
       : intoEggs ? { rush: 2, expand: 3, armour: 1, air: 1, raider: 0.5, fortress: 0.5 }
+      : knights && opts.foe === 'green' ? { rush: 0.5, expand: 2, armour: 2, air: 2, raider: 2, fortress: 1 }
+      : knights && opts.foe === 'dino' ? { rush: 3, expand: 2, armour: 2, air: 1, raider: 1, fortress: 0.5 }
       : { rush: 2, expand: 2, armour: 2, air: spitters ? 1 : 2, raider: 2, fortress: spitters ? 0.5 : 2 };
     // Hard knows which plans pay in which pairing, as a practised player does, and leans on them.
     if (this.level === 2) {
@@ -1015,12 +1022,25 @@ export class Bot {
       const pikeBreakers = (seen(K.Lancer) + seen(K.Pikeman)) * 75 + seen(K.Rex) * price(K.Rex) + seen(K.Gunship) * price(K.Gunship);
       const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;
       const needUp = airComing && have(K.Archer) / 3 + have(K.Dragon) * 2 < flyersSeen * 1.2 + (airNests > 0 ? 1.5 : 0);
+      // Stables, Workshops and Lairs choose first: what an idle one is waiting on, the Garrisons leave alone.
+      if (factories.some((e) => e.built)) {
+        const knightCap = trick === 'knights' ? 99 : Math.max(3, 16 - Math.round(pikeBreakers / 150));
+        train(factories, () => (have(K.Knight) < knightCap ? K.Knight : 0), true);
+      }
+      if (airfields.some((e) => e.built) && this.level > 0 && !trick) {
+        const want = (fortress ? 6 : 2) + Math.min(4, enemyTurrets) + Math.round(lightShare * 2);
+        train(airfields, () => (have(K.Catapult) < want ? K.Catapult : 0), true);
+      }
+      if (heavies.some((e) => e.built) && !trick) {
+        const dragonCap = Math.max(2, 10 - Math.round(upShooters));
+        train(heavies, () => (have(K.Dragon) < dragonCap ? K.Dragon : 0), true);
+      }
       if (builtRax.length > 0 && !techTrick) {
         // Pikemen are for armour and walls, and for nothing else: light units cut them down. So their share follows
         // the armour it has seen, and the buildings that make the kinds a Pikeman can catch.
         let pikeShare = enemyTurrets > 0 ? Math.min(0.3, 0.1 + 0.05 * enemyTurrets) : 0;
         pikeShare = Math.min(0.55, pikeShare + armShare * 0.9);
-        if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.2);
+        if (ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.2);
         if (needUp) pikeShare *= 0.4;
         if (trick === 'swordsmen' || trick === 'archers') pikeShare = 0;
         train(builtRax, () => {
@@ -1034,25 +1054,13 @@ export class Bot {
           return have(K.Swordsman) * (2 + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
         });
       }
-      if (factories.some((e) => e.built)) {
-        const knightCap = trick === 'knights' ? 99 : Math.max(3, 16 - Math.round(pikeBreakers / 150));
-        train(factories, () => (have(K.Knight) < knightCap ? K.Knight : 0), true);
-      }
-      if (airfields.some((e) => e.built) && this.level > 0 && !trick) {
-        const want = (fortress ? 6 : 2) + Math.min(4, enemyTurrets) + Math.round(lightShare * 2);
-        train(airfields, () => (have(K.Catapult) < want ? K.Catapult : 0), true);
-      }
-      if (heavies.some((e) => e.built) && !trick) {
-        const dragonCap = Math.max(2, 10 - Math.round(upShooters));
-        train(heavies, () => (have(K.Dragon) < dragonCap ? K.Dragon : 0), true);
-      }
     }
     if (dino && builtRax.length > 0) {
       // The Dino Pack: every egg is a choice. What it hatches follows its path and what it has seen.
       const wallow = wallows.some((e) => e.built), roost = roosts.some((e) => e.built), cave = caves.some((e) => e.built);
       // Slow shooters are food for Raptors and Pteros; splash is what kills a swarm.
       const slow = (seen(K.Lancer) * price(K.Lancer) + seen(K.Mortar) * price(K.Mortar) + seen(K.Catapult) * price(K.Catapult) + seen(K.Archer) * price(K.Archer) * 0.5) / eAll;
-      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto) + seen(K.Dragon) * price(K.Dragon)) / eAll;
+      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto) + seen(K.Dragon) * price(K.Dragon) + seen(K.Knight) * price(K.Knight)) / eAll;
       const lancerHeavy = (seen(K.Lancer) * price(K.Lancer) + seen(K.Pikeman) * price(K.Pikeman)) > eAll * 0.45;
       // What the enemy can shoot upward with sets how many Pteros are worth having.
       const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;

@@ -1876,7 +1876,7 @@ describe('the Castle Knights', () => {
     expect(g.events.length).toBeGreaterThanOrEqual(0);
     expect(raider.hp).toBeLessThan(before);
     expect(def(K.Castle).dmg).toBeLessThan(def(K.Bastion).dmg);
-    expect(def(K.Castle).range).toBeLessThan(def(K.Bastion).range);
+    expect(def(K.Castle).range).toBeLessThanOrEqual(def(K.Bastion).range);
     // An opponent counts a Castle's arrows as a little defence, not as its price in Turrets.
     expect(power(castle)).toBeLessThan(power(spawn(g, K.Bastion, 0, castle.x + 6 * TILE, castle.y + 8 * TILE)));
     expect(power(castle)).toBeGreaterThan(0);

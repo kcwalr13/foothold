@@ -179,7 +179,7 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Knight]: {
     ...base, kind: K.Knight, name: 'Knight', plural: 'Knights', short: 'Knight', cls: C.Armoured, hp: 300, cost: 150, gas: 100, time: 280, supply: 3,
-    speed: 84, radius: t(0.46), sight: 9, range: t(0.7), dmg: 24, cooldown: 11, vs: [120, 80, 0, 80], melee: true, charge: 40, madeAt: K.Stable,
+    speed: 84, radius: t(0.46), sight: 9, range: t(0.7), dmg: 18, cooldown: 11, vs: [120, 70, 0, 80], splash: t(0.4), melee: true, charge: 40, madeAt: K.Stable,
   },
   [K.Catapult]: {
     ...base, kind: K.Catapult, name: 'Catapult', plural: 'Catapults', short: 'Catapult', cls: C.Light, hp: 110, cost: 150, gas: 100, time: 320, supply: 3,
