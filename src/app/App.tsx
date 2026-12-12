@@ -185,7 +185,7 @@ function Menu({ onPlay, saved, onResume, note }: { onPlay: (level: number, choic
         <h1>FOOTHOLD</h1>
         <p class="tag">{frenzy
           ? 'Four corners, a hero each, and bases that make their own armies. Every side for itself: be the last one standing.'
-          : 'Toy soldiers and plastic dinosaurs on a paper map. Take the map, starve them out, knock down every last base.'}</p>
+          : 'Toy soldiers, plastic dinosaurs and castle knights on a paper map. Take the map, starve them out, knock down every last base.'}</p>
         {!help ? (
           <>
             {note && <p class="note">{note}</p>}
@@ -208,16 +208,20 @@ function Menu({ onPlay, saved, onResume, note }: { onPlay: (level: number, choic
               )}
             </div>
             <div class="sides">
-              <span class="lbl">You</span>
-              {(frenzy ? FRENZY_FACTIONS : FACTION_LIST).map((f) => (
-                <button key={f} class={`chip ${me === f ? 'on' : ''}`} aria-pressed={me === f} aria-label={`Play the ${NAMES[f]}`} onClick={() => choose({ ...sides, me: f })}>{NAMES[f]}</button>
-              ))}
-              <span class="lbl against">against</span>
-              {([...(frenzy ? FRENZY_FACTIONS : FACTION_LIST), 'any'] as (Faction | 'any')[]).map((f) => (
-                <button key={f} class={`chip ${foe === f ? 'on' : ''}`} aria-pressed={foe === f} aria-label={f === 'any' ? 'Against any' : `Against the ${NAMES[f]}`} onClick={() => choose({ ...sides, foe: f })}>
-                  {f === 'any' ? 'Any' : SHORT[f]}
-                </button>
-              ))}
+              <span class="grp">
+                <span class="lbl">You</span>
+                {(frenzy ? FRENZY_FACTIONS : FACTION_LIST).map((f) => (
+                  <button key={f} class={`chip ${me === f ? 'on' : ''}`} aria-pressed={me === f} aria-label={`Play the ${NAMES[f]}`} onClick={() => choose({ ...sides, me: f })}>{NAMES[f]}</button>
+                ))}
+              </span>
+              <span class="grp">
+                <span class="lbl against">against</span>
+                {([...(frenzy ? FRENZY_FACTIONS : FACTION_LIST), 'any'] as (Faction | 'any')[]).map((f) => (
+                  <button key={f} class={`chip ${foe === f ? 'on' : ''}`} aria-pressed={foe === f} aria-label={f === 'any' ? 'Against any' : `Against the ${NAMES[f]}`} onClick={() => choose({ ...sides, foe: f })}>
+                    {f === 'any' ? 'Any' : SHORT[f]}
+                  </button>
+                ))}
+              </span>
             </div>
             <div class="levels">
               {LEVELS.slice(0, frenzy ? FRENZY_LEVELS : LEVELS.length).map((name, i) => <button key={name} class="chip big" onClick={() => onPlay(i, { ...sides, me, foe })}>{name}</button>)}

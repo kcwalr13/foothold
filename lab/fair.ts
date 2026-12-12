@@ -8,7 +8,7 @@
 //      npx tsx lab/fair.ts mirror [plan] [ticks]
 //      npx tsx lab/fair.ts swap [matches] [ticks]
 import { Bot, SCHEMES, type BotOptions, type Scheme } from '../src/ai/bot';
-import { def } from '../src/sim/data';
+import { FACTION_LIST, def } from '../src/sim/data';
 import { CLASSIC_MAPS, classicMap } from '../src/sim/map';
 import { createGame, schedule } from '../src/sim/state';
 import { step } from '../src/sim/step';
@@ -90,21 +90,24 @@ if (process.argv[1]?.endsWith('fair.ts')) {
   if (mode !== 'swap') {
     const plans = (args[1] ? [args[1]] : SCHEMES) as Scheme[];
     const ticks = Number(args[2] ?? 9000);
-    for (const map of maps) for (const faction of ['green', 'dino'] as const) for (const plan of plans) {
+    // --faction=knight checks one faction's mirrors; every faction's otherwise.
+    const onlyF = process.argv.find((a) => a.startsWith('--faction='))?.slice(10);
+    for (const map of maps) for (const faction of FACTION_LIST.filter((f) => !onlyF || f === onlyF)) for (const plan of plans) {
       const r = firstBreak(plan, ticks, 99, faction, map);
       console.log(`mirror ${map} ${faction} ${plan}: ${r.tick < 0 ? r.detail[0] : `breaks at ${mmss(r.tick)} (tick ${r.tick})`}`);
       if (r.tick >= 0) for (const d of r.detail) console.log('   ' + d);
     }
   }
   if (mode !== 'mirror') {
-    const n = Number(mode === 'swap' ? args[1] ?? 18 : 18), ticks = Number(mode === 'swap' ? args[2] ?? 12000 : 12000);
+    const n = Number(mode === 'swap' ? args[1] ?? 27 : 27), ticks = Number(mode === 'swap' ? args[2] ?? 12000 : 12000);
     let same = 0;
     for (let i = 0; i < n; i++) {
       // The six plans meet each other in turn; every third match is against a one-trick or an Easy opponent.
       const a: BotOptions = { scheme: SCHEMES[i % 6]!, dice: 1000 + i };
       const b: BotOptions = { scheme: SCHEMES[(i * 5 + 1 + Math.floor(i / 6)) % 6]!, dice: 2000 + i };
-      // The first six are Green against Green as before; then Dino against Green, and Dino against Dino.
-      const fa: Faction = i < 6 ? 'green' : 'dino', fb: Faction = i < 12 ? 'green' : 'dino';
+      // The first six are Green against Green as before; then Dino against Green, and Dino against Dino; then the
+      // Castle Knights against the Green Army, against the Dino Pack, and against themselves, three matches each.
+      const fa: Faction = i < 6 ? 'green' : i < 18 ? 'dino' : 'knight', fb: Faction = i < 12 ? 'green' : i < 18 ? 'dino' : (['green', 'dino', 'knight'] as const)[Math.floor((i - 18) / 3) % 3]!;
       if (i % 3 === 2) Object.assign(b, i % 2 === 0 && fb === 'green' ? { trick: (['tanks', 'gunships', 'turtle'] as const)[Math.floor(i / 3) % 3] } : { level: 0 });
       // The maps take turns.
       const map = maps[i % maps.length]!;

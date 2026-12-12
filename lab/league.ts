@@ -2,7 +2,7 @@
 // plans against every other, on both sides of the map, over many seeds. Then the one-trick builds against the
 // Normal opponent.
 // Both sides play the same faction: the Green Army unless `dino` is given. Green against Dino is lab/factions.ts.
-// Run: npx tsx lab/league.ts [seeds] [level] [green|dino]
+// Run: npx tsx lab/league.ts [seeds] [level] [green|dino|knight]
 import { SCHEMES, SCHEME_NAMES, TRICKS, type Scheme } from '../src/ai/bot';
 import type { Faction } from '../src/sim/types';
 import { mmss, type Result } from './match';
@@ -12,9 +12,9 @@ import { playAll, type Job } from './pool';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const seeds = Number(args[0] ?? 12);
 const level = Number(args[1] ?? 1);
-const faction: Faction = args.includes('dino') ? 'dino' : 'green';
+const faction: Faction = args.includes('dino') ? 'dino' : args.includes('knight') ? 'knight' : 'green';
 const sides = [faction, faction] as const;
-const NAME = faction === 'dino' ? 'Dino Pack' : 'Green Army';
+const NAME = faction === 'dino' ? 'Dino Pack' : faction === 'knight' ? 'Castle Knights' : 'Green Army';
 const quiet = process.argv.includes('--quiet');
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 const quantile = (xs: number[], q: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))] ?? 0;

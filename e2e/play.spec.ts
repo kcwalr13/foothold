@@ -612,7 +612,7 @@ const DINO = 'play=1&seed=7&me=dino';
 test('choose a side on the menu: the Dino Pack plays, and the choice is remembered', async ({ page: p }, info) => {
   await p.goto('./?nosw');
   await expect(p.getByRole('button', { name: 'Play the Green Army', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(p.getByRole('button', { name: 'Against either', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p.getByRole('button', { name: 'Against any', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await p.getByRole('button', { name: 'Play the Dino Pack', exact: true }).tap();
   await p.getByRole('button', { name: 'Against the Green Army', exact: true }).tap();
   await noSmallButtons(p);
@@ -641,6 +641,93 @@ test('choose a side on the menu: the Dino Pack plays, and the choice is remember
   await p.getByRole('button', { name: 'Easy', exact: true }).tap();
   await p.waitForFunction(() => !!(window as Any).__fh);
   expect(await state<string[]>(p, '(m) => m.g.players.map((pl) => pl.faction)')).toEqual(['dino', 'dino']);
+});
+
+// ---------------------------------------------------------------- the Castle Knights
+
+const KNIGHT = 'play=1&seed=7&me=knight';
+
+test('choose the Castle Knights on the menu: a Castle, Peasants and a Champion, for Classic only', async ({ page: p }, info) => {
+  await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'Play the Castle Knights', exact: true }).tap();
+  await p.getByRole('button', { name: 'Against the Dino Pack', exact: true }).tap();
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('menu-knights.png') });
+  // Frenzy has no round for them: there the choice reads as the Green Army's, and comes back with Classic.
+  await p.getByRole('button', { name: /^Frenzy/ }).tap();
+  await expect(p.getByRole('button', { name: 'Play the Castle Knights', exact: true })).toHaveCount(0);
+  await expect(p.getByRole('button', { name: 'Play the Green Army', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: /^Classic/ }).tap();
+  await expect(p.getByRole('button', { name: 'Play the Castle Knights', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await p.getByRole('button', { name: 'Normal', exact: true }).tap();
+  await p.waitForFunction(() => !!(window as Any).__fh);
+  expect(await state<string[]>(p, '(m) => m.g.players.map((pl) => pl.faction)')).toEqual(['knight', 'dino']);
+  await expect(p.getByRole('button', { name: 'Train', exact: true })).toBeVisible();
+  await expect(p.locator('.grid .tile')).toHaveCount(7);
+  await expect(p.getByRole('button', { name: 'Train Peasant' })).toBeVisible();
+  await expect(p.locator('[data-stat="workers"]')).toContainText('8/12');
+  await expect(p.locator('[data-group="0"] [data-lead="0"]')).toHaveText('L1');
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: 'Build', exact: true }).tap();
+  await expect(p.locator('.grid .tile')).toHaveCount(8);
+  await expect(p.getByRole('button', { name: 'Build Castle' })).toBeVisible();
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: 'Tech', exact: true }).tap();
+  await expect(p.getByRole('button', { name: 'Research Blades' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Research Mail' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Reach Tier 2' })).toBeVisible();
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('knights-start.png') });
+});
+
+test('the Castle Knights: a Peasant builds a Garrison, it trains the foot, the Castle shoots, and the guide has every piece', async ({ page: p }, info) => {
+  await start(p, KNIGHT);
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    m.g.players[0].blocks = 3000;
+    m.g.players[0].gas = 3000;
+    m.issue({ t: 'build', p: 0, kind: 72, tx: 13, ty: 53 });
+  });
+  await run(p, def(K.Garrison).time + 250);
+  expect(await state<boolean>(p, '(m) => m.g.ents.some((e) => e.kind === 72 && e.owner === 0 && e.built)')).toBe(true);
+  await p.getByRole('button', { name: 'Train Swordsman' }).tap();
+  await p.getByRole('button', { name: 'Train Archer' }).tap();
+  await p.getByRole('button', { name: 'Train Pikeman' }).tap();
+  await p.getByRole('button', { name: 'Train Knight' }).tap();
+  await expect(p.locator('.toast.warn', { hasText: 'Stable' })).toContainText('Needs a Stable');
+  await run(p, def(K.Swordsman).time + def(K.Archer).time + def(K.Pikeman).time + 5);
+  expect(await state<number[]>(p, '(m) => [61, 62, 63].map((k) => m.g.ents.filter((e) => e.kind === k && e.owner === 0).length)')).toEqual([1, 1, 1]);
+  // New soldiers wait in the Reserve, as any faction's do.
+  await expect(p.locator('[data-group="3"] .mix .k')).toHaveCount(3);
+  // The Castle's arrows: a Runner at the Peasants is shot at with no soldier near.
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    for (const e of m.g.ents) if (e.owner === 0 && (e.lead > 0 || [61, 62, 63].includes(e.kind))) { e.x += 30 * 256; e.px = e.x; }
+    const hall = m.g.ents.find((e: Any) => e.kind === 70 && e.owner === 0);
+    m.debugSpawn(4, 1, hall.x / 256 + 4, hall.y / 256 - 3);
+    m.g.ents[m.g.ents.length - 1].mode = 3;
+  });
+  await run(p, 60);
+  expect(await state<number>(p, '(m) => m.g.ents.find((e) => e.kind === 4 && e.owner === 1)?.hp ?? 0')).toBeLessThan(def(K.Runner).hp);
+  await p.screenshot({ path: info.outputPath('knights-base.png') });
+  // The unit guide: seven pieces, the Champion, and what there is to study, with a tab for each of the three factions.
+  await p.getByRole('button', { name: 'Pause' }).tap();
+  await p.getByRole('button', { name: 'Units', exact: true }).tap();
+  const guide = p.getByRole('dialog', { name: 'Units' });
+  await expect(guide.getByRole('button', { name: 'Castle Knights' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(guide.locator('.utabs button')).toHaveCount(3);
+  await expect(guide.locator('.ucard:not(.tcard):not(.lcard):not(.mcard)')).toHaveCount(7);
+  await expect(guide.locator('.lcard')).toContainText('Champion');
+  await expect(guide.locator('.tcard')).toHaveCount(14);
+  await expect(guide.locator(`.ucard[data-kind="${K.Pikeman}"]`)).toContainText('Anti-armour');
+  await expect(guide.locator(`.tcard[data-kind="${K.Longbows}"]`)).toContainText('Archers reach 1 tile further');
+  await expect(guide.locator(`.tcard[data-kind="${K.TierK}"]`)).toContainText("Tier 2 opens the Stable, the Workshop and level 2 of Blades and Mail; tier 3 opens the Dragon's Lair and level 3 of Blades and Mail");
+  const drawn = await guide.locator('.ucard img').evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth));
+  expect(drawn.length).toBe(16);
+  expect(drawn.every((w) => w > 0)).toBe(true);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('knights-guide.png') });
 });
 
 test('hatch with a tap: the egg leaves the Nest and a dinosaur climbs out', async ({ page: p }, info) => {
