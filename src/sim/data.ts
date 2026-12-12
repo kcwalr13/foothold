@@ -427,9 +427,13 @@ export const RULES = {
   /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
   heroLevels: 8,
   heroXp: 250,
+  /** What a fallen hero teaches the heroes that saw it fall, for each of its levels. */
+  heroBounty: 100,
+  /** A fallen hero comes back at a Headquarters with no enemy soldier this near, if there is one. */
+  heroQuiet: t(12),
   heroReach: t(9),
   /** Percent more health and harder hits a hero has for each level past the first. */
-  heroHpPer: 12,
+  heroHpPer: 15,
   heroDmgPer: 10,
   /** A hero's own army, within `auraReach` of it, hits this much harder and takes this much less for each of its levels, in percent. */
   auraReach: t(8),
@@ -437,8 +441,8 @@ export const RULES = {
   auraTaken: 2,
   /** Ticks a fallen hero stays away, and more for each level. */
   /** What an opponent takes a hero to be worth in a fight, in Blocks: so much, and so much more a level. */
-  heroPower: 200,
-  heroPowerPer: 50,
+  heroPower: 100,
+  heroPowerPer: 40,
   heroBack: 150,
   heroBackPer: 50,
   /** A unit sent to join an army walks to its hero, and falls in once it is this near. */
@@ -684,8 +688,8 @@ export const heroDmg = (kind: number, level: number, might = 0): number =>
  * of one hit (its reach, pace and the rest are its Def's). The toys are Frenzy's Captain and Alpha.
  */
 export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
-  [K.Captain]: { hp: 420, dmg: 10 },
-  [K.Alpha]: { hp: 480, dmg: 11 },
+  [K.Captain]: { hp: 260, dmg: 7 },
+  [K.Alpha]: { hp: 300, dmg: 8 },
 };
 export const leaderHp = (kind: number, level: number): number =>
   Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100);

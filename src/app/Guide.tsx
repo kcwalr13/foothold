@@ -123,8 +123,8 @@ function LeaderCard({ kind }: { kind: Kind }) {
         <div class="uname">{d.name}<span class="utag">hero</span>{d.melee && <span class="utag">melee</span>}</div>
         <div class="ucost">You start with one · a second for {price(1)}, a third for {price(2)}</div>
         <div class="uline">Leads an army. Its own army, within {tiles(RULES.auraReach)} of it, hits {RULES.auraDmg}% harder and takes {RULES.auraTaken}% less for each of its levels, up to level {top}.</div>
-        <div class="uline"><b>Levels</b> It learns from enemies that fall within {tiles(RULES.heroReach)} of it. Soldiers aim at it only when there is no soldier nearer to aim at.</div>
-        <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[FACTIONS.green.hero === kind ? 'green' : 'dino'].hall).name} after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
+        <div class="uline"><b>Levels</b> It learns from enemy soldiers and heroes that fall within {tiles(RULES.heroReach)} of it, and grows tougher with each level. Soldiers aim at it only when there is no soldier nearer to aim at, and every weapon does it its plain harm.</div>
+        <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[FACTIONS.green.hero === kind ? 'green' : 'dino'].hall).name} with no enemy at its door after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
         <div class="ustats">Health {leaderHp(kind, 1)} at level 1, {leaderHp(kind, top)} at level {top} · {leaderDmg(kind, 1)} every {seconds(d.cooldown)}, {leaderDmg(kind, top)} at level {top}{d.melee ? '' : ` · reach ${tiles(d.range)}`} · speed {one(Math.round(((d.speed * 10) / 256) * 10) / 10)} tiles a second</div>
       </div>
     </div>

@@ -604,6 +604,49 @@ describe('heroes and armies', () => {
     expect(mine.tgt).toBe(foe.id);
   });
 
+  it('every weapon takes a hero at face value: a Lancer does it no more harm than its plain shot, a Trooper no less, and neither is drawn to it', () => {
+    const shot = (kind: Kind) => {
+      const g = createGame(1);
+      const foe = put(heroOf(g, 1), 58, 49);
+      foe.mode = O.Hold;
+      const mine = troop(g, 0, 2, 54, 49, kind);
+      mine.mode = O.Hold;
+      const full = foe.hp;
+      for (let i = 0; i < 40 && foe.hp === full; i++) step(g);
+      return full - foe.hp;
+    };
+    // Against anything else armoured a Lancer does 170% and a Trooper 50%.
+    expect(def(K.Captain).cls).toBe(def(K.Tank).cls);
+    expect(shot(K.Lancer)).toBe(def(K.Lancer).dmg);
+    expect(shot(K.Trooper)).toBe(def(K.Trooper).dmg);
+    // A Lancer with a hero four tiles off and a Trooper seven tiles off shoots the Trooper, poor target though it is.
+    const g = createGame(1);
+    const foe = put(heroOf(g, 1), 58, 49);
+    const man = troop(g, 1, 2, 61, 49), mine = troop(g, 0, 2, 54, 49, K.Lancer);
+    foe.mode = man.mode = mine.mode = O.Hold;
+    run(g, 12);
+    expect(mine.tgt).toBe(man.id);
+  });
+
+  it('a hero learns from soldiers and heroes that fall near it, not from Workers or buildings', () => {
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 54, 49);
+    const worker = spawn(g, K.Worker, 1, 56 * TILE, 49 * TILE), hut = spawn(g, K.Barracks, 1, 57 * TILE, 52 * TILE);
+    worker.hp = hut.hp = 0;
+    step(g);
+    expect([h.lvl, h.xp]).toEqual([1, 0]);
+    const man = troop(g, 1, 2, 56, 49);
+    man.hp = 0;
+    step(g);
+    expect(h.xp).toBe(worth(K.Trooper));
+    // A fallen hero teaches by its level.
+    const foe = put(heroOf(g, 1), 56, 50);
+    foe.lvl = 2;
+    foe.hp = 0;
+    step(g);
+    expect(h.lvl * 1000 + h.xp).toBe(worth(K.Trooper) + 2 * RULES.heroBounty >= RULES.heroXp ? 2000 + worth(K.Trooper) + 2 * RULES.heroBounty - RULES.heroXp : 1000 + worth(K.Trooper) + 2 * RULES.heroBounty);
+  });
+
   it('a hero learns from enemies that fall near it, and each level makes it tougher', () => {
     const g = createGame(1);
     const h = put(heroOf(g, 0), 54, 49);
@@ -642,6 +685,36 @@ describe('heroes and armies', () => {
     expect([back.lvl, back.group, back.hp]).toEqual([3, 0, leaderHp(K.Captain, 3)]);
     expect(Math.hypot(back.x - hq.x, back.y - hq.y)).toBeLessThan(5 * TILE);
     expect(g.players[0]!.bench).toHaveLength(0);
+  });
+
+  it('a fallen hero comes back at a Headquarters with no enemy at its door, if there is one', () => {
+    const g = createGame(1);
+    const main = g.ents.find((e) => e.owner === 0 && e.kind === K.HQ)!;
+    // A second Headquarters at the natural, and the hero falls beside it with enemy soldiers all round.
+    const nat = spawn(g, K.HQ, 0, 42 * TILE, 63 * TILE);
+    nat.built = true;
+    const h = put(heroOf(g, 0), 46, 61);
+    for (let i = 0; i < 4; i++) troop(g, 1, 2, 47 + i * 0.6, 60).mode = O.Hold;
+    h.hp = 0;
+    run(g, 1 + RULES.heroBack + RULES.heroBackPer + 2);
+    let back = heroOf(g, 0);
+    expect(Math.hypot(back.x - main.x, back.y - main.y)).toBeLessThan(5 * TILE);
+    // With the natural quiet again it comes back there, nearest where it fell.
+    for (const e of g.ents) if (e.owner === 1 && e.kind === K.Trooper) e.hp = 0;
+    put(back, 46, 61).hp = 0;
+    run(g, 1 + RULES.heroBack + RULES.heroBackPer + 2);
+    back = heroOf(g, 0);
+    expect(Math.hypot(back.x - nat.x, back.y - nat.y)).toBeLessThan(5 * TILE);
+    // And if every Headquarters has enemies at its door, at the nearest all the same.
+    for (let i = 0; i < 3; i++) {
+      troop(g, 1, 2, 47 + i * 0.6, 60).mode = O.Hold;
+      troop(g, 1, 2, main.x / TILE + 5 + i * 0.6, main.y / TILE - 4).mode = O.Hold;
+    }
+    put(back, 46, 61).hp = 0;
+    run(g, 1 + RULES.heroBack + RULES.heroBackPer + 2);
+    back = heroOf(g, 0);
+    expect(back).toBeDefined();
+    expect(Math.hypot(back.x - nat.x, back.y - nat.y)).toBeLessThan(5 * TILE);
   });
 
   it('a second and a third hero are hired at the Headquarters, each dearer, each for the next army; a fourth is refused', () => {

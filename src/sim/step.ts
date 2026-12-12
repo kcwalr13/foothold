@@ -422,11 +422,13 @@ function leaderNow(g: Game, owner: number, group: number): Entity | undefined {
 }
 
 /** A side's finished Headquarters nearest a point; of two as near, the one nearer the middle of the map. */
-function nearestHallTo(g: Game, owner: number, x: number, y: number): Entity | undefined {
+function nearestHallTo(g: Game, owner: number, x: number, y: number, quiet = false): Entity | undefined {
   const mx = (g.map.w * TILE) / 2, my = (g.map.h * TILE) / 2;
   let best: Entity | undefined, bestD = 1 << 30, bestM = 1 << 30;
   for (const e of g.ents) {
     if (e.owner !== owner || !isHall(e.kind) || !e.built || e.hp <= 0) continue;
+    // Quiet: no enemy soldier or hero within `heroQuiet` of it.
+    if (quiet && g.ents.some((o) => o.owner >= 0 && o.owner !== owner && o.hp > 0 && fights(o) && dist(o.x, o.y, e.x, e.y) <= RULES.heroQuiet)) continue;
     const d = dist(e.x, e.y, x, y), m = dist(e.x, e.y, mx, my);
     if (d < bestD || (d === bestD && m < bestM)) {
       best = e;
@@ -488,13 +490,19 @@ function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: n
   return true;
 }
 
-/** Heroes that were hired or had fallen come back when their time is up, at the Headquarters nearest where they fell. */
+/** A soldier or a hero: what a hero learns from, and what makes a Headquarters no place for a hero to come back to. */
+const fights = (e: Entity): boolean => e.lead > 0 || (!def(e.kind).building && !isWorker(e.kind) && e.kind !== K.Egg && def(e.kind).range > 0);
+
+/**
+ * Heroes that were hired or had fallen come back when their time is up: at the Headquarters nearest where they
+ * fell that has no enemy at its door, or at the nearest of all if every one has.
+ */
 function heroesReturn(g: Game): void {
   for (const pl of g.players) {
     if (pl.bench.length === 0) continue;
     pl.bench = pl.bench.filter((b) => {
       if (b.back > g.tick) return true;
-      const hall = nearestHallTo(g, pl.id, b.x, b.y);
+      const hall = nearestHallTo(g, pl.id, b.x, b.y, true) ?? nearestHallTo(g, pl.id, b.x, b.y);
       return !hall || !placeHero(g, hall, b);
     });
   }
@@ -548,7 +556,9 @@ function afterLosses(g: Game, dead: readonly Entity[]): void {
       g.players[e.owner]!.bench.push({ kind: e.kind, lvl: e.lvl, group: e.lead - 1, back, x: e.x, y: e.y });
       g.events.push({ t: 'hero', owner: e.owner, up: false, x: e.x, y: e.y, back, group: e.lead - 1 });
     }
-    const w = e.lead > 0 ? 100 * e.lvl : worth(e.kind);
+    // A hero learns from battle: from soldiers and heroes that fall, not from Workers, eggs or buildings.
+    if (!fights(e)) continue;
+    const w = e.lead > 0 ? RULES.heroBounty * e.lvl : worth(e.kind);
     if (w <= 0) continue;
     const near: Entity[] = [];
     for (let k = 0; k < RULES.reserve; k++) {
@@ -1339,8 +1349,9 @@ function acquire(g: Game, b: Buckets, e: Entity, d: Def, extra: number): number 
   b.near(e.x, e.y, far + TILE * 3, (o) => {
     if (o.owner === e.owner || o.owner < 0 || o.hp <= 0) return;
     const od = def(o.kind);
-    const pct = d.vs[od.cls]!;
-    if (pct === 0) return;
+    if (d.vs[od.cls] === 0) return;
+    // Every weapon takes a Classic hero at face value: none is drawn to it or put off by what it is made of.
+    const pct = o.lead > 0 ? 100 : d.vs[od.cls]!;
     if (!wasVisibleTo(g, e.owner, o)) return;
     const dd = gap(e, d, o, o.px, o.py);
     if (dd > reachThen(g, e, o, d) + extra || dd < d.minRange) return;
@@ -1531,7 +1542,8 @@ function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   const td = def(t.kind);
   // A hero hits as its level and its Might make it; a Frenzy base's Turret (marked by `lvl`) harder than a Classic one.
   const basis = by.lead > 0 ? leaderDmg(by.kind, by.lvl) : d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : d.dmg;
-  const hit = Math.max(1, Math.trunc((basis * d.vs[td.cls]!) / 100));
+  // A Classic hero takes every weapon at face value: no kind of army is the one that kills heroes.
+  const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 ? 100 : d.vs[td.cls]!)) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
   // And a hero helps its own army, while it is near.
   const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg);
