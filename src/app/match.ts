@@ -6,12 +6,13 @@ import { FrenzyBot } from '../ai/frenzy';
 import {
   ABILITIES, DEFS, FACTIONS, FRENZY, RULES, UNLOCK, WORK, abilityCd, def, frenzyUnits, frenzyUpgrades, income, isHall, isRefinery, isResearch, isWorker, levelNeeds,
   heroPrice, researchCost, techBlurb, techLevel, upgradeBlurb, upgradeCosts, upgradeKey,
+  SKILLS, SKILL_PICKS, isTier, picksWaiting, skillsPicked, tierOf, tierOpens,
   type Ability,
 } from '../sim/data';
 import { collectorsOf, hallOf, heroOf } from '../sim/frenzy';
 import { classicMap } from '../sim/map';
 import { dist } from '../sim/nav';
-import { canPlace, centroid, createGame, groupUnits, hasBuilt, maxHp, missing, onLayer, onNestingGround, researchBlock, schedule, spawn, turned, type Game } from '../sim/state';
+import { buildBlock, canPlace, centroid, createGame, groupUnits, hasBuilt, maxHp, missing, onLayer, onNestingGround, researchBlock, schedule, spawn, turned, type Game } from '../sim/state';
 import { step } from '../sim/step';
 import { makeView, type View } from '../sim/view';
 import { sfx, type Voice } from './sound';
@@ -30,6 +31,10 @@ export interface LeaderInfo {
   xp: number;
   /** Seconds until it is back (or arrives), 0 while it stands. */
   back: number;
+  /** Skills it has yet to pick, the two its next pick offers (indices into `SKILLS`), and those it has: [skill, times]. */
+  picks: number;
+  offer: readonly [number, number] | null;
+  skills: [number, number][];
 }
 
 export interface GroupInfo {
@@ -49,6 +54,8 @@ export interface HireInfo { kind: Kind; cost: number; gas: number; ok: boolean; 
 export interface BuildInfo { kind: Kind; ok: boolean; why: string }
 export interface ResearchInfo {
   kind: Kind; level: number; max: number; cost: number; gas: number; ok: boolean; why: string;
+  /** The page of the Tech tab it is on: the tier it waits for (the tier itself is on every page). */
+  tier: number;
   /** What it does, and where it is studied. */
   blurb: string;
   at: string;
@@ -160,6 +167,8 @@ export interface Hud {
   hire: HireInfo | null;
   /** Classic: Watchtowers flying your flag. */
   flags: number;
+  /** Classic: your tier, 1 to 3. */
+  tier: number;
 }
 
 export interface Toast { id: number; text: string; kind: 'warn' | 'info'; x?: number; y?: number; until: number }
@@ -263,7 +272,7 @@ export class Match {
   hints = false;
   /** When each piece last fired, by id, in `performance.now()` time: the renderer's recoil and muzzle flashes. */
   readonly fired = new Map<number, number>();
-  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null, hire: null, flags: 0 });
+  readonly hud = signal<Hud>({ tick: 0, blocks: 0, gas: 0, supply: 0, cap: 0, groups: [], rally: 0, train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: null, hire: null, flags: 0, tier: 1 });
 
   private acc = 0;
   private last = 0;
@@ -460,7 +469,8 @@ export class Match {
             const text = ev.kind === K.Muster ? `Muster level ${pl.muster}: the base works faster`
               : ev.kind === K.Haul ? `Haul level ${pl.haul}: ${income(collectorsOf(g, this.me), pl.haul)} Blocks a second`
                 : this.frenzy && ev.kind >= K.Weapons ? `${def(ev.kind).name} level ${pl[upgradeKey(ev.kind)]} bought`
-                  : isResearch(ev.kind) ? (def(ev.kind).levels > 1 ? `${def(ev.kind).name} level ${techLevel(pl, ev.kind)} researched` : `${def(ev.kind).name} researched`)
+                  : isTier(ev.kind) ? `Tier ${tierOf(pl)} reached: ${tierOpens(pl.faction, tierOf(pl))} are open, with more to study`
+                    : isResearch(ev.kind) ? (def(ev.kind).levels > 1 ? `${def(ev.kind).name} level ${techLevel(pl, ev.kind)} researched` : `${def(ev.kind).name} researched`)
                     : this.frenzy ? `${def(ev.kind).plural} unlocked, and in the mix` : `${def(ev.kind).name} ready`;
             this.alert(`done${ev.kind}`, text, 'info', ev.x, ev.y, 10);
             sfx.play(def(ev.kind).building || isResearch(ev.kind) || (this.frenzy && ev.kind >= K.Weapons) ? 'ding' : 'ready', 0.8);
@@ -482,11 +492,17 @@ export class Match {
             this.hear('blast', ev.x, ev.y, ev.slot === 2 ? 0.8 : 1.1);
           }
           break;
+        case 'skill':
+          if (ev.owner === this.me) {
+            sfx.play('ding', 0.6);
+            this.alert(`skill${ev.group}:${ev.skill}`, `Army ${ev.group + 1}'s ${this.heroName()} learnt ${SKILLS[ev.skill]!.name}: ${SKILLS[ev.skill]!.says}`, 'info', ev.x, ev.y, 0);
+          }
+          break;
         case 'level':
           if (ev.owner === this.me || seen(ev.x, ev.y)) this.fx.push({ t: 'level', x1: ev.x, y1: ev.y, x2: 0, y2: 0, kind: 0, owner: ev.owner, born: now, life: 1300, mode: ev.level });
           if (ev.owner === this.me && !this.frenzy) {
             sfx.play('level', 0.8);
-            this.alert(`lvl${ev.group}:${ev.level}`, `Army ${(ev.group ?? 0) + 1}'s ${this.heroName()} is level ${ev.level}: its army hits ${ev.level * RULES.auraDmg}% harder and takes ${ev.level * RULES.auraTaken}% less`, 'info', ev.x, ev.y, 0);
+            this.alert(`lvl${ev.group}:${ev.level}`, `Army ${(ev.group ?? 0) + 1}'s ${this.heroName()} is level ${ev.level}: its army hits ${ev.level * RULES.auraDmg}% harder and takes ${ev.level * RULES.auraTaken}% less. Pick it a skill`, 'info', ev.x, ev.y, 0);
           } else if (ev.owner === this.me) {
             sfx.play('level', 0.8);
             const opened = ABILITIES[FACTIONS[pl.faction].hero]!.find((a) => a.level === ev.level);
@@ -593,8 +609,14 @@ export class Match {
       let leader: LeaderInfo | undefined;
       if (!this.frenzy && i < RULES.reserve) {
         const h = us.find((u) => u.lead > 0), b = pl.bench.find((x) => x.group === i);
-        if (h) leader = { kind: h.kind, lvl: h.lvl, hp: h.hp / maxHp(h), xp: h.lvl >= RULES.heroLevels ? 1 : h.xp / (RULES.heroXp * h.lvl), back: 0 };
-        else if (b) leader = { kind: b.kind, lvl: b.lvl, hp: 0, xp: 0, back: Math.max(1, Math.ceil((b.back - g.tick) / TICKS_PER_SEC)) };
+        const learnt = (x: { skills: readonly number[] }): [number, number][] => x.skills.map((n, k) => [k, n] as [number, number]).filter(([, n]) => n > 0);
+        if (h) {
+          const picks = picksWaiting(h);
+          leader = {
+            kind: h.kind, lvl: h.lvl, hp: h.hp / maxHp(h), xp: h.lvl >= RULES.heroLevels ? 1 : h.xp / (RULES.heroXp * h.lvl), back: 0,
+            picks, offer: picks > 0 ? SKILL_PICKS[skillsPicked(h)]! : null, skills: learnt(h),
+          };
+        } else if (b) leader = { kind: b.kind, lvl: b.lvl, hp: 0, xp: 0, back: Math.max(1, Math.ceil((b.back - g.tick) / TICKS_PER_SEC)), picks: 0, offer: null, skills: learnt(b) };
         // The card counts the army, not its hero.
         if (h) kinds.delete(h.kind);
       }
@@ -607,7 +629,7 @@ export class Match {
     if (this.frenzy) {
       this.hud.value = {
         tick: g.tick, blocks: pl.blocks, gas: 0, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally,
-        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(), hire: null, flags: 0,
+        train: [], build: [], research: [], workers: 0, work: 0, idleBarracks: 0, eggs: 0, eggMax: 0, frenzy: this.frenzyHud(), hire: null, flags: 0, tier: 1,
       };
       return;
     }
@@ -655,11 +677,10 @@ export class Match {
     }
     const build: BuildInfo[] = f.buildings.map((kind) => {
       const d = def(kind);
-      let why = '';
-      const lacks = missing(g, me, d.needs);
-      if (lacks) why = `Needs ${a(def(lacks).name)}`;
-      else if (pl.blocks < d.cost) why = 'Not enough Blocks';
-      else if (pl.gas < d.gas) why = 'Not enough Batteries';
+      // The rules' own answer first (a building or a tier wanting); then the price.
+      let why = buildBlock(g, me, kind);
+      if (!why && pl.blocks < d.cost) why = 'Not enough Blocks';
+      else if (!why && pl.gas < d.gas) why = 'Not enough Batteries';
       return { kind, ok: why === '', why };
     });
     const research: ResearchInfo[] = f.tech.map((kind) => {
@@ -676,7 +697,7 @@ export class Match {
       let why = researchBlock(g, me, kind);
       if (!why && pl.blocks < price.cost) why = 'Not enough Blocks';
       else if (!why && pl.gas < price.gas) why = 'Not enough Batteries';
-      return { kind, level, max: d.levels, cost: price.cost, gas: price.gas, ok: why === '', why, progress, blurb: techBlurb(kind), at: def(d.madeAt!).name };
+      return { kind, level, max: d.levels, cost: price.cost, gas: price.gas, ok: why === '', why, tier: isTier(kind) ? 0 : d.tier, progress, blurb: techBlurb(kind), at: def(d.madeAt!).name };
     });
     let workers = 0, idleBarracks = 0, work = 0;
     const hqs = g.ents.filter((e) => e.owner === me && isHall(e.kind) && e.built);
@@ -691,7 +712,7 @@ export class Match {
       else if (e.kind === K.Barracks && e.built && e.queue.length === 0) idleBarracks++;
       else if (isRefinery(e.kind) && e.built && (g.byId.get(e.pile)?.amount ?? 0) > 0 && byHQ(e)) work += RULES.perRefinery;
     }
-    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null, hire, flags: g.ents.reduce((n, e) => n + (e.kind === K.Tower && e.lvl === me + 1 ? 1 : 0), 0) };
+    this.hud.value = { tick: g.tick, blocks: pl.blocks, gas: pl.gas, supply: pl.supply, cap: pl.cap, groups, rally: pl.rally, train, build, research, workers, work, idleBarracks, eggs, eggMax, frenzy: null, hire, flags: g.ents.reduce((n, e) => n + (e.kind === K.Tower && e.lvl === me + 1 ? 1 : 0), 0), tier: tierOf(pl) };
     const p = this.placing.value;
     if (p) {
       const ok = canPlace(g, me, p.kind, p.tx, p.ty);
@@ -771,6 +792,14 @@ export class Match {
   }
 
   /** Classic: hires the next hero, for the first army without one. */
+  /** The skill pick the player has put off ("army:level:picks"): its bar stays away until that army's card is tapped. */
+  readonly skillLater = signal('');
+
+  /** The hero of an army takes the first or the second of the two skills its next pick offers. */
+  pickSkill(army: number, pick: number): void {
+    this.issue({ t: 'skill', p: this.me, army, pick });
+  }
+
   hireHero(): void {
     const hire = this.hud.value.hire;
     if (!hire) return;
@@ -782,7 +811,10 @@ export class Match {
   study(kind: Kind): void {
     this.research(kind);
     const d = def(kind);
-    this.alert(`study${kind}`, `${d.name}, at the ${def(d.madeAt!).name}: ${techBlurb(kind)}`, 'info', undefined, undefined, 0);
+    const pl = this.g.players[this.me]!;
+    const text = isTier(kind) ? `Tier ${tierOf(pl) + 1}, at the ${def(d.madeAt!).name}: it opens ${tierOpens(pl.faction, tierOf(pl) + 1)}, and more to study`
+      : `${d.name}, at the ${def(d.madeAt!).name}: ${techBlurb(kind)}`;
+    this.alert(`study${kind}`, text, 'info', undefined, undefined, 0);
   }
 
   /** Sends Workers home to be recycled: the rules pick those with least to do. */
@@ -874,6 +906,8 @@ export class Match {
     this.site.value = 0;
     this.aim.value = -1;
     this.sel.value = this.sel.value === i ? -1 : i;
+    // A tap on an army's card brings back the skill pick that was put off for its hero.
+    if (this.skillLater.value.startsWith(`${i}:`)) this.skillLater.value = '';
   }
 
   focusGroup(i: number): void {

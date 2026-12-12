@@ -5,12 +5,12 @@ const t = (tiles: number) => Math.round(tiles * TILE);
 
 const base = {
   gas: 0, speed: 0, range: 0, dmg: 0, cooldown: 0, vs: [100, 100, 100, 100] as const, splash: 0, minRange: 0, setup: 0,
-  air: false, melee: false, charge: 0, raider: false, guard: false, brood: 1, size: 0, provides: 0, levels: 1, building: false, hero: false, needs: [] as Kind[],
+  air: false, melee: false, charge: 0, raider: false, guard: false, brood: 1, size: 0, provides: 0, levels: 1, building: false, hero: false, needs: [] as Kind[], tier: 1,
 };
 
 /** A research item of Classic's: one level, studied at `at` once `needs` stand. Cost and time are for that level. */
-const study = (kind: Kind, name: string, short: string, at: Kind, needs: Kind[], cost: number, gas: number, time: number): Def => ({
-  ...base, kind, name, plural: name, short, cls: C.Structure, hp: 1, cost, gas, time, supply: 0, radius: 0, sight: 0, madeAt: at, needs,
+const study = (kind: Kind, name: string, short: string, at: Kind, needs: Kind[], cost: number, gas: number, time: number, tier = 1, levels = 1): Def => ({
+  ...base, kind, name, plural: name, short, cls: C.Structure, hp: 1, cost, gas, time, supply: 0, radius: 0, sight: 0, madeAt: at, needs, tier, levels,
 });
 
 export const DEFS: Record<number, Def> = {
@@ -67,11 +67,11 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Factory]: {
     ...base, kind: K.Factory, name: 'Factory', plural: 'Factories', short: 'Factory', cls: C.Structure, hp: 700, cost: 200, gas: 100, time: 350, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Barracks], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Barracks], building: true, tier: 2,
   },
   [K.Airfield]: {
     ...base, kind: K.Airfield, name: 'Airfield', plural: 'Airfields', short: 'Airfield', cls: C.Structure, hp: 600, cost: 150, gas: 100, time: 350, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Barracks], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Barracks], building: true, tier: 2,
   },
   [K.Armory]: {
     ...base, kind: K.Armory, name: 'Armory', plural: 'Armories', short: 'Armory', cls: C.Structure, hp: 600, cost: 150, gas: 75, time: 300, supply: 0,
@@ -79,7 +79,7 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Heavy]: {
     ...base, kind: K.Heavy, name: 'Heavy Works', plural: 'Heavy Works', short: 'Heavy W.', cls: C.Structure, hp: 700, cost: 200, gas: 200, time: 400, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Factory, K.Armory], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Factory, K.Armory], building: true, tier: 3,
   },
   [K.Turret]: {
     ...base, kind: K.Turret, name: 'Turret', plural: 'Turrets', short: 'Turret', cls: C.Structure, hp: 280, cost: 100, time: 200, supply: 0,
@@ -140,11 +140,11 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Wallow]: {
     ...base, kind: K.Wallow, name: 'Wallow', plural: 'Wallows', short: 'Wallow', cls: C.Structure, hp: 600, cost: 150, gas: 100, time: 330, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Den], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Den], building: true, tier: 2,
   },
   [K.Roost]: {
     ...base, kind: K.Roost, name: 'Roost', plural: 'Roosts', short: 'Roost', cls: C.Structure, hp: 550, cost: 100, gas: 100, time: 330, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Den], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Den], building: true, tier: 2,
   },
   [K.BonePit]: {
     ...base, kind: K.BonePit, name: 'Bone Pit', plural: 'Bone Pits', short: 'Bone Pit', cls: C.Structure, hp: 550, cost: 100, gas: 75, time: 280, supply: 0,
@@ -152,7 +152,7 @@ export const DEFS: Record<number, Def> = {
   },
   [K.Cave]: {
     ...base, kind: K.Cave, name: 'Great Cave', plural: 'Great Caves', short: 'Cave', cls: C.Structure, hp: 650, cost: 150, gas: 200, time: 400, supply: 0,
-    radius: t(1.5), sight: 8, size: 3, needs: [K.Wallow, K.BonePit], building: true,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Wallow, K.BonePit], building: true, tier: 3,
   },
   [K.Volcano]: {
     ...base, kind: K.Volcano, name: 'Volcano', plural: 'Volcanoes', short: 'Volcano', cls: C.Structure, hp: 260, cost: 50, time: 200, supply: 0,
@@ -245,29 +245,47 @@ export const DEFS: Record<number, Def> = {
   // ---------------------------------------------------------------- Classic's other research (what each does: TECH)
   [K.LongRifles]: study(K.LongRifles, 'Long Rifles', 'Rifles', K.Barracks, [K.Armory], 50, 150, 600),
   [K.Helmets]: study(K.Helmets, 'Helmets', 'Helmets', K.Barracks, [K.Armory], 50, 150, 600),
-  [K.BigLoads]: study(K.BigLoads, 'Big Loads', 'Loads', K.HQ, [K.Armory], 100, 150, 700),
-  [K.HeavyShells]: study(K.HeavyShells, 'Heavy Shells', 'Shells', K.Factory, [K.Armory], 75, 175, 700),
-  [K.Afterburners]: study(K.Afterburners, 'Afterburners', 'Burners', K.Airfield, [K.Armory], 50, 150, 600),
+  [K.BigLoads]: study(K.BigLoads, 'Big Loads', 'Loads', K.HQ, [K.Armory], 100, 150, 700, 2),
+  [K.HeavyShells]: study(K.HeavyShells, 'Heavy Shells', 'Shells', K.Factory, [K.Armory], 75, 175, 700, 2),
+  [K.Afterburners]: study(K.Afterburners, 'Afterburners', 'Burners', K.Airfield, [K.Armory], 50, 150, 600, 2),
   [K.Concrete]: study(K.Concrete, 'Concrete', 'Concrete', K.Armory, [], 50, 150, 600),
-  [K.FieldRepair]: study(K.FieldRepair, 'Field Repair', 'Repair', K.Heavy, [], 100, 250, 900),
+  [K.FieldRepair]: study(K.FieldRepair, 'Field Repair', 'Repair', K.Heavy, [], 100, 250, 900, 3),
   [K.AcidSpit]: study(K.AcidSpit, 'Acid Spit', 'Acid', K.Den, [K.BonePit], 50, 150, 600),
   [K.SwiftFeet]: study(K.SwiftFeet, 'Swift Feet', 'Feet', K.Den, [K.BonePit], 50, 150, 600),
-  [K.BigMouths]: study(K.BigMouths, 'Big Mouths', 'Mouths', K.Nest, [K.BonePit], 100, 150, 700),
-  [K.ThickSkulls]: study(K.ThickSkulls, 'Thick Skulls', 'Skulls', K.Wallow, [K.BonePit], 75, 175, 700),
-  [K.WideWings]: study(K.WideWings, 'Wide Wings', 'Wings', K.Roost, [K.BonePit], 50, 150, 600),
+  [K.BigMouths]: study(K.BigMouths, 'Big Mouths', 'Mouths', K.Nest, [K.BonePit], 100, 150, 700, 2),
+  [K.ThickSkulls]: study(K.ThickSkulls, 'Thick Skulls', 'Skulls', K.Wallow, [K.BonePit], 75, 175, 700, 2),
+  [K.WideWings]: study(K.WideWings, 'Wide Wings', 'Wings', K.Roost, [K.BonePit], 50, 150, 600, 2),
   [K.HotRock]: study(K.HotRock, 'Hot Rock', 'Hot Rock', K.BonePit, [], 50, 150, 600),
-  [K.Mending]: study(K.Mending, 'Mending', 'Mending', K.Cave, [], 100, 250, 900),
+  [K.Mending]: study(K.Mending, 'Mending', 'Mending', K.Cave, [], 100, 250, 900, 3),
+  // ---------------------------------------------------------------- M6: tiers, and what the higher ones add to study
+  // A tier is studied at a Headquarters (a Nest) once the first army building stands; the price is tier 2's, and
+  // tier 3 costs `researchStep` more of each and takes 20 s longer, like any second level. Tier 3 also waits for
+  // the research building (`researchBlock`).
+  [K.TierG]: study(K.TierG, 'Tier', 'Tier', K.HQ, [K.Barracks], 150, 50, 350, 1, 2),
+  [K.TierD]: study(K.TierD, 'Tier', 'Tier', K.Nest, [K.Den], 150, 50, 350, 1, 2),
+  [K.Engines]: study(K.Engines, 'Tuned Engines', 'Engines', K.Factory, [], 75, 175, 700, 2),
+  [K.Sidearms]: study(K.Sidearms, 'Sidearms', 'Sidearms', K.Barracks, [], 50, 150, 600, 2),
+  [K.Plate]: study(K.Plate, 'Heavy Plate', 'Plate', K.Heavy, [], 100, 250, 900, 3),
+  [K.Rockets]: study(K.Rockets, 'Rocket Pods', 'Rockets', K.Airfield, [], 100, 250, 900, 3),
+  [K.Legs]: study(K.Legs, 'Strong Legs', 'Legs', K.Wallow, [], 75, 175, 700, 2),
+  [K.Teeth]: study(K.Teeth, 'Sharp Teeth', 'Teeth', K.Den, [], 50, 150, 600, 2),
+  [K.Jaws]: study(K.Jaws, 'Great Jaws', 'Jaws', K.Cave, [], 100, 250, 900, 3),
+  [K.Talons]: study(K.Talons, 'Talons', 'Talons', K.Roost, [], 100, 250, 900, 3),
 };
 
 export const def = (kind: number): Def => DEFS[kind]!;
 
 /** Classic's research: studied at a building, like a unit is trained. (Muster and the rest are Frenzy's own, bought on the spot.) */
-export const isResearch = (kind: number): boolean => (kind >= K.Weapons && kind <= K.Hide) || (kind >= K.LongRifles && kind <= K.Mending);
+export const isResearch = (kind: number): boolean => (kind >= K.Weapons && kind <= K.Hide) || (kind >= K.LongRifles && kind <= K.Talons);
+/** A side's tier itself, as a research item. */
+export const isTier = (kind: number): boolean => kind === K.TierG || kind === K.TierD;
 /** Which of a player's two research levels an item raises. */
 export const researchOf = (kind: number): 'weapons' | 'armour' => (kind === K.Weapons || kind === K.Claws ? 'weapons' : 'armour');
 /** How far a player has taken a research item: Weapons and Armour (Claws and Hide) 0 to 3, the rest 0 or 1. */
 export const techLevel = (pl: { weapons: number; armour: number; tech: readonly number[] }, kind: number): number =>
   kind >= K.Weapons && kind <= K.Hide ? pl[researchOf(kind)] : pl.tech[kind - 100] ?? 0;
+/** A side's tier, 1 to 3. */
+export const tierOf = (pl: { faction: Faction; weapons: number; armour: number; tech: readonly number[] }): number => 1 + techLevel(pl, FACTIONS[pl.faction].tier);
 
 /**
  * What Classic's other research does, for the units it names (whatever side's they are: each faction can only
@@ -301,6 +319,15 @@ export const TECH: Partial<Record<number, TechEffect>> = {
   [K.WideWings]: { units: [K.Ptero], speed: 25 },
   [K.HotRock]: { units: [K.Volcano], taken: 30, range: t(1) },
   [K.Mending]: { units: DINO_PACK, mend: 2 },
+  // The second and third tiers'. The slow half of an army keeps up; the raiders bite; the heavies last or hit.
+  [K.Engines]: { units: [K.Tank, K.Mortar, K.Flak], speed: 15 },
+  [K.Sidearms]: { units: [K.Runner], dmg: 25 },
+  [K.Plate]: { units: [K.Tank, K.Flak, K.Jugger], taken: 15 },
+  [K.Rockets]: { units: [K.Gunship], dmg: 20 },
+  [K.Legs]: { units: [K.Horn, K.Bronto], speed: 15 },
+  [K.Teeth]: { units: [K.Raptor], dmg: 25 },
+  [K.Jaws]: { units: [K.Bronto, K.Rex], dmg: 15 },
+  [K.Talons]: { units: [K.Ptero], dmg: 20 },
 };
 
 /** What a research item does, in a few words, numbers and all: for the Tech tab and the guide. */
@@ -308,6 +335,10 @@ export function techBlurb(kind: number): string {
   switch (kind) {
     case K.Weapons: case K.Claws: return `Every ${kind === K.Claws ? 'dinosaur' : 'unit'} hits ${RULES.weaponStep}% harder a level`;
     case K.Armour: case K.Hide: return `Every ${kind === K.Hide ? 'dinosaur' : 'unit'} takes ${RULES.armourStep}% less a level`;
+    case K.TierG: case K.TierD: {
+      const f: Faction = kind === K.TierG ? 'green' : 'dino';
+      return `Tier 2 opens ${tierOpens(f, 2)}; tier 3 opens ${tierOpens(f, 3)}. Each brings more to study`;
+    }
   }
   const fx = TECH[kind];
   if (!fx) return '';
@@ -321,6 +352,14 @@ export function techBlurb(kind: number): string {
   if (fx.mend) parts.push(`mend ${fx.mend}% of full health a second after ${RULES.mendWait / 10} s left alone`);
   // "Troopers reach 1 tile further"; "Turrets take 30% less and reach 1 tile further".
   return `${who} ${[...parts.filter((x) => !x.startsWith('reach')), ...parts.filter((x) => x.startsWith('reach'))].join(' and ')}`;
+}
+/** What a tier opens, in words: "the Factory, the Airfield and level 2 of Weapons and Armour". */
+export function tierOpens(f: Faction, n: number): string {
+  const [w, a] = FACTIONS[f].research;
+  return listOf([
+    ...FACTIONS[f].buildings.filter((k) => DEFS[k]!.tier === n).map((k) => `the ${DEFS[k]!.name}`),
+    `level ${n} of ${DEFS[w!]!.name} and ${DEFS[a!]!.name}`,
+  ]);
 }
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -347,6 +386,8 @@ export interface Roster {
   top: Kind;
   /** The first building that makes an army possible. */
   first: Kind;
+  /** The research item that raises this faction's tier. */
+  tier: Kind;
   buildings: Kind[];
   units: Kind[];
   /** Weapons and Armour, by this faction's names: all Frenzy sells of research. */
@@ -361,19 +402,19 @@ export interface Roster {
 /** Faction rosters, in the order the panels show them. */
 export const FACTIONS: Record<Faction, Roster> = {
   green: {
-    name: 'Green Army', hall: K.HQ, worker: K.Worker, refinery: K.Refinery, turret: K.Turret, lab: K.Armory, top: K.Heavy, first: K.Barracks,
+    name: 'Green Army', hall: K.HQ, worker: K.Worker, refinery: K.Refinery, turret: K.Turret, lab: K.Armory, top: K.Heavy, first: K.Barracks, tier: K.TierG,
     buildings: [K.HQ, K.Refinery, K.Barracks, K.Factory, K.Airfield, K.Armory, K.Heavy, K.Turret],
     units: [K.Worker, K.Trooper, K.Lancer, K.Runner, K.Tank, K.Mortar, K.Flak, K.Gunship, K.Jugger],
     research: [K.Weapons, K.Armour], hero: K.Captain,
-    tech: [K.Weapons, K.Armour, K.Concrete, K.LongRifles, K.Helmets, K.HeavyShells, K.Afterburners, K.BigLoads, K.FieldRepair],
+    tech: [K.TierG, K.Weapons, K.Armour, K.Concrete, K.LongRifles, K.Helmets, K.BigLoads, K.HeavyShells, K.Afterburners, K.Engines, K.Sidearms, K.FieldRepair, K.Plate, K.Rockets],
     frenzy: [K.Bayonet, K.Trooper, K.Lancer, K.Runner, K.Tank, K.Mortar, K.Flak, K.Gunship, K.Jugger],
   },
   dino: {
-    name: 'Dino Pack', hall: K.Nest, worker: K.Gatherer, refinery: K.Dig, turret: K.Volcano, lab: K.BonePit, top: K.Cave, first: K.Den,
+    name: 'Dino Pack', hall: K.Nest, worker: K.Gatherer, refinery: K.Dig, turret: K.Volcano, lab: K.BonePit, top: K.Cave, first: K.Den, tier: K.TierD,
     buildings: [K.Nest, K.Dig, K.Den, K.Wallow, K.Roost, K.BonePit, K.Cave, K.Volcano],
     units: [K.Gatherer, K.Raptor, K.Spitter, K.Horn, K.Ptero, K.Bronto, K.Rex],
     research: [K.Claws, K.Hide], hero: K.Alpha,
-    tech: [K.Claws, K.Hide, K.HotRock, K.AcidSpit, K.SwiftFeet, K.ThickSkulls, K.WideWings, K.BigMouths, K.Mending],
+    tech: [K.TierD, K.Claws, K.Hide, K.HotRock, K.AcidSpit, K.SwiftFeet, K.BigMouths, K.ThickSkulls, K.WideWings, K.Legs, K.Teeth, K.Mending, K.Jaws, K.Talons],
     frenzy: [K.Raptor, K.Spitter, K.Horn, K.Ptero, K.Bronto, K.Rex],
   },
 };
@@ -717,6 +758,33 @@ export const heroDmg = (kind: number, level: number, might = 0): number =>
  * of one hit (its reach, pace and the rest are its Def's). The toys are Frenzy's Captain and Alpha.
  */
 /**
+ * Classic: what a hero can learn. At each level after the first a hero picks one of two skills (`SKILL_PICKS`,
+ * by which pick it is: the first at level 2, the seventh at level 8). `per` is what each pick of it adds.
+ */
+export const SKILLS = [
+  { key: 'offence', name: 'Offence', per: 4, says: 'its army near it hits 4% harder' },
+  { key: 'defence', name: 'Defence', per: 3, says: 'its army near it takes 3% less' },
+  { key: 'logistics', name: 'Logistics', per: 8, says: 'its army marches 8% faster' },
+  { key: 'leadership', name: 'Leadership', per: t(3), says: 'its army feels it from 3 tiles further off' },
+  { key: 'firstAid', name: 'First aid', per: 1, says: 'its army near it, left alone a while, mends 1% of its health a second' },
+  { key: 'learning', name: 'Learning', per: 25, says: 'it learns 25% more from every fight' },
+  { key: 'treasure', name: 'Treasure hunting', per: 30, says: 'a chest taken with it near holds 30% more' },
+  { key: 'vitality', name: 'Vitality', per: 30, says: 'it has 30% more health' },
+] as const;
+export const SK = { offence: 0, defence: 1, logistics: 2, leadership: 3, firstAid: 4, learning: 5, treasure: 6, vitality: 7 } as const;
+/** The two skills each pick offers, in order: Offence or Defence three times over, Logistics or Leadership twice. */
+export const SKILL_PICKS: readonly (readonly [number, number])[] = [
+  [SK.offence, SK.defence], [SK.logistics, SK.leadership], [SK.firstAid, SK.learning], [SK.offence, SK.defence],
+  [SK.treasure, SK.vitality], [SK.logistics, SK.leadership], [SK.offence, SK.defence],
+];
+/** How many times a hero has picked a skill. */
+export const skill = (e: { skills: readonly number[] }, i: number): number => e.skills[i] ?? 0;
+/** How many skills a hero has picked, and so which pick is next. */
+export const skillsPicked = (e: { skills: readonly number[] }): number => e.skills.reduce((s, v) => s + v, 0);
+/** How many picks a hero has waiting: one for each level after the first, less those it has made. */
+export const picksWaiting = (e: { lvl: number; skills: readonly number[] }): number => Math.max(0, Math.min(e.lvl, RULES.heroLevels) - 1 - skillsPicked(e));
+
+/**
  * A camp's guards by tier, as offsets from the chest in sub-units (a Giant's so that it stands on a tile corner).
  * The twin camp on the far side of the map has every offset turned half a circle.
  */
@@ -733,8 +801,8 @@ export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
   [K.Captain]: { hp: 260, dmg: 7 },
   [K.Alpha]: { hp: 300, dmg: 8 },
 };
-export const leaderHp = (kind: number, level: number): number =>
-  Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100);
+export const leaderHp = (kind: number, level: number, vitality = 0): number =>
+  Math.trunc((Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100) * (100 + SKILLS[SK.vitality].per * vitality)) / 100);
 export const leaderDmg = (kind: number, level: number): number =>
   Math.max(1, Math.trunc(((LEADERS[kind]?.dmg ?? DEFS[kind]!.dmg) * (100 + RULES.heroDmgPer * Math.max(0, level - 1))) / 100));
 /** What the next hero costs a side that has had `n` already (alive, fallen or on the way). */

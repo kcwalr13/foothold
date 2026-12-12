@@ -1,5 +1,5 @@
 // Draws the match: a hand-drawn paper map with toy soldiers on it. No art files; everything is drawn here.
-import { ABILITIES, FACTIONS, FRENZY, RULES, def, isRefinery, isWorker, researchCost, techLevel } from '../sim/data';
+import { ABILITIES, FACTIONS, FRENZY, RULES, def, isHall, isRefinery, isWorker, researchCost, techLevel, tierOf } from '../sim/data';
 import { centroid, groupUnits, maxHp, visibleTo, type Game } from '../sim/state';
 import { drawArmyBuilding, drawArmyFallen, drawArmyMarker, drawArmyUnit, drawGunship } from './army';
 import { drawDinoBuilding, drawDinoFallen, drawDinoHit, drawDinoMarker, drawDinoUnit, drawPtero, isDinoBuilding, isDinoUnit } from './dinos';
@@ -898,6 +898,29 @@ export class Renderer {
       x.fillRect(px - h, py + h + 3, s * k, 4);
     }
     if (!e || !e.built) return;
+    if (!this.m.frenzy && isHall(kind)) {
+      // A Headquarters wears its side's tier: two stars, then three, in a row over the roof.
+      const tier = tierOf(this.m.g.players[owner]!);
+      if (tier > 1 && z >= 7) {
+        const r = Math.max(3, z * 0.2), gap = r * 2.3, y0 = py - h - r * 0.4;
+        x.fillStyle = IVORY;
+        x.strokeStyle = PENCIL;
+        x.lineWidth = Math.max(1, z * 0.05);
+        x.lineJoin = 'round';
+        for (let k = 0; k < tier; k++) {
+          const cx = px + (k - (tier - 1) / 2) * gap;
+          x.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 === 0 ? r : r * 0.45;
+            if (i === 0) x.moveTo(cx + Math.cos(a) * rr, y0 + Math.sin(a) * rr);
+            else x.lineTo(cx + Math.cos(a) * rr, y0 + Math.sin(a) * rr);
+          }
+          x.closePath();
+          x.fill();
+          x.stroke();
+        }
+      }
+    }
     if (done < 520) {
       // Finished: a ring runs out from it.
       const k = done / 520;

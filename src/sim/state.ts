@@ -1,5 +1,5 @@
 // Game state: creation, entity bookkeeping and small shared helpers.
-import { DEFS, FACTIONS, FRENZY, GUARDS, RULES, def, frenzyUnits, heroHp, isHall, isRefinery, leaderHp, techLevel } from './data';
+import { DEFS, FACTIONS, FRENZY, GUARDS, RULES, SK, def, skill, frenzyUnits, heroHp, isHall, isRefinery, isTier, leaderHp, techLevel, tierOf } from './data';
 import { updateFog } from './fog';
 import { fourCorners, twinRidges } from './map';
 import { Nav, dist } from './nav';
@@ -76,7 +76,7 @@ export function maxHp(e: Entity): number {
   const d = def(e.kind);
   if (e.lvl === 0) return d.hp;
   // A Classic hero, leading an army, is a leader first and a fighter second: its own numbers, by level.
-  if (e.lead > 0) return leaderHp(e.kind, e.lvl);
+  if (e.lead > 0) return leaderHp(e.kind, e.lvl, skill(e, SK.vitality));
   return d.hero ? heroHp(e.kind, e.lvl, e.grit) : isHall(e.kind) ? FRENZY.hallHp : FRENZY.turretHp;
 }
 
@@ -90,7 +90,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999, skills: [],
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -115,7 +115,7 @@ function newPlayer(id: number, tiles: number, faction: Faction): Player {
     id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
     groups: Array.from({ length: RULES.groups }, () => ({ mode: O.Idle, x: 0, y: 0 })),
     vis: new Uint8Array(tiles), visAir: new Uint8Array(tiles), explored: new Uint8Array(tiles), seen: new Map(),
-    stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1, loot: 0, flagPay: 0 },
+    stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1, loot: 0, flagPay: 0 }, march: [0, 0, 0, 0],
     unlocked: [], muster: 0, haul: 0, might: 0, grit: 0, tempo: 0, bank: 0, turn: 0, hero: 0, heroLvl: 0, heroXp: 0, heroBack: 0, cds: [0, 0, 0],
   };
 }
@@ -319,19 +319,36 @@ export function canPlace(g: Game, owner: number, kind: number, tx: number, ty: n
 }
 
 /**
+ * Why this side can't put this building up now, for want of another building or of a tier, or '' if nothing
+ * is wanting. (Where it may stand and what it costs are other questions.)
+ */
+export function buildBlock(g: Game, p: number, kind: number): string {
+  const pl = g.players[p]!;
+  const d = def(kind);
+  const lacks = missing(g, p, d.needs);
+  if (lacks) return `Needs ${aName(def(lacks).name)}`;
+  if (g.mode === 'classic' && d.tier > tierOf(pl)) return `Needs tier ${d.tier}`;
+  return '';
+}
+
+/**
  * Why this side can't start the next level of this research now, or '' if it can. Each item is studied at its
- * own building (Weapons at the Armory, Long Rifles at a Barracks...), once the buildings it needs stand; the
- * last level of Weapons and Armour waits for Heavy Works (Claws and Hide for a Great Cave).
+ * own building (Weapons at the Armory, Long Rifles at a Barracks...), once the buildings it needs stand and the
+ * side has reached its tier. Weapons and Armour (Claws and Hide) go a level a tier. A tier itself is studied at a
+ * Headquarters once the first army building stands, and the third waits for the research building as well.
  */
 export function researchBlock(g: Game, p: number, kind: number): string {
   const pl = g.players[p]!;
   const d = def(kind), F = FACTIONS[pl.faction];
   const level = techLevel(pl, kind);
-  if (level >= d.levels) return `${d.name} is at its top level`;
+  if (level >= d.levels) return isTier(kind) ? 'Tier 3 is the top tier' : `${d.name} is at its top level`;
   for (const e of g.ents) if (e.owner === p && e.hp > 0 && e.studies.includes(kind as Kind)) return 'Already being researched';
-  const lacks = missing(g, p, [d.madeAt!, ...d.needs]);
+  const lacks = missing(g, p, [d.madeAt!, ...d.needs, ...(isTier(kind) && level === 1 ? [F.lab] : [])]);
   if (lacks) return `Needs ${aName(def(lacks).name)}`;
-  if (d.levels > 1 && level === d.levels - 1 && !hasBuilt(g, p, F.top)) return `Level ${d.levels} needs ${aName(def(F.top).name)}`;
+  const tier = tierOf(pl);
+  if (isTier(kind)) return '';
+  if (d.levels > 1 && level + 1 > tier) return `Level ${level + 1} needs tier ${level + 1}`;
+  if (d.tier > tier) return `Needs tier ${d.tier}`;
   return '';
 }
 
@@ -421,12 +438,15 @@ export function hash(g: Game): number {
     if (e.lead > 0) {
       mix(e.lead + e.lvl * 8 + 8192);
       mix(e.xp);
+      // Skills, once a hero has picked any: a match with none keeps the checksum it had.
+      for (let i = 0; i < e.skills.length; i++) if (e.skills[i]) mix(131072 + i * 8 + e.skills[i]!);
     }
     if (e.join || e.guard) mix(e.id + e.join * 131072 + e.guard * 262144);
   }
   for (const p of g.players) for (const b of p.bench) {
     mix(b.kind + b.lvl * 256 + b.group * 4096);
     mix(b.back);
+    for (let i = 0; i < b.skills.length; i++) if (b.skills[i]) mix(131072 + i * 8 + b.skills[i]!);
   }
   // Classic's camps and flags: a match with neither (every Frenzy round) keeps the checksum it had.
   for (const c of g.camps) {

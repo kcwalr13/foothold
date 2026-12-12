@@ -34,6 +34,14 @@ export const K = {
    */
   LongRifles: 110, Helmets: 111, BigLoads: 112, HeavyShells: 113, Afterburners: 114, Concrete: 115, FieldRepair: 116,
   AcidSpit: 117, SwiftFeet: 118, BigMouths: 119, ThickSkulls: 120, WideWings: 121, HotRock: 122, Mending: 123,
+  /**
+   * M6: a side's tier, raised twice at a Headquarters (or Nest). Two levels: tier 2, then tier 3. A building or
+   * research item with `Def.tier` waits for it, and so do the second and third levels of Weapons and Armour.
+   */
+  TierG: 124, TierD: 125,
+  /** M6's research for the second and third tiers: the Green Army's four, then the Dino Pack's. */
+  Engines: 126, Sidearms: 127, Plate: 128, Rockets: 129,
+  Legs: 130, Teeth: 131, Jaws: 132, Talons: 133,
 } as const;
 export type Kind = (typeof K)[keyof typeof K];
 
@@ -108,6 +116,8 @@ export interface Def {
   madeAt?: Kind;
   /** Buildings that must all exist before this can be built or trained. */
   needs: readonly Kind[];
+  /** Classic: the tier a side must have reached to build or study this (1 for most things). */
+  tier: number;
   /** Supply cap this building provides. */
   provides: number;
   /** Research: how many levels it has. */
@@ -219,6 +229,8 @@ export interface Entity {
   camp: number;
   /** The tick a camp's guard last hurt this unit: for a little while after, it may turn on the guards. */
   riled: number;
+  /** A Classic hero's skills: how many times it has picked each (`SKILLS` in data.ts). Empty for everything else. */
+  skills: number[];
 }
 
 /** A Classic hero that has fallen, waiting to come back at a Headquarters. */
@@ -231,6 +243,8 @@ export interface Benched {
   back: number;
   x: number;
   y: number;
+  /** The skills it had picked. */
+  skills: number[];
 }
 
 export interface GroupState {
@@ -302,6 +316,8 @@ export interface Player {
   /** Enemy buildings this player remembers. */
   seen: Map<number, Ghost>;
   stats: Stats;
+  /** Classic: how much faster each army marches for its hero's Logistics, in percent. Worked out afresh every tick. */
+  march: number[];
 
   // Frenzy. In Frenzy `repeat` is the mix the base makes, in turn.
   /** Unit kinds this side may put in its mix. */
@@ -344,7 +360,9 @@ export type Command =
   /** Classic only: the side gives the match up, and the other wins it. */
   | { t: 'concede'; p: number }
   /** Classic only: send `n` Workers home to be taken back; the rules pick the ones with least to do. */
-  | { t: 'recycle'; p: number; n: number };
+  | { t: 'recycle'; p: number; n: number }
+  /** Classic: the hero of army `army` (0 to 2) takes the first (0) or second (1) of the two skills its next pick offers. */
+  | { t: 'skill'; p: number; army: number; pick: number };
 
 export type GameEvent =
   | { t: 'shot'; from: number; to: number; kind: Kind; x1: number; y1: number; x2: number; y2: number; owner: number }
@@ -371,6 +389,8 @@ export type GameEvent =
   | { t: 'loot'; owner: number; camp: number; x: number; y: number; blocks: number; gas: number }
   /** A Watchtower flies `owner`'s flag now; `was` flew there before (-1 for none). */
   | { t: 'flag'; owner: number; was: number; x: number; y: number }
+  /** A hero picked a skill (an index into `SKILLS`). */
+  | { t: 'skill'; owner: number; group: number; skill: number; x: number; y: number }
   /** A Watchtower paid its holder. */
   | { t: 'pay'; owner: number; amount: number; x: number; y: number };
 

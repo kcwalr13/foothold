@@ -1,6 +1,6 @@
 // The computer opponent. It reads the match only through a View (its own units, what they can see,
 // and what it remembers) and acts only through the same commands a player gives.
-import { FACTIONS, FIGHTERS, RULES, def, isHall, isWorker, researchCost, techLevel, worth } from '../sim/data';
+import { FACTIONS, FIGHTERS, RULES, def, isHall, isWorker, picksWaiting, researchCost, techLevel, worth } from '../sim/data';
 import { power, type View } from '../sim/view';
 import { C, K, O, TILE, W, type BaseSite, type Command, type Entity, type Faction, type Kind } from '../sim/types';
 
@@ -633,6 +633,10 @@ export class Bot {
       }
     }
     let techWant: Kind | 0 = 0;
+    // The next building on the path waits on a tier: the tier is studied a little ahead, so the building is on time.
+    let tierDue = false;
+    const tierLevel = techLevel(v, F.tier);
+    const tierLead = researchCost(F.tier, Math.min(tierLevel, 1)).time + 50;
     if (usesGas && builtRef > 0 && builtRax.length > 0) {
       if (techTrick) {
         const k = trick === 'tanks' ? K.Factory : trick === 'gunships' ? K.Airfield : trick === 'horns' ? K.Wallow : K.Roost;
@@ -649,9 +653,9 @@ export class Bot {
           if (of(s.kind).length >= n) continue;
           // Easy stops at its first Factory (or Wallow) and never researches.
           if (this.level === 0 && (s.kind !== (dino ? K.Wallow : K.Factory) || n > 1 || t < 3300)) continue;
-          const ready = builtRef >= s.refineries && t >= s.after && (!s.bases || hqs.length >= s.bases || t > s.after + 1500)
-            && def(s.kind).needs.every((need) => v.own.some((e) => e.kind === need && e.built));
-          if (ready) techWant = s.kind;
+          const due = (lead: number): boolean => builtRef >= s.refineries && t + lead >= s.after && (!s.bases || hqs.length >= s.bases || t + lead > s.after + 1500);
+          if (def(s.kind).tier > v.tier) tierDue = due(tierLead);
+          else if (due(0) && def(s.kind).needs.every((need) => v.own.some((e) => e.kind === need && e.built))) techWant = s.kind;
           break;
         }
         // Batteries piling up with every Factory and Airfield busy: one more of the path's own maker.
@@ -661,6 +665,10 @@ export class Bot {
           techWant = this.tech === 'air' && airfields.length >= 3 && factories.length < 2 ? K.Factory : main;
         }
       }
+    }
+    if (techWant && def(techWant).tier > v.tier) {
+      tierDue = true;
+      techWant = 0;
     }
     const makers = rax.length + techMakers + armories.length + heavies.length + caves.length;
     const makerSpot = (): Pt => {
@@ -676,7 +684,9 @@ export class Bot {
       want = techWant;
       wantAt = makerSpot();
     }
-    if (!want && rax.length < raxWant && builtHQ.length > 0) {
+    // A tier is saved for like a building, and studied at a Headquarters the moment it can be paid for.
+    const tierCost = !want && tierDue && !(unsafe && t - this.threatSeen < 100) && v.researchWhy(F.tier) === '' ? researchCost(F.tier, tierLevel) : null;
+    if (!want && !tierCost && rax.length < raxWant && builtHQ.length > 0) {
       want = F.first;
       wantAt = makerSpot();
     }
@@ -764,6 +774,20 @@ export class Bot {
         reserve = Math.min(this.bank, blocks);
         reserveGas = Math.min(this.bankGas, gas);
       }
+    } else if (tierCost) {
+      if (blocks >= tierCost.cost && gas >= tierCost.gas) {
+        out.push({ t: 'research', p, kind: F.tier });
+        blocks -= tierCost.cost;
+        gas -= tierCost.gas;
+        this.bank = 0;
+        this.bankGas = 0;
+      } else {
+        const share = exposed ? 0.1 : unsafe ? 0.3 : 0.65;
+        this.bank = Math.min(tierCost.cost, this.bank + (Math.max(300, income) / 600) * every * share);
+        this.bankGas = Math.min(tierCost.gas, this.bankGas + ((builtRef * 170) / 600) * every * share);
+        reserve = Math.min(this.bank, blocks);
+        reserveGas = Math.min(this.bankGas, gas);
+      }
     } else {
       this.bank = 0;
       this.bankGas = 0;
@@ -788,6 +812,10 @@ export class Bot {
           [K.ThickSkulls, n(K.Horn, K.Bronto, K.Rex) >= 4],
           [K.WideWings, count(K.Ptero) >= 4],
           [K.BigMouths, workers >= 30],
+          [K.Legs, n(K.Horn, K.Bronto) >= 4],
+          [K.Teeth, count(K.Raptor) >= 16],
+          [K.Jaws, n(K.Bronto, K.Rex) >= 3],
+          [K.Talons, count(K.Ptero) >= 5],
           [K.Mending, big],
         );
       } else {
@@ -798,6 +826,10 @@ export class Bot {
           [K.HeavyShells, n(K.Tank, K.Mortar, K.Jugger) >= 4],
           [K.Afterburners, count(K.Gunship) >= 4],
           [K.BigLoads, workers >= 30],
+          [K.Engines, n(K.Tank, K.Mortar, K.Flak) >= 4],
+          [K.Sidearms, count(K.Runner) >= 8],
+          [K.Plate, n(K.Tank, K.Flak, K.Jugger) >= 5],
+          [K.Rockets, count(K.Gunship) >= 5],
           [K.FieldRepair, big],
         );
       }
@@ -1025,6 +1057,12 @@ export class Bot {
       // A site the army can see with nothing on it is crossed off.
       const c = this.siteCentre(s);
       if (onLayer(v, v.vis, c) && !v.ghosts.some((gh) => within(gh, c, 5))) this.visited.add(s.id);
+    }
+
+    // A hero with a skill to pick picks at once, by the plan: Offence, Logistics and their like for a plan that
+    // goes forward, Defence, Leadership and theirs for one that builds up behind its walls.
+    for (const e of v.own) {
+      if (e.lead > 0 && picksWaiting(e) > 0) out.push({ t: 'skill', p, army: e.lead - 1, pick: this.scheme === 'expand' || this.scheme === 'fortress' ? 1 : 0 });
     }
 
     // The map's camps and Watchtowers on this side's half are errands for an army with nothing better to do:

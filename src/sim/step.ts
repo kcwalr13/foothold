@@ -1,11 +1,11 @@
 // One tick of the rules. Players and the computer opponent act only through commands; everything
 // here runs the same on every device given the same commands.
-import { DEFS, FACTIONS, FRENZY, RULES, def, heroDmg, heroPrice, isHall, isRefinery, isResearch, isWorker, leaderDmg, researchCost, researchOf, techLevel, worth } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, def, heroDmg, heroPrice, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
 import { updateFog } from './fog';
 import { castNow, castOk, frenzyDeaths, frenzyMix, frenzyResearch, frenzyTick, frenzyUnlock } from './frenzy';
 import { dist, isqrt } from './nav';
 import {
-  canPlace, cellAt, centroid, countSupply, footprint, footprintTiles, groupUnits, hasBuilt, maxHp, missing, onLayer, onNestingGround, researchBlock, spawn,
+  buildBlock, canPlace, cellAt, centroid, countSupply, footprint, footprintTiles, groupUnits, hasBuilt, maxHp, missing, onLayer, onNestingGround, researchBlock, spawn,
   supplyCap, tileOf, turned, visibleTo, wasVisibleTo, type Game,
 } from './state';
 import { boost, forgetBoosts, speedOf } from './tech';
@@ -278,8 +278,8 @@ function cmdBuild(g: Game, c: Extract<Command, { t: 'build' }>): void {
   const d = DEFS[c.kind];
   if (!pl || !d || !d.building || !FACTIONS[pl.faction].buildings.includes(c.kind)) return;
   if (!Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
-  const lacks = missing(g, c.p, d.needs);
-  if (lacks) return refuse(g, c.p, `Needs ${article(def(lacks).name)} first`);
+  const wants = buildBlock(g, c.p, c.kind);
+  if (wants) return refuse(g, c.p, `${wants} first`);
   const cx = c.tx * TILE + (d.size * TILE) / 2, cy = c.ty * TILE + (d.size * TILE) / 2;
   if (!canPlace(g, c.p, c.kind, c.tx, c.ty)) {
     if (isRefinery(c.kind)) return refuse(g, c.p, `${article(d.name, true)} goes on a battery pack`);
@@ -467,12 +467,12 @@ function hireHero(g: Game, p: number, auto: boolean): boolean {
   pl.stats.spent += price.cost + price.gas;
   let group = 0;
   while (taken.has(group)) group++;
-  pl.bench.push({ kind: FACTIONS[pl.faction].hero, lvl: 1, group, back: g.tick + RULES.heroTime, x: hall.x, y: hall.y });
+  pl.bench.push({ kind: FACTIONS[pl.faction].hero, lvl: 1, group, back: g.tick + RULES.heroTime, x: hall.x, y: hall.y, skills: [] });
   return true;
 }
 
 /** Stands a hero at a Headquarters' door, on the side that faces the middle of the map. False if there is no room. */
-function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: number }): boolean {
+function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: number; skills: readonly number[] }): boolean {
   const mx = (g.map.w * TILE) / 2, my = (g.map.h * TILE) / 2;
   const vx = mx - hall.x, vy = my - hall.y;
   const l = Math.max(1, isqrt(vx * vx + vy * vy));
@@ -483,6 +483,7 @@ function placeHero(g: Game, hall: Entity, b: { kind: Kind; lvl: number; group: n
   u.lvl = b.lvl;
   u.lead = b.group + 1;
   u.group = b.group;
+  u.skills = [...b.skills];
   u.hp = maxHp(u);
   u.fx = vx;
   u.fy = vy;
@@ -514,23 +515,44 @@ function muster(g: Game): void {
   L.fill(undefined);
   if (g.mode !== 'classic') return;
   heroesReturn(g);
-  for (const e of g.ents) if (e.lead > 0 && e.hp > 0 && e.owner >= 0) L[e.owner * RULES.groups + e.lead - 1] = e;
+  for (const pl of g.players) pl.march.fill(0);
+  for (const e of g.ents) if (e.lead > 0 && e.hp > 0 && e.owner >= 0) {
+    L[e.owner * RULES.groups + e.lead - 1] = e;
+    g.players[e.owner]!.march[e.lead - 1] = SKILLS[SK.logistics].per * skill(e, SK.logistics);
+  }
   for (const pl of g.players) {
     if (pl.alarms.length > 0) pl.alarms = pl.alarms.filter((a) => g.tick - a.tick < RULES.alarmTicks);
   }
 }
 
 /** What a unit's hero adds, in percent for each of the hero's levels: nothing unless it is one of that hero's army and near it. */
-function aura(g: Game, e: Entity, per: number): number {
+function aura(g: Game, e: Entity, per: number, sk: number): number {
   if (e.group < 0 || e.group >= RULES.reserve || e.lead > 0 || e.owner < 0) return 0;
   const h = scratch(g).leaders[e.owner * RULES.groups + e.group];
-  return h && h.hp > 0 && dist(e.x, e.y, h.x, h.y) <= RULES.auraReach ? per * h.lvl : 0;
+  // So much for each of the hero's levels, and more for its Offence or Defence; Leadership carries it further.
+  return h && h.hp > 0 && dist(e.x, e.y, h.x, h.y) <= auraReach(h) ? per * h.lvl + SKILLS[sk]!.per * skill(h, sk) : 0;
+}
+
+/** How far a hero's army feels it. */
+const auraReach = (h: Entity): number => RULES.auraReach + SKILLS[SK.leadership].per * skill(h, SK.leadership);
+
+/** A hero takes one of the two skills its next pick offers. */
+function cmdSkill(g: Game, c: Extract<Command, { t: 'skill' }>): void {
+  if (g.mode !== 'classic' || !Number.isInteger(c.army) || c.army < 0 || c.army >= RULES.reserve || (c.pick !== 0 && c.pick !== 1)) return;
+  const h = leaderNow(g, c.p, c.army);
+  if (!h || picksWaiting(h) === 0) return;
+  const sk = SKILL_PICKS[skillsPicked(h)]![c.pick]!;
+  const before = maxHp(h);
+  while (h.skills.length <= sk) h.skills.push(0);
+  h.skills[sk]!++;
+  h.hp += maxHp(h) - before;
+  g.events.push({ t: 'skill', owner: h.owner, group: c.army, skill: sk, x: h.x, y: h.y });
 }
 
 /** A hero learns from what fell near it. Each level makes it tougher, and its army with it. */
 function learnLeader(g: Game, h: Entity, xp: number): void {
   if (h.lvl >= RULES.heroLevels) return;
-  h.xp += xp;
+  h.xp += Math.trunc((xp * (100 + SKILLS[SK.learning].per * skill(h, SK.learning))) / 100);
   while (h.lvl < RULES.heroLevels && h.xp >= RULES.heroXp * h.lvl) {
     h.xp -= RULES.heroXp * h.lvl;
     const before = maxHp(h);
@@ -553,7 +575,7 @@ function afterLosses(g: Game, dead: readonly Entity[]): void {
     if ((e.owner < 0 && e.camp === 0) || e.progress === -1) continue;
     if (e.lead > 0) {
       const back = g.tick + RULES.heroBack + RULES.heroBackPer * e.lvl;
-      g.players[e.owner]!.bench.push({ kind: e.kind, lvl: e.lvl, group: e.lead - 1, back, x: e.x, y: e.y });
+      g.players[e.owner]!.bench.push({ kind: e.kind, lvl: e.lvl, group: e.lead - 1, back, x: e.x, y: e.y, skills: [...e.skills] });
       g.events.push({ t: 'hero', owner: e.owner, up: false, x: e.x, y: e.y, back, group: e.lead - 1 });
     }
     // A hero learns from battle: from soldiers and heroes that fall, not from Workers, eggs or buildings.
@@ -825,7 +847,7 @@ function cmdAssign(g: Game, c: Extract<Command, { t: 'assign' }>): void {
   }
 }
 
-const PHASE: Record<string, number> = { order: 0, assign: 0, rally: 0, cast: 0, cancel: 1, build: 2, train: 3, research: 3, repeat: 3, unlock: 3, recycle: 3 };
+const PHASE: Record<string, number> = { order: 0, assign: 0, rally: 0, cast: 0, skill: 0, cancel: 1, build: 2, train: 3, research: 3, repeat: 3, unlock: 3, recycle: 3 };
 
 function runCommands(g: Game): void {
   if (g.pending.length === 0) return;
@@ -899,6 +921,7 @@ function runCommands(g: Game): void {
       case 'order': cmdOrder(g, cmd); break;
       case 'assign': cmdAssign(g, cmd); break;
       case 'recycle': cmdRecycle(g, cmd); break;
+      case 'skill': cmdSkill(g, cmd); break;
       case 'concede': {
         // A Frenzy round is lost only by losing the base.
         const pl = g.players[cmd.p];
@@ -1572,8 +1595,8 @@ function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 || t.camp > 0 ? 100 : d.vs[td.cls]!)) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
   // And a hero helps its own army, while it is near.
-  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg);
-  const down = (td.building ? 100 : 100 - g.players[t.owner]!.armour * RULES.armourStep) - boost(g, t.owner, t.kind).taken - aura(g, t, RULES.auraTaken);
+  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg, SK.offence);
+  const down = (td.building ? 100 : 100 - g.players[t.owner]!.armour * RULES.armourStep) - boost(g, t.owner, t.kind).taken - aura(g, t, RULES.auraTaken, SK.defence);
   if (up === 100 && down === 100 && share === 100) return hit;
   // Splash is rounded down for each unit caught in it, so who stands where in the blast decides nothing else.
   if (share !== 100) return Math.max(1, Math.trunc((hit * up * down * share) / 1_000_000));
@@ -1749,12 +1772,24 @@ function campsFall(g: Game, dead: readonly Entity[]): void {
     const most = Math.max(...c.harm);
     const winners = g.players.filter((pl) => c.harm[pl.id] === most);
     c.taken = winners.length === 1 ? winners[0]!.id : -2;
+    const L = scratch(g).leaders;
+    let paid = 0, paidGas = 0;
     for (const pl of winners) {
-      pl.blocks += Math.trunc(blocks / winners.length);
-      pl.gas += Math.trunc(gas / winners.length);
-      pl.stats.loot += Math.trunc((blocks + gas) / winners.length);
+      // A hero with an eye for treasure, standing near, finds more in the chest.
+      let hunt = 0;
+      for (let k = 0; k < RULES.reserve; k++) {
+        const h = L[pl.id * RULES.groups + k];
+        if (h && h.hp > 0 && dist(h.x, h.y, c.x, c.y) <= RULES.heroReach) hunt = Math.max(hunt, skill(h, SK.treasure));
+      }
+      const up = 100 + SKILLS[SK.treasure].per * hunt;
+      const b = Math.trunc((Math.trunc(blocks / winners.length) * up) / 100), gs = Math.trunc((Math.trunc(gas / winners.length) * up) / 100);
+      pl.blocks += b;
+      pl.gas += gs;
+      pl.stats.loot += b + gs;
+      paid = Math.max(paid, b);
+      paidGas = Math.max(paidGas, gs);
     }
-    g.events.push({ t: 'loot', owner: c.taken, camp: c.id, x: c.x, y: c.y, blocks, gas });
+    g.events.push({ t: 'loot', owner: c.taken, camp: c.id, x: c.x, y: c.y, blocks: winners.length === 1 ? paid : blocks, gas: winners.length === 1 ? paidGas : gas });
   }
 }
 
@@ -1796,7 +1831,12 @@ function mend(g: Game): void {
       continue;
     }
     if (e.owner < 0 || e.hp <= 0 || g.tick - e.hurt < RULES.mendWait) continue;
-    const m = boost(g, e.owner, e.kind).mend;
+    // Research that mends, and a hero's First aid for its own army near it.
+    let m = boost(g, e.owner, e.kind).mend;
+    if (e.group >= 0 && e.group < RULES.reserve && !def(e.kind).building) {
+      const h = scratch(g).leaders[e.owner * RULES.groups + e.group];
+      if (h && h.hp > 0 && skill(h, SK.firstAid) > 0 && dist(e.x, e.y, h.x, h.y) <= auraReach(h)) m += SKILLS[SK.firstAid].per * skill(h, SK.firstAid);
+    }
     if (m === 0) continue;
     const full = maxHp(e);
     if (e.hp < full) e.hp = Math.min(full, e.hp + Math.max(1, Math.trunc((full * m) / 100)));

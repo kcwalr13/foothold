@@ -1,6 +1,6 @@
 // What one player is allowed to know. The computer opponent reads the match only through this,
 // so it plays under the same fog of war as a person.
-import { def, isWorker, leaderHp, RULES, worth } from './data';
+import { def, isWorker, leaderHp, RULES, SK, skill, tierOf, worth } from './data';
 import { canPlace, onLayer, researchBlock, visibleTo, type Game } from './state';
 import { K, type Camp, type Entity, type Faction, type GameMap, type Ghost, type GroupState, type Kind, type Mode } from './types';
 
@@ -20,6 +20,8 @@ export interface View {
   tech: readonly number[];
   /** Why it can't start the next level of this research now, or '' if it can: what the Tech tab tells a player. */
   researchWhy: (kind: Kind) => string;
+  /** This side's tier, 1 to 3 (always 3 in Frenzy, which has none). */
+  tier: number;
   supply: number;
   cap: number;
   rally: number;
@@ -86,6 +88,7 @@ export function makeView(g: Game, p: number): View {
     map: g.map, hurt, vis: pl.vis, explored: pl.explored,
     canPlace: (kind, tx, ty) => canPlace(g, p, kind, tx, ty),
     researchWhy: (kind) => researchBlock(g, p, kind),
+    tier: g.mode === 'classic' ? tierOf(pl) : 3,
     blocked: (tx, ty) => g.nav.isBlocked(tx, ty),
     sides: g.players.map((q) => ({ id: q.id, faction: q.faction, out: q.out })),
     unlocked: pl.unlocked, muster: pl.muster, haul: pl.haul, might: pl.might, grit: pl.grit, tempo: pl.tempo, heroLvl: pl.heroLvl, heroXp: pl.heroXp, heroBack: pl.heroBack, cds: pl.cds, middle,
@@ -98,7 +101,7 @@ export function power(e: Entity): number {
   if (d.building) return d.range > 0 && e.built ? Math.round((d.cost * 2.6 * e.hp) / d.hp) : 0;
   if (isWorker(e.kind) || e.kind === K.Egg) return 0;
   // A Classic hero costs nothing, but it is no small thing to meet: about five Troopers' worth, and more with each level.
-  if (e.lead > 0) return Math.round(((RULES.heroPower + RULES.heroPowerPer * e.lvl) * e.hp) / leaderHp(e.kind, e.lvl));
+  if (e.lead > 0) return Math.round(((RULES.heroPower + RULES.heroPowerPer * e.lvl) * e.hp) / leaderHp(e.kind, e.lvl, skill(e, SK.vitality)));
   const weight = e.kind === K.Lancer ? 0.7 : e.kind === K.Runner ? 0.85 : e.kind === K.Flak ? 0.5 : 1;
   return Math.round((worth(e.kind) * weight * e.hp) / d.hp);
 }

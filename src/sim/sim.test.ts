@@ -3,9 +3,9 @@ import { fight } from '../../lab/arena';
 import { firstBreak, seatSwap } from '../../lab/fair';
 import { playMatch } from '../../lab/match';
 import { Bot } from '../ai/bot';
-import { DEFS, FACTIONS, RULES, TECH, def, isHall, leaderHp, researchCost, techLevel, worth } from './data';
+import { DEFS, FACTIONS, RULES, SK, SKILLS, SKILL_PICKS, TECH, def, isHall, leaderHp, picksWaiting, researchCost, skill, techBlurb, techLevel, tierOf, worth } from './data';
 import { CLASSIC_MAPS, classicMap, twinRidges } from './map';
-import { canPlace, createGame, hash, maxHp, schedule, spawn, tileIndex, visibleTo } from './state';
+import { buildBlock, canPlace, createGame, hash, maxHp, researchBlock, schedule, spawn, tileIndex, visibleTo } from './state';
 import { step } from './step';
 import { makeView, power } from './view';
 import { boost, forgetBoosts, speedOf } from './tech';
@@ -277,6 +277,11 @@ describe('Batteries', () => {
     expect(lab.studies).toEqual([K.Weapons]);
     run(g, researchCost(K.Weapons, 0).time);
     expect(g.players[0]!.weapons).toBe(1);
+    // The second level waits for the second tier.
+    schedule(g, { t: 'research', p: 0, kind: K.Weapons });
+    run(g, 2);
+    expect(lab.studies.length).toBe(0);
+    g.players[0]!.tech[K.TierG - 100] = 1;
     schedule(g, { t: 'research', p: 0, kind: K.Weapons });
     run(g, researchCost(K.Weapons, 1).time + 2);
     expect(g.players[0]!.weapons).toBe(2);
@@ -376,9 +381,12 @@ describe('supply, recycling and the late game', () => {
     expect(g.players[0]!.stats.lostUnits).toBe(0);
   });
 
-  it('the Tech tab has nine items a faction, each studied at its own building once what it needs stands', () => {
+  it('the Tech tab has fourteen items a faction, each studied at its own building once what it needs stands', () => {
     for (const f of ['green', 'dino'] as const) {
-      expect(FACTIONS[f].tech.length).toBe(9);
+      expect(FACTIONS[f].tech.length).toBe(14);
+      expect(FACTIONS[f].tech[0]).toBe(FACTIONS[f].tier);
+      // No more than eight to a tier besides the tier itself: a page of the Tech tab holds nine buttons.
+      for (const n of [1, 2, 3]) expect(FACTIONS[f].tech.filter((k) => k !== FACTIONS[f].tier && def(k).tier === n).length).toBeLessThanOrEqual(7);
       for (const k of FACTIONS[f].tech) {
         expect(def(k).madeAt).toBeDefined();
         expect(FACTIONS[f].buildings).toContain(def(k).madeAt);
@@ -404,20 +412,92 @@ describe('supply, recycling and the late game', () => {
     expect(rax.studies).toEqual([]); // one level only
   });
 
-  it('Weapons and Armour have a third level, which waits for Heavy Works', () => {
+  it('Weapons and Armour have a third level, which waits for the third tier', () => {
     const g = rich();
     const lab = spawn(g, K.Armory, 0, 14.5 * TILE, 54.5 * TILE);
     g.players[0]!.weapons = 2;
+    g.players[0]!.tech[K.TierG - 100] = 1;
     schedule(g, { t: 'research', p: 0, kind: K.Weapons });
     run(g, 2);
     expect(lab.studies).toEqual([]);
-    spawn(g, K.Heavy, 0, 18.5 * TILE, 54.5 * TILE);
+    expect(researchBlock(g, 0, K.Weapons)).toBe('Level 3 needs tier 3');
+    g.players[0]!.tech[K.TierG - 100] = 2;
     schedule(g, { t: 'research', p: 0, kind: K.Weapons });
     run(g, researchCost(K.Weapons, 2).time + 3);
     expect(g.players[0]!.weapons).toBe(3);
     schedule(g, { t: 'research', p: 0, kind: K.Weapons });
     run(g, 2);
     expect(lab.studies).toEqual([]);
+  });
+
+  it('a tier is studied at a Headquarters, and opens the buildings and research that wait for it', () => {
+    for (const f of ['green', 'dino'] as const) {
+      const g = rich([f, f]);
+      const F = FACTIONS[f], pl = g.players[0]!;
+      const hall = mine(g, F.hall)[0]!;
+      const at = (tx: number, ty: number) => [(tx + 1.5) * TILE, (ty + 1.5) * TILE] as const;
+      const second = F.buildings.filter((k) => def(k).tier === 2), third = F.buildings.filter((k) => def(k).tier === 3);
+      expect([second.length, third.length]).toEqual([2, 1]);
+      expect(third[0]).toBe(F.top);
+      expect(tierOf(pl)).toBe(1);
+      // Nothing to study a tier with until the first army building stands.
+      expect(researchBlock(g, 0, F.tier)).toBe(`Needs a ${def(F.first).name}`);
+      spawn(g, F.first, 0, ...at(13, 53));
+      expect(buildBlock(g, 0, second[0]!)).toBe('Needs tier 2');
+      schedule(g, { t: 'build', p: 0, kind: second[0]!, tx: 17, ty: 53 });
+      run(g, 1);
+      expect(g.events.some((e) => e.t === 'refused' && e.why === 'Needs tier 2 first')).toBe(true);
+      run(g, 1);
+      expect(mine(g, second[0]!).length).toBe(0);
+      schedule(g, { t: 'research', p: 0, kind: F.tier });
+      run(g, 2);
+      expect(hall.studies).toEqual([F.tier]);
+      expect(pl.blocks).toBe(20000 - researchCost(F.tier, 0).cost);
+      // A Headquarters goes on training while it studies.
+      schedule(g, { t: 'train', p: 0, kind: F.worker });
+      run(g, researchCost(F.tier, 0).time + 1);
+      expect(tierOf(pl)).toBe(2);
+      expect(g.ents.filter((e) => e.owner === 0 && (e.kind === F.worker || e.kind === K.Egg)).length).toBeGreaterThan(RULES.startWorkers);
+      for (const k of second) expect(buildBlock(g, 0, k)).toBe('');
+      // The third tier waits for the research building, and the top building for the third tier.
+      expect(researchBlock(g, 0, F.tier)).toBe(`Needs ${'AEIOU'.includes(def(F.lab).name[0]!) ? 'an' : 'a'} ${def(F.lab).name}`);
+      spawn(g, F.lab, 0, ...at(21, 53));
+      for (const k of second) spawn(g, k, 0, ...at(13 + 4 * second.indexOf(k), 48));
+      expect(buildBlock(g, 0, F.top)).toBe('Needs tier 3');
+      schedule(g, { t: 'research', p: 0, kind: F.tier });
+      run(g, researchCost(F.tier, 1).time + 3);
+      expect(tierOf(pl)).toBe(3);
+      expect(buildBlock(g, 0, F.top)).toBe('');
+      expect(researchBlock(g, 0, F.tier)).toBe('Tier 3 is the top tier');
+      // What each tier brings to study is refused below it and allowed at it.
+      const h = rich([f, f]);
+      for (const k of F.buildings) if (!isHall(k) && k !== F.refinery) spawn(h, k, 0, (10 + 4 * F.buildings.indexOf(k)) * TILE, 44.5 * TILE);
+      for (const k of F.tech) {
+        if (k === F.tier || def(k).levels > 1) continue;
+        expect(researchBlock(h, 0, k)).toBe(def(k).tier > 1 ? `Needs tier ${def(k).tier}` : '');
+      }
+      h.players[0]!.tech[F.tier - 100] = 2;
+      for (const k of F.tech) if (k !== F.tier) expect(researchBlock(h, 0, k)).toBe('');
+      expect(techBlurb(F.tier)).toContain(`the ${def(second[0]!).name}`);
+      expect(techBlurb(F.tier)).toContain(`the ${def(F.top).name}`);
+    }
+    // A match of Frenzy has no tiers: nothing waits for one.
+    expect(makeView(createGame(1, undefined, ['green', 'dino', 'green', 'dino']), 0).tier).toBe(3);
+  });
+
+  it('the higher tiers\' research does what it says', () => {
+    const on = (g: ReturnType<typeof createGame>, k: Kind, p = 0) => { g.players[p]!.tech[k - 100] = 1; forgetBoosts(g.players[p]!); };
+    const g = createGame(1, undefined, ['green', 'dino']);
+    on(g, K.Engines); on(g, K.Sidearms); on(g, K.Plate); on(g, K.Rockets);
+    on(g, K.Legs, 1); on(g, K.Teeth, 1); on(g, K.Jaws, 1); on(g, K.Talons, 1);
+    const tank = spawn(g, K.Tank, 0, 20 * TILE, 40 * TILE), bronto = spawn(g, K.Bronto, 1, 100 * TILE, 30 * TILE);
+    expect(speedOf(g, tank)).toBe(Math.trunc((def(K.Tank).speed * 115) / 100));
+    expect(speedOf(g, bronto)).toBe(Math.trunc((def(K.Bronto).speed * 115) / 100));
+    expect(speedOf(g, spawn(g, K.Trooper, 0, 21 * TILE, 40 * TILE))).toBe(def(K.Trooper).speed);
+    expect([boost(g, 0, K.Runner).dmg, boost(g, 0, K.Gunship).dmg, boost(g, 0, K.Jugger).taken, boost(g, 0, K.Flak).taken]).toEqual([25, 20, 15, 15]);
+    expect([boost(g, 1, K.Raptor).dmg, boost(g, 1, K.Ptero).dmg, boost(g, 1, K.Rex).dmg, boost(g, 1, K.Bronto).dmg]).toEqual([25, 20, 15, 15]);
+    // And nothing for the other side's units of the same kind.
+    expect(boost(g, 1, K.Tank).speed).toBe(0);
   });
 
   /** Ten Troopers of side 0 shoot a Tank of side 1 that holds still, with some research set first. */
@@ -665,6 +745,140 @@ describe('heroes and armies', () => {
     expect(h.hp).toBeGreaterThan(before - 60);
     // The other side's hero, far away at home, learnt nothing.
     expect(heroOf(g, 1).lvl).toBe(1);
+  });
+
+  it('a hero picks one of two skills at each level after the first, and keeps them through a fall', () => {
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 54, 49);
+    expect(SKILL_PICKS.length).toBe(RULES.heroLevels - 1);
+    expect(picksWaiting(h)).toBe(0);
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 0 });
+    run(g, 2);
+    expect(h.skills).toEqual([]); // nothing to pick at level 1
+    h.lvl = 3;
+    expect(picksWaiting(h)).toBe(2);
+    // The first pick is Offence or Defence; the second Logistics or Leadership. A pick that is neither 0 nor 1 is ignored.
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 2 });
+    schedule(g, { t: 'skill', p: 0, army: 1, pick: 0 }); // no hero leads the second army
+    schedule(g, { t: 'skill', p: 1, army: 0, pick: 0 }); // the other side's hero has nothing to pick
+    run(g, 2);
+    expect(picksWaiting(h)).toBe(2);
+    expect(heroOf(g, 1).skills).toEqual([]);
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 1 });
+    run(g, 1);
+    expect([skill(h, SK.offence), skill(h, SK.defence), picksWaiting(h)]).toEqual([0, 1, 1]);
+    expect(g.events.some((e) => e.t === 'skill' && e.owner === 0 && e.skill === SK.defence)).toBe(true);
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 0 });
+    run(g, 2);
+    expect([skill(h, SK.logistics), skill(h, SK.leadership), picksWaiting(h)]).toEqual([1, 0, 0]);
+    // Two picks sent on one tick are two picks, taken in turn.
+    h.lvl = 6;
+    h.hp = maxHp(h);
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 1 }); // Learning
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 1 }); // Defence again
+    run(g, 2);
+    expect([skill(h, SK.learning), skill(h, SK.defence), picksWaiting(h)]).toEqual([1, 2, 1]);
+    // Vitality is health at once.
+    const before = maxHp(h);
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 1 });
+    run(g, 2);
+    expect(maxHp(h)).toBe(Math.trunc((before * (100 + SKILLS[SK.vitality].per)) / 100));
+    expect(maxHp(h)).toBe(leaderHp(K.Captain, 6, 1));
+    expect(h.hp).toBe(maxHp(h));
+    // It falls, and comes back with what it had learnt.
+    const learnt = [...h.skills];
+    h.hp = 0;
+    step(g);
+    expect(g.players[0]!.bench[0]!.skills).toEqual(learnt);
+    run(g, RULES.heroBack + RULES.heroBackPer * 6 + 2);
+    expect(heroOf(g, 0).skills).toEqual(learnt);
+    expect(maxHp(heroOf(g, 0))).toBe(leaderHp(K.Captain, 6, 1));
+  });
+
+  it('each skill does what it says for the hero\'s own army, and for no other', () => {
+    // Ten Troopers of army 0 shoot a Tank that holds still, beside their hero, with a skill or without.
+    const volley = (set: (h: Entity, foe: Entity) => void, far = false) => {
+      const g = createGame(1);
+      const h = put(heroOf(g, 0), far ? 30 : 54, 49);
+      h.mode = O.Hold;
+      set(h, heroOf(g, 1));
+      for (let i = 0; i < 10; i++) troop(g, 0, 0, 55, 46 + i * 0.6).mode = O.Hold;
+      const tank = troop(g, 1, 0, 59, 49, K.Tank);
+      tank.mode = O.Hold;
+      put(heroOf(g, 1), far ? 110 : 60, 50).mode = O.Hold;
+      run(g, 50);
+      return def(K.Tank).hp - tank.hp;
+    };
+    const plain = volley(() => {});
+    const offence = volley((h) => { h.skills[SK.offence] = 3; });
+    expect(offence).toBeGreaterThan(plain * 1.08);
+    expect(volley((h) => { h.skills[SK.offence] = 3; }, true)).toBe(volley(() => {}, true)); // a hero far away adds nothing
+    expect(volley((_, foe) => { foe.skills[SK.defence] = 3; })).toBeLessThan(plain * 0.95);
+
+    // Logistics: the army marches faster, the Reserve and the other side do not; Leadership: felt from further off.
+    const g = createGame(1);
+    const h = put(heroOf(g, 0), 54, 49);
+    const man = troop(g, 0, 0, 55, 49), spare = troop(g, 0, RULES.reserve, 56, 49), foe = troop(g, 1, 0, 100, 30);
+    h.skills[SK.logistics] = 2;
+    step(g);
+    expect(speedOf(g, man)).toBe(Math.trunc((def(K.Trooper).speed * (100 + 2 * SKILLS[SK.logistics].per)) / 100));
+    expect(speedOf(g, h)).toBe(Math.trunc((def(K.Captain).speed * (100 + 2 * SKILLS[SK.logistics].per)) / 100));
+    expect([speedOf(g, spare), speedOf(g, foe)]).toEqual([def(K.Trooper).speed, def(K.Trooper).speed]);
+    // A fallen hero's army marches at its own pace again.
+    h.hp = 0;
+    run(g, 2);
+    expect(speedOf(g, man)).toBe(def(K.Trooper).speed);
+
+    // First aid: a hurt soldier of the army, left alone near its hero, mends; one far off, or of the Reserve, does not.
+    const a = createGame(1);
+    const doc = put(heroOf(a, 0), 30, 40);
+    doc.skills[SK.firstAid] = 1;
+    const near = troop(a, 0, 0, 31, 40, K.Tank), away = troop(a, 0, 0, 60, 40, K.Tank), home = troop(a, 0, RULES.reserve, 32, 41, K.Tank);
+    for (const u of [near, away, home]) { u.hp = 100; u.mode = O.Hold; }
+    run(a, RULES.mendWait + 60);
+    expect(near.hp).toBeGreaterThan(100);
+    expect([away.hp, home.hp]).toEqual([100, 100]);
+
+    // Learning: more from every fight. Treasure hunting: more in a chest taken with the hero near.
+    const b = createGame(1);
+    const quick = put(heroOf(b, 0), 54, 49);
+    quick.skills[SK.learning] = 1;
+    const dead = troop(b, 1, 2, 56, 49);
+    dead.hp = 0;
+    step(b);
+    expect(quick.xp).toBe(Math.trunc((worth(K.Trooper) * (100 + SKILLS[SK.learning].per)) / 100));
+    const chest = (hunt: number, withHero: boolean) => {
+      const c = createGame(1);
+      const camp = c.camps[0]!;
+      const hero = put(heroOf(c, 0), camp.x / TILE + (withHero ? 1 : 40), camp.y / TILE + 3);
+      hero.skills[SK.treasure] = hunt;
+      const start = c.players[0]!.blocks;
+      camp.harm[0] = 10;
+      for (const e of c.ents) if (e.camp === camp.id + 1) e.hp = 0;
+      step(c);
+      return c.players[0]!.blocks - start;
+    };
+    const small = RULES.campLoot[0]![0];
+    expect(chest(0, true)).toBe(small);
+    expect(chest(1, true)).toBe(Math.trunc((small * (100 + SKILLS[SK.treasure].per)) / 100));
+    expect(chest(1, false)).toBe(small);
+  });
+
+  it('the opponent picks a skill as soon as its hero has one to pick, by its plan', () => {
+    for (const scheme of ['rush', 'fortress'] as const) {
+      const g = createGame(4);
+      const bots = [new Bot(0, 7, { scheme }), new Bot(1, 8, { scheme })];
+      heroOf(g, 0).lvl = 4;
+      for (let i = 0; i < 40; i++) {
+        for (const b of bots) for (const c of b.think(makeView(g, b.p))) schedule(g, c);
+        step(g);
+      }
+      const h = heroOf(g, 0);
+      expect(picksWaiting(h)).toBe(0);
+      // A plan that goes forward takes the first of each pair; one that builds up at home, the second.
+      const want = scheme === 'rush' ? [SK.offence, SK.logistics, SK.firstAid] : [SK.defence, SK.leadership, SK.learning];
+      for (const k of want) expect(skill(h, k)).toBe(1);
+    }
   });
 
   it('a fallen hero comes back at a Headquarters after a wait, at the level it had, leading the same army', () => {

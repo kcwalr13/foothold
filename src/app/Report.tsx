@@ -1,5 +1,5 @@
 // The after-match report: how each side's army and economy grew, and what each built and when.
-import { def, FACTIONS, isHall } from '../sim/data';
+import { def, FACTIONS, isHall, isTier } from '../sim/data';
 import { SCHEME_NAMES } from '../ai/bot';
 import { SIDES, type Match } from './match';
 import type { Entry, Sample } from './report';
@@ -13,7 +13,7 @@ function said(e: Entry): string {
   switch (e.what) {
     case 'build': return isHall(e.kind) ? `${d.name}, a new base` : d.name;
     case 'first': return `First ${d.name}`;
-    case 'research': return d.levels > 1 ? `${d.name} ${e.level}` : d.name;
+    case 'research': return isTier(e.kind) ? `Tier ${(e.level ?? 1) + 1}` : d.levels > 1 ? `${d.name} ${e.level}` : d.name;
     case 'upgrade': return `${d.name} ${e.level}`;
     case 'unlock': return `${d.plural} unlocked`;
     case 'camp': return `${['A small camp', 'A camp', 'A big camp'][(e.level ?? 1) - 1]}'s chest`;

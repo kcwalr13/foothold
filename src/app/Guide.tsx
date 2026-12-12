@@ -1,7 +1,7 @@
 // The unit guide: every unit of both factions, its toy in your colour and the opponent's, what it does, what it
 // beats and what beats it, with its numbers read from the game's own data, so the guide can never go stale.
 import { useState } from 'preact/hooks';
-import { ABILITIES, FACTIONS, FRENZY, GUARDS, RULES, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, leaderDmg, leaderHp, techBlurb } from '../sim/data';
+import { ABILITIES, FACTIONS, FRENZY, GUARDS, RULES, SKILLS, SKILL_PICKS, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, isTier, leaderDmg, leaderHp, researchCost, techBlurb } from '../sim/data';
 import { C, K, type Faction, type Kind } from '../sim/types';
 import { toyIcon } from './icons';
 import { UnitIcon } from './Hud';
@@ -90,16 +90,19 @@ function Card({ kind, frenzy }: { kind: Kind; frenzy: boolean }) {
 /** One of Classic's research items: where it is studied, what it costs and what it does, all from the data. */
 function TechCard({ kind }: { kind: Kind }) {
   const d = def(kind);
+  const tier = isTier(kind);
   const others = d.needs.map((k) => def(k).name);
-  const where = `At the ${def(d.madeAt!).name}${others.length ? `, once you have ${others.map(an).join(' and ')}` : ''}`;
-  const price = d.levels > 1
-    ? `${d.levels} levels, from ${d.cost} Blocks · ${d.gas} Batteries; level ${d.levels} needs ${an(def(FACTIONS[FACTIONS.green.tech.includes(kind) ? 'green' : 'dino'].top).name)}`
-    : `${d.cost} Blocks · ${d.gas} Batteries · ${seconds(d.time)}`;
+  const lab = def(FACTIONS[FACTIONS.green.tech.includes(kind) ? 'green' : 'dino'].lab).name;
+  const where = `At the ${def(d.madeAt!).name}${others.length ? `, once you have ${others.map(an).join(' and ')}` : ''}${tier ? `; tier 3 needs ${an(lab)} too` : ''}`;
+  const second = researchCost(kind, 1);
+  const price = tier ? `Tier 2 for ${d.cost} Blocks · ${d.gas} Batteries · ${seconds(d.time)}; tier 3 for ${second.cost} Blocks · ${second.gas} Batteries · ${seconds(second.time)}`
+    : d.levels > 1 ? `${d.levels} levels, from ${d.cost} Blocks · ${d.gas} Batteries; a level a tier`
+      : `${d.cost} Blocks · ${d.gas} Batteries · ${seconds(d.time)}`;
   return (
     <div class="ucard tcard" data-kind={kind}>
       <div class="upics"><UnitIcon kind={kind} size={30} /></div>
       <div class="utext">
-        <div class="uname">{d.name}</div>
+        <div class="uname">{tier ? 'Tiers' : d.name}{!tier && d.tier > 1 && <span class="utag">tier {d.tier}</span>}</div>
         <div class="ucost">{price}</div>
         <div class="uline">{techBlurb(kind)}.</div>
         <div class="ustats">{where}</div>
@@ -124,6 +127,8 @@ function LeaderCard({ kind }: { kind: Kind }) {
         <div class="ucost">You start with one · a second for {price(1)}, a third for {price(2)}</div>
         <div class="uline">Leads an army. Its own army, within {tiles(RULES.auraReach)} of it, hits {RULES.auraDmg}% harder and takes {RULES.auraTaken}% less for each of its levels, up to level {top}.</div>
         <div class="uline"><b>Levels</b> It learns from enemy soldiers and heroes that fall within {tiles(RULES.heroReach)} of it, and grows tougher with each level. Soldiers aim at it only when there is no soldier nearer to aim at, and every weapon does it its plain harm.</div>
+        <div class="uline" data-skills><b>Skills</b> At each level after the first it picks one of two, and keeps them through a fall: {SKILL_PICKS.map(([a, b], n) => `level ${n + 2}, ${SKILLS[a]!.name} or ${SKILLS[b]!.name}`).join('; ')}.</div>
+        {SKILLS.map((sk) => <div key={sk.key} class="uline skl"><b>{sk.name}</b> {sk.says}.</div>)}
         <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[FACTIONS.green.hero === kind ? 'green' : 'dino'].hall).name} with no enemy at its door after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
         <div class="ustats">Health {leaderHp(kind, 1)} at level 1, {leaderHp(kind, top)} at level {top} · {leaderDmg(kind, 1)} every {seconds(d.cooldown)}, {leaderDmg(kind, top)} at level {top}{d.melee ? '' : ` · reach ${tiles(d.range)}`} · speed {one(Math.round(((d.speed * 10) / 256) * 10) / 10)} tiles a second</div>
       </div>

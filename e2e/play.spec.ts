@@ -45,11 +45,19 @@ test('the unit guide, from the pause sheet and from How to play: every unit of b
   await expect(guide.locator('.lcard')).toContainText('Alpha');
   await expect(guide.locator('.lcard')).toContainText('hits 3% harder and takes 2% less for each of its levels');
   await expect(guide.locator('.ucard').first()).toContainText('Gatherer');
-  // And under Research, the nine things it can study, where, for how much and what each does.
-  await expect(guide.locator('.tcard')).toHaveCount(9);
+  // Its skills: one of two at each level after the first, each in the rules' own words.
+  await expect(guide.locator('.lcard [data-skills]')).toContainText('level 2, Offence or Defence');
+  await expect(guide.locator('.lcard .skl')).toHaveCount(8);
+  await expect(guide.locator('.lcard')).toContainText('its army marches 8% faster');
+  // And under Research, the tiers and the thirteen things it can study, where, for how much and what each does.
+  await expect(guide.locator('.tcard')).toHaveCount(14);
+  await expect(guide.locator(`.tcard[data-kind="${K.TierD}"]`)).toContainText('Tier 2 opens the Wallow, the Roost and level 2 of Claws and Hide');
+  await expect(guide.locator(`.tcard[data-kind="${K.TierD}"]`)).toContainText('At the Nest, once you have a Den; tier 3 needs a Bone Pit too');
+  await expect(guide.locator(`.tcard[data-kind="${K.Teeth}"]`)).toContainText('Raptors hit 25% harder');
+  await expect(guide.locator(`.tcard[data-kind="${K.Teeth}"] .utag`)).toHaveText('tier 2');
   await expect(guide.locator(`.tcard[data-kind="${K.AcidSpit}"]`)).toContainText('Spitters reach 1 tile further');
   await expect(guide.locator(`.tcard[data-kind="${K.AcidSpit}"]`)).toContainText('At the Den, once you have a Bone Pit');
-  await expect(guide.locator(`.tcard[data-kind="${K.Claws}"]`)).toContainText('level 3 needs a Great Cave');
+  await expect(guide.locator(`.tcard[data-kind="${K.Claws}"]`)).toContainText('a level a tier');
   const raptor = guide.locator(`.ucard[data-kind="${K.Raptor}"]`);
   await expect(raptor).toContainText('2 to an egg');
   await expect(raptor).toContainText('an egg ·');
@@ -428,13 +436,16 @@ test('the panels say what a unit needs, and research runs at the Armory', async 
   await run(p, 2);
   await p.getByRole('button', { name: 'Research Weapons' }).tap();
   await run(p, 100);
-  expect(await state<number>(p, '(m) => m.hud.value.research[0].progress')).toBeGreaterThan(0.1);
+  expect(await state<number>(p, '(m) => m.hud.value.research.find((r) => r.kind === 100).progress')).toBeGreaterThan(0.1);
   await p.screenshot({ path: info.outputPath('research.png') });
   await run(p, 520);
   expect(await state<number>(p, '(m) => m.g.players[0].weapons')).toBe(1);
   await expect(p.getByRole('button', { name: 'Research Weapons' })).toHaveAttribute('data-level', '1');
-  // Nine kinds of research on a three-by-three grid; Long Rifles is studied at the Barracks while it trains.
+  // The Tech tab is a three-by-three grid a tier: the tier's own button, what that tier has to study, and a button
+  // that turns the page. Long Rifles is studied at the Barracks while it trains.
   await expect(p.locator('.grid.tech .tile')).toHaveCount(9);
+  await expect(p.locator('.grid.tech')).toHaveAttribute('data-page', '1');
+  await expect(p.locator('.grid.tech button.tile')).toHaveCount(7);
   await p.getByRole('button', { name: 'Train', exact: true }).tap();
   await p.getByRole('button', { name: 'Train Trooper' }).tap();
   await p.getByRole('button', { name: 'Tech', exact: true }).tap();
@@ -443,10 +454,77 @@ test('the panels say what a unit needs, and research runs at the Armory', async 
   await run(p, 3);
   const rax = await state<{ queue: number[]; studies: number[] }>(p, '(m) => { const b = m.g.ents.find((e) => e.kind === 21); return { queue: b.queue, studies: b.studies }; }');
   expect(rax).toEqual({ queue: [K.Trooper], studies: [K.LongRifles] });
+  // The second level of Weapons waits for the second tier, and so does a Factory; the last page holds the third tier's.
+  await p.getByRole('button', { name: 'Research Weapons' }).tap();
+  await expect(p.locator('.toast.warn', { hasText: 'tier' })).toContainText('Level 2 needs tier 2');
+  await p.getByRole('button', { name: /Show tier 2/ }).tap();
+  await expect(p.locator('.grid.tech')).toHaveAttribute('data-page', '2');
+  await expect(p.getByRole('button', { name: 'Research Tuned Engines' })).toBeVisible();
+  await p.getByRole('button', { name: 'Research Big Loads' }).tap();
+  await expect(p.getByRole('button', { name: 'Needs tier 2', exact: true })).toBeVisible();
+  await p.getByRole('button', { name: /Show tier 3/ }).tap();
   await p.getByRole('button', { name: 'Research Field Repair' }).tap();
   await expect(p.locator('.toast.warn', { hasText: 'Heavy Works' })).toContainText('Needs a Heavy Works');
   await p.screenshot({ path: info.outputPath('tech-tab.png') });
   await noSmallButtons(p);
+  await p.getByRole('button', { name: 'Build', exact: true }).tap();
+  await p.getByRole('button', { name: 'Build Airfield' }).tap();
+  await expect(p.getByRole('button', { name: 'Needs tier 2', exact: true })).toBeVisible();
+  // Tier 2 is studied at the Headquarters; when it is reached the Tech tab turns to its page and the Airfield can go up.
+  await p.getByRole('button', { name: 'Tech', exact: true }).tap();
+  await p.getByRole('button', { name: 'Reach Tier 2' }).tap();
+  await expect(p.locator('.toast', { hasText: 'Tier 2, at the Headquarters' })).toContainText('it opens the Factory, the Airfield and level 2 of Weapons and Armour');
+  await run(p, def(K.TierG).time + 3);
+  expect(await state<number>(p, '(m) => m.hud.value.tier')).toBe(2);
+  await expect(p.locator('.toast', { hasText: 'Tier 2 reached' })).toContainText('the Factory, the Airfield and level 2 of Weapons and Armour are open');
+  await expect(p.locator('.grid.tech')).toHaveAttribute('data-page', '2');
+  await expect(p.getByRole('button', { name: 'Reach Tier 3' })).toBeVisible();
+  await p.screenshot({ path: info.outputPath('tech-tier2.png') });
+  await p.getByRole('button', { name: 'Build', exact: true }).tap();
+  await expect(p.getByRole('button', { name: 'Build Airfield' })).not.toHaveClass(/dim/);
+  await noSmallButtons(p);
+});
+
+test('a hero that gains a level is offered two skills, and the pick is its own for good', async ({ page: p }, info) => {
+  await start(p);
+  await run(p, 5);
+  await expect(p.locator('.bar.skill')).toHaveCount(0);
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    m.g.ents.find((e: Any) => e.owner === 0 && e.lead === 1).lvl = 3;
+  });
+  await run(p, 2);
+  // The offer waits at the bottom of the screen, and a star marks the army's card.
+  const bar = p.locator('.bar.skill');
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Army 1's Captain, level 2: pick a skill");
+  await expect(bar.locator('.pick')).toHaveCount(2);
+  await expect(bar.locator('.pick').nth(0)).toContainText('Offence');
+  await expect(bar.locator('.pick').nth(0)).toContainText('its army near it hits 4% harder');
+  await expect(bar.locator('.pick').nth(1)).toContainText('Defence');
+  await expect(p.locator('[data-group="0"] .lead .pick')).toHaveAttribute('data-picks', '2');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('skill-pick.png') });
+  // It can be put off: the bar goes, and comes back with a tap on the army's card.
+  await p.getByRole('button', { name: 'Pick later' }).tap();
+  await expect(bar).toHaveCount(0);
+  await p.locator('[data-group="0"]').tap();
+  await expect(bar).toBeVisible();
+  await bar.locator('.pick').nth(0).tap();
+  await run(p, 3);
+  expect(await state<number[]>(p, '(m) => m.g.ents.find((e) => e.owner === 0 && e.lead === 1).skills')).toEqual([1]);
+  await expect(p.locator('.toast', { hasText: 'learnt Offence' })).toBeVisible();
+  // The second pick, for level 3, is a different pair.
+  await expect(bar).toContainText('level 3: pick a skill');
+  await expect(bar.locator('.pick').nth(0)).toContainText('Logistics');
+  await expect(bar.locator('.pick').nth(1)).toContainText('Leadership');
+  await bar.locator('.pick').nth(1).tap();
+  await run(p, 3);
+  await expect(bar).toHaveCount(0);
+  await expect(p.locator('[data-group="0"] .lead .pick')).toHaveCount(0);
+  // The organiser says what the hero has learnt.
+  await p.getByRole('button', { name: 'Groups' }).tap();
+  await expect(p.locator('[data-skills="0"]')).toHaveText('Captain, level 3: Offence, Leadership');
 });
 
 test('spare Workers are recycled from their count on the top bar', async ({ page: p }, info) => {

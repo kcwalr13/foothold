@@ -60,6 +60,7 @@ export function forgetBoosts(pl: Player): void {
 /** How fast a unit moves, research included, in sub-units a tick. */
 export function speedOf(g: Game, e: Entity): number {
   const base = DEFS[e.kind]!.speed;
-  const up = boost(g, e.owner, e.kind).speed;
+  // Research lends speed to the units it names; a hero's Logistics lends it to its whole army.
+  const up = boost(g, e.owner, e.kind).speed + (e.owner >= 0 && e.group >= 0 ? g.players[e.owner]!.march[e.group] ?? 0 : 0);
   return up === 0 ? base : Math.trunc((base * (100 + up)) / 100);
 }

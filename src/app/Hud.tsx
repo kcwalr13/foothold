@@ -1,7 +1,7 @@
 // The panels around the battlefield: the left thumb runs the base, the right thumb runs the armies.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
-import { FACTIONS, FRENZY, RULES, def, isRefinery } from '../sim/data';
+import { FACTIONS, FRENZY, RULES, SKILLS, def, isRefinery, isTier } from '../sim/data';
 import { K, O, TILE, type Kind } from '../sim/types';
 import { SIDES, SPEEDS, type AbilityInfo, type Match, type ResearchInfo, type SpawnInfo, type UpgradeInfo } from './match';
 import { toyIcon } from './icons';
@@ -79,6 +79,34 @@ export function UnitIcon({ kind, size = 22 }: { kind: number; size?: number }) {
     case K.Hide:
       return <svg viewBox="0 0 24 24" {...s}><path d="M12 2.5 L20.5 6 V12 C20.5 17 17 20.2 12 21.8 C7 20.2 3.5 17 3.5 12 V6 Z" fill="#8a9a5b" stroke={ink} stroke-linejoin="round" /><path d="M7 9 Q9.5 7 12 9 Q14.5 7 17 9 M7 13 Q9.5 11 12 13 Q14.5 11 17 13 M9 17 Q10.5 15.4 12 17 Q13.5 15.4 15 17" stroke="#dfe7c0" stroke-width="1.4" fill="none" /></svg>;
     // Classic's other research: a drawing each, as different from the others as can be at this size.
+    case K.TierG:
+    case K.TierD:
+      // Three stars on a ribbon: one for each tier.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M2 8 H22 V17 H2 Z" fill={kind === K.TierG ? '#4f9a3f' : '#c8746a'} stroke={ink} stroke-width="1.3" stroke-linejoin="round" /><path d="M6.5 9.6 L7.3 11.6 L9.4 11.7 L7.8 13 L8.3 15.1 L6.5 13.9 L4.7 15.1 L5.2 13 L3.6 11.7 L5.7 11.6 Z M12 9.6 L12.8 11.6 L14.9 11.7 L13.3 13 L13.8 15.1 L12 13.9 L10.2 15.1 L10.7 13 L9.1 11.7 L11.2 11.6 Z M17.5 9.6 L18.3 11.6 L20.4 11.7 L18.8 13 L19.3 15.1 L17.5 13.9 L15.7 15.1 L16.2 13 L14.6 11.7 L16.7 11.6 Z" fill="#f8f1dc" stroke={ink} stroke-width="0.6" stroke-linejoin="round" /><path d="M5 17 V22 L8 20 L11 22 V17 M13 17 V22 L16 20 L19 22 V17" fill="none" stroke={ink} stroke-width="1.2" stroke-linejoin="round" /></svg>;
+    case K.Engines:
+      // A cog with an arrow through it.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M10 3 H14 L14.6 5.6 L17 4.4 L19.6 7 L18.4 9.4 L21 10 V14 L18.4 14.6 L19.6 17 L17 19.6 L14.6 18.4 L14 21 H10 L9.4 18.4 L7 19.6 L4.4 17 L5.6 14.6 L3 14 V10 L5.6 9.4 L4.4 7 L7 4.4 L9.4 5.6 Z" fill="#8fa3b5" stroke={ink} stroke-width="1.3" stroke-linejoin="round" /><circle cx="12" cy="12" r="3.2" fill="#f8f1dc" stroke={ink} stroke-width="1.2" /><path d="M9 12 H15 M13 10 L15 12 L13 14" stroke="#d9463d" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>;
+    case K.Sidearms:
+      // A pistol.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M2.5 6 H20 V10.5 H13 L12 13 H9 L7.5 20 H3 L5.5 10.5 H2.5 Z" fill="#5d6b78" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M20 7.5 H22.5" stroke={steel} stroke-width="2" stroke-linecap="round" /><path d="M9.5 10.5 Q11.5 13.5 13 10.5" fill="none" stroke={ink} stroke-width="1.1" /></svg>;
+    case K.Plate:
+      // Riveted plate, two sheets thick.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M6 3 H21 V17 H6 Z" fill="#6f7f8d" stroke={ink} stroke-width="1.3" stroke-linejoin="round" /><path d="M3 7 H18 V21 H3 Z" fill="#a7b6c3" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><circle cx="5.6" cy="9.6" r="1" fill={ink} /><circle cx="15.4" cy="9.6" r="1" fill={ink} /><circle cx="5.6" cy="18.4" r="1" fill={ink} /><circle cx="15.4" cy="18.4" r="1" fill={ink} /></svg>;
+    case K.Rockets:
+      // A rocket on its way.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M21 3 C15 3.5 10.5 7 8 12 L12 16 C17 13.5 20.5 9 21 3 Z" fill="#e8e2d0" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M8 12 L4 12.5 L7 9 Z M12 16 L11.5 20 L15 17 Z" fill="#d9463d" stroke={ink} stroke-width="1.1" stroke-linejoin="round" /><circle cx="15.5" cy="8.5" r="1.8" fill="#6fb3e0" stroke={ink} stroke-width="1" /><path d="M7.5 16.5 L3 21 M5.5 14.5 L3.5 16.5 M9.5 18.5 L7.5 20.5" stroke="#f28a1e" stroke-width="1.8" stroke-linecap="round" /></svg>;
+    case K.Legs:
+      // A thick leg, mid-stride.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M7 2.5 H16 C17 8 15.5 11 14 13 L15 18 H20 V21.5 H9 L8.5 14 C6.5 11 6 7 7 2.5 Z" fill="#8a9a5b" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M11.5 21.5 V19.5 M14.5 21.5 V19.5 M17.5 21.5 V19.5" stroke={ink} stroke-width="1.1" /><path d="M2 9 H5 M1.5 13 H5.5 M2.5 17 H6" stroke={ink} stroke-width="1.4" stroke-linecap="round" /></svg>;
+    case K.Teeth:
+      // A row of pointed teeth in a gum.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M2 6 Q12 2 22 6 V11 H2 Z" fill="#d97b7b" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M3 11 L5.5 19 L8 11 L10.5 20.5 L13 11 L15.5 20.5 L18 11 L20 19 L21.5 11 Z" fill="#fbf6e6" stroke={ink} stroke-width="1.2" stroke-linejoin="round" /></svg>;
+    case K.Jaws:
+      // A great jaw, open.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M2 4 H14 C19 4 22 7 22 11 L3 11 Z" fill="#7cae5a" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M3 14 L21 13 C21 18 17 21 12 21 H2 Z" fill="#7cae5a" stroke={ink} stroke-width="1.4" stroke-linejoin="round" /><path d="M5 11 L6.2 13 L7.5 11 L8.8 13 L10 11 L11.3 13 L12.5 11 L13.8 13 L15 11 M6 14 L7 12.4 L8.2 13.9 L9.4 12.3 L10.6 13.8 L11.8 12.2 L13 13.6" fill="#fbf6e6" stroke={ink} stroke-width="0.9" stroke-linejoin="round" /><circle cx="16.5" cy="7.5" r="1.2" fill={ink} /></svg>;
+    case K.Talons:
+      // A clawed foot, reaching down.
+      return <svg viewBox="0 0 24 24" {...s}><path d="M9 2 H15 V8 C18 9 20 11 20.5 14 L21 20.5 L17.5 15.5 C16.5 13.5 15.5 13 14 13 L13.5 21.5 L11 14 L8.5 21.5 L9.5 13 C8 13 7 13.5 6 15.5 L3 20.5 L3.5 14 C4 11 6 9 9 8 Z" fill="#c8746a" stroke={ink} stroke-width="1.3" stroke-linejoin="round" /></svg>;
     case K.LongRifles:
       // A long barrel with a scope on it.
       return <svg viewBox="0 0 24 24" {...s}><path d="M2 14 H22" stroke={steel} stroke-width="2.4" stroke-linecap="round" /><path d="M3 14 L3 18 L8 18 L10 14" fill="#9a6a3a" stroke={ink} stroke-width="1.2" stroke-linejoin="round" /><rect x="9" y="8.5" width="7" height="3" rx="1.5" fill="#5d6b78" stroke={ink} stroke-width="1" /><path d="M11 11.5 V14 M14 11.5 V14" stroke={ink} stroke-width="1.2" /></svg>;
@@ -180,11 +208,14 @@ function BuildButton({ m, kind }: { m: Match; kind: Kind }) {
 function ResearchButton({ m, info }: { m: Match; info: ResearchInfo }) {
   const d = def(info.kind);
   const done = info.level >= info.max;
+  // The tier's button is named for the tier it would bring: "Tier 2", then "Tier 3".
+  const tier = isTier(info.kind);
+  const name = tier ? `Tier ${Math.min(3, info.level + 2)}` : d.name;
   return (
-    <button class={`tile up ${done ? 'done' : ''} ${info.ok || done ? '' : 'dim'}`} aria-label={`Research ${d.name}`} data-kind={info.kind} data-level={info.level} title={info.blurb}
-      onClick={() => (info.ok ? m.study(info.kind) : m.alert(`why${info.kind}`, done ? `${d.name}: ${info.blurb}` : info.why, done ? 'info' : 'warn', undefined, undefined, 5))}>
+    <button class={`tile up ${tier ? 'tier' : ''} ${done ? 'done' : ''} ${info.ok || done ? '' : 'dim'}`} aria-label={tier ? `Reach ${name}` : `Research ${d.name}`} data-kind={info.kind} data-level={info.level} title={info.blurb}
+      onClick={() => (info.ok ? m.study(info.kind) : m.alert(`why${info.kind}`, done ? `${name}: ${info.blurb}` : info.why, done ? 'info' : 'warn', undefined, undefined, 5))}>
       <UnitIcon kind={info.kind} size={24} />
-      <span class="name">{d.short}</span>
+      <span class="name">{tier ? name : d.short}</span>
       <span class="cost">
         {info.max > 1 && <span class="pips" aria-hidden="true">{Array.from({ length: info.max }, (_, k) => <i key={k} class={k < info.level ? 'on' : ''} />)}</span>}
         {done ? <span class="price">Done</span> : <Cost cost={info.cost} gas={info.gas} />}
@@ -357,6 +388,7 @@ function GroupButton({ m, i }: { m: Match; i: number }) {
       {led && (
         <span class={`lead ${led.back ? 'away' : ''}`} title={led.back ? `Back in ${led.back} s` : `Level ${led.lvl}`}>
           <UnitIcon kind={led.kind} size={18} /><b data-lead={i}>{led.back ? `${led.back}s` : `L${led.lvl}`}</b>
+          {led.picks > 0 && <i class="pick" data-picks={led.picks} title="A skill to pick">★</i>}
         </span>
       )}
       {empty && hire ? <span class="none hire">Hire a {def(hire.kind).name} <Cost cost={hire.cost} gas={hire.gas} /></span>
@@ -434,6 +466,12 @@ function Organiser({ m }: { m: Match }) {
                   <b>{i + 1}</b>
                   <span>{target ? 'Move here' : gi && gi.count > 0 ? `all ${gi.count}` : 'empty'}</span>
                 </button>
+                {gi?.leader && (
+                  <p class="gskills" data-skills={i}>
+                    {def(gi.leader.kind).name}, level {gi.leader.lvl}{gi.leader.skills.length > 0 ? ': ' : ''}
+                    {gi.leader.skills.map(([k, n]) => `${SKILLS[k]!.name}${n > 1 ? ` ${n}` : ''}`).join(', ')}
+                  </p>
+                )}
                 <div class="gkinds">
                   {(gi?.kinds ?? []).map((k) => (
                     <button key={k.kind} class={`gk ${live && picked!.from === i && (picked!.kind === k.kind || picked!.kind === 0) ? 'on' : ''}`}
@@ -487,6 +525,9 @@ export function SoundSwitch() {
 
 export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { current: HTMLCanvasElement | null }; onQuit: () => void; onAgain: () => void }) {
   const [tab, setTab] = useState<'build' | 'train' | 'tech'>('train');
+  // Classic's Tech tab is three pages, one a tier; it turns to a tier's page when that tier is reached.
+  const [page, setPage] = useState(1);
+
   // What the Tech tab last said about an upgrade: the line under the grid.
   const [told, setTold] = useState(-1);
   // The Workers sheet, opened from their count on the top bar: where spare ones are recycled.
@@ -514,6 +555,15 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
   useEffect(() => {
     if (asked > 0) setTab('tech');
   }, [asked]);
+  useEffect(() => {
+    setPage(h.tier);
+  }, [h.tier]);
+  // The first army whose hero, standing, has a skill to pick.
+  const asks = fz ? -1 : h.groups.findIndex((gi) => gi.leader !== undefined && gi.leader.back === 0 && gi.leader.picks > 0 && gi.leader.offer !== null);
+  const asking = asks >= 0 ? h.groups[asks]!.leader! : undefined;
+  // A pick put off stays away until that army's card is tapped, or its hero has another to pick.
+  const askKey = asking ? `${asks}:${asking.lvl}:${asking.picks}` : '';
+  const picking = asking !== undefined && m.skillLater.value !== askKey && over < 0;
   const capped = h.supply >= h.cap;
   // Shown beside the clock whenever the match is not running at its normal speed.
   const pace = m.speed.value === 1 ? undefined : SPEEDS.find((sp) => sp.value === m.speed.value);
@@ -586,8 +636,14 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
             {h.build.map((b) => <BuildButton key={b.kind} m={m} kind={b.kind} />)}
           </div>
         ) : (
-          <div class="grid ups tech">
-            {h.research.map((r) => <ResearchButton key={r.kind} m={m} info={r} />)}
+          <div class="grid ups tech" data-page={page}>
+            {h.research.filter((r) => r.tier === 0).map((r) => <ResearchButton key={r.kind} m={m} info={r} />)}
+            {h.research.filter((r) => r.tier === page).map((r) => <ResearchButton key={r.kind} m={m} info={r} />)}
+            {Array.from({ length: Math.max(0, 7 - h.research.filter((r) => r.tier === page).length) }, (_, k) => <span key={`blank${k}`} class="tile blank" aria-hidden="true" />)}
+            <button class={`tile pager ${page > h.tier ? 'dim' : ''}`} aria-label={`Tier ${page} research. Show tier ${(page % 3) + 1}`} data-pager={page} onClick={() => setPage((page % 3) + 1)}>
+              <span class="dots" aria-hidden="true">{[1, 2, 3].map((n) => <i key={n} class={`${n === page ? 'on' : ''} ${n <= h.tier ? 'have' : ''}`} />)}</span>
+              <span class="name">Tier {page} ▸</span>
+            </button>
           </div>
         )}
         <Mini m={m} canvasRef={miniRef} />
@@ -640,13 +696,29 @@ export function Hud({ m, miniRef, onQuit, onAgain }: { m: Match; miniRef: { curr
           <span>{aimed.name}: tap the map inside the ring</span>
         </div>
       )}
-      {!aimed && !placing && !site && sel >= 0 && who !== '' && (
+      {picking && !aimed && !placing && !site && (
+        <div class="bar place skill" role="group" aria-label={`Pick a skill for Army ${asks + 1}'s ${def(asking.kind).name}`} data-army={asks}>
+          <div class="srow">
+            <span class="ask"><UnitIcon kind={asking.kind} size={20} /> Army {asks + 1}'s {def(asking.kind).name}, level {asking.skills.reduce((n, [, t]) => n + t, 0) + 2}: pick a skill</span>
+            <button class="no" aria-label="Pick later" onClick={() => { m.skillLater.value = askKey; }}>✕</button>
+          </div>
+          <div class="srow">
+            {asking.offer!.map((sk, pick) => (
+              <button key={sk} class="pick" data-skill={sk} onClick={() => m.pickSkill(asks, pick)}>
+                <b>{SKILLS[sk]!.name}</b>
+                <small>{SKILLS[sk]!.says}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!picking && !aimed && !placing && !site && sel >= 0 && who !== '' && (
         <div class="hint">{who}: {fz ? `tap the map to ${m.mode.value === O.Move ? 'move there without stopping to fight' : 'go there, fighting on the way'}` : 'tap the map or the minimap to send it. It fights what it meets'}</div>
       )}
 
       <Organiser m={m} />
 
-      {m.hint.value && over < 0 && !m.menu.value && !aimed && !placing && !site && sel < 0 && (
+      {m.hint.value && over < 0 && !m.menu.value && !aimed && !placing && !site && !picking && sel < 0 && (
         <div class="tip" role="note" aria-label="Hint" data-hint={m.hint.value.id}>
           <p>{m.hint.value.text}</p>
           <div class="hbtns">

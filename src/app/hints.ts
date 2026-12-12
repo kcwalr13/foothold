@@ -1,6 +1,6 @@
 // First-match hints: one short line at a time, the first time the moment for it comes. Each is shown once and
 // remembered; "No more hints" stops them, and How to play turns them back on.
-import { FACTIONS, RULES, def, isHall, isWorker } from '../sim/data';
+import { FACTIONS, RULES, def, isHall, isWorker, tierOpens } from '../sim/data';
 import { hasBuilt } from '../sim/state';
 import { K } from '../sim/types';
 import type { Match } from './match';
@@ -67,8 +67,16 @@ const HINTS: Hint[] = [
     text: (m) => `More ${def(faction(m).worker).plural} than work for them. Tap their count at the top to recycle the spare ones: that frees their supply and gives back half their price.`,
   },
   {
+    id: 'tier', mode: 'classic', when: (m) => m.hud.value.tier === 1 && hasBuilt(m.g, m.me, faction(m).first) && m.g.tick >= 900,
+    text: (m) => `Your side starts at tier 1. Tier 2, the first button on the Tech tab, is studied at your ${def(faction(m).hall).name} and opens ${tierOpens(m.g.players[m.me]!.faction, 2)}. Tier 3 opens the rest.`,
+  },
+  {
+    id: 'skill', mode: 'classic', when: (m) => m.hud.value.groups.some((gi) => (gi.leader?.picks ?? 0) > 0),
+    text: () => 'A hero that gains a level picks one of two skills, for good: the choice is offered at the bottom of the screen, and waits for you. A star on an army\'s card means its hero has one to pick.',
+  },
+  {
     id: 'tech', mode: 'classic', when: (m) => hasBuilt(m.g, m.me, faction(m).lab),
-    text: () => 'The Tech tab holds nine kinds of research, each studied at a building of its own. The unit guide, in the pause sheet, says what each one does.',
+    text: () => 'The Tech tab holds research in three pages, one a tier: its last button turns the page. Each item is studied at a building of its own. The unit guide, in the pause sheet, says what each one does.',
   },
   {
     id: 'pace', mode: 'classic', when: (m) => m.g.tick >= 1200,
