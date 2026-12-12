@@ -3,6 +3,7 @@ import { ABILITIES, FACTIONS, FRENZY, RULES, def, isHall, isRefinery, isWorker, 
 import { centroid, groupUnits, maxHp, visibleTo, type Game } from '../sim/state';
 import { drawArmyBuilding, drawArmyFallen, drawArmyMarker, drawArmyUnit, drawGunship } from './army';
 import { drawDinoBuilding, drawDinoFallen, drawDinoHit, drawDinoMarker, drawDinoUnit, drawPtero, isDinoBuilding, isDinoUnit } from './dinos';
+import { drawKnightBuilding, drawKnightFallen, drawKnightMarker, drawKnightUnit, isKnightBuilding, isKnightUnit } from './knights';
 import { K, O, TILE, type Entity, type GameMap } from '../sim/types';
 import { INSET, type Fx, type Match } from './match';
 import { BLOCK_COLOURS, GOLD, IVORY, PENCIL, Pen, STEEL, TEAM, ToyBox, brush, fire, home, pop, presence, shadow, smoke, stamp, turn, type Anim, type BuildingLook, type Stage } from './toys';
@@ -558,7 +559,8 @@ export class Renderer {
     a.x = wx;
     a.y = wy;
     const tgt = e.tgt ? g.byId.get(e.tgt) : undefined;
-    const armoured = e.kind === K.Tank || e.kind === K.Flak || e.kind === K.Jugger;
+    // Pieces whose body faces the way they go while what they carry points at the target: vehicles, a Knight's horse, a Catapult.
+    const armoured = e.kind === K.Tank || e.kind === K.Flak || e.kind === K.Jugger || e.kind === K.Knight || e.kind === K.Catapult;
     let want = d.building ? a.aim : facing;
     if (tgt) want = Math.atan2(tgt.y - e.y, tgt.x - e.x);
     else if (d.building && (e.fx !== 0 || e.fy !== 0) && d.range > 0) want = facing;
@@ -583,6 +585,7 @@ export class Renderer {
     if (!detail) {
       if (d.hero) this.heroMarker(p.x, p.y, t);
       else if (isDinoUnit(e.kind)) drawDinoMarker(base, e, p.x, p.y, t, a.aim);
+      else if (isKnightUnit(e.kind)) drawKnightMarker(base, e, p.x, p.y, t, a.aim);
       else drawArmyMarker(base, e, p.x, p.y, t, a.aim);
       return;
     }
@@ -622,6 +625,7 @@ export class Renderer {
     }
     if (e.kind === K.Ptero) drawPtero(st, e, p.x, p.y, a, t, size);
     else if (isDinoUnit(e.kind)) drawDinoUnit(st, e, p.x, p.y, a, t, size);
+    else if (isKnightUnit(e.kind)) drawKnightUnit(st, e, p.x, p.y, a, t, size);
     else if (e.kind === K.Gunship) drawGunship(st, e, p.x, p.y, a, t, size);
     else drawArmyUnit(st, e, p.x, p.y, a, t, size);
     if (e.daze > tick) {
@@ -845,7 +849,7 @@ export class Renderer {
       done = now - a.done;
       hurt = now - a.hurt;
     }
-    const paint = () => (isDinoBuilding(kind) ? drawDinoBuilding(st, look, px, py, t) : drawArmyBuilding(st, look, px, py, t));
+    const paint = () => (isDinoBuilding(kind) ? drawDinoBuilding(st, look, px, py, t) : isKnightBuilding(kind) ? drawKnightBuilding(st, look, px, py, t) : drawArmyBuilding(st, look, px, py, t));
     if (!e || e.built) {
       paint();
     } else {
@@ -1198,7 +1202,7 @@ export class Renderer {
     const seed = f.born % 6.28;
     if (f.t === 'shot') {
       const x1 = sx(f.x1), y1 = sy(f.y1), x2 = sx(f.x2), y2 = sy(f.y2);
-      if (f.kind === K.Bayonet) {
+      if (f.kind === K.Bayonet || f.kind === K.Swordsman || f.kind === K.Pikeman || f.kind === K.Knight || f.kind === K.Champion) {
         // A thrust: one bright line into what was hit.
         const a = Math.atan2(y2 - y1, x2 - x1), r = z * 0.32, from = 0.95 - k * 0.5;
         for (const [w, colour] of [[Math.max(3, z * 0.12), `rgba(150,30,20,${0.45 * (1 - k)})`], [Math.max(1.5, z * 0.06), `rgba(255,255,255,${0.95 * (1 - k)})`]] as const) {
@@ -1225,7 +1229,20 @@ export class Renderer {
           x.stroke();
         }
       };
-      if (f.kind === K.Mortar) {
+      if (f.kind === K.Archer || f.kind === K.Castle || f.kind === K.Bastion) {
+        // An arrow (a Bastion's is a bolt): a dark shaft with a pale head, and it sticks where it lands for a moment.
+        const big = f.kind === K.Bastion, fly = Math.min(1, k / 0.6), a = Math.atan2(y2 - y1, x2 - x1);
+        const [hx, hy] = at(fly);
+        x.globalAlpha = fly < 1 ? 1 : 1 - (k - 0.6) / 0.4;
+        const p = brush(st, hx, hy, a);
+        p.l(PENCIL, big ? 0.06 : 0.04, [big ? -0.5 : -0.34, 0, 0, 0]).p(IVORY, [0, big ? -0.07 : -0.05, big ? 0.16 : 0.12, 0, 0, big ? 0.07 : 0.05]).k(PENCIL, 0.02);
+        p.l('#d9463d', big ? 0.07 : 0.05, [big ? -0.5 : -0.34, 0, big ? -0.4 : -0.27, 0]);
+        home(st);
+        x.globalAlpha = 1;
+      } else if (f.kind === K.Dragon) {
+        // Fire poured on the ground: a burst that spreads, and smoke after it.
+        this.burst(x2, y2, Math.max(blast, z * 0.7), k, seed);
+      } else if (f.kind === K.Mortar || f.kind === K.Catapult) {
         // A shell lobbed high: it climbs, hangs and drops, its shadow running along the ground under it.
         const fly = Math.min(1, k / 0.72);
         if (fly < 1) {
@@ -1235,9 +1252,9 @@ export class Renderer {
           x.beginPath();
           x.ellipse(gx, gy, z * 0.14, z * 0.09, 0, 0, Math.PI * 2);
           x.fill();
-          x.fillStyle = STEEL;
+          x.fillStyle = f.kind === K.Catapult ? '#8d877a' : STEEL;
           x.beginPath();
-          x.arc(gx, gy - up, Math.max(2, z * (0.11 + 0.05 * Math.sin(fly * Math.PI))), 0, Math.PI * 2);
+          x.arc(gx, gy - up, Math.max(2, z * ((f.kind === K.Catapult ? 0.15 : 0.11) + 0.05 * Math.sin(fly * Math.PI))), 0, Math.PI * 2);
           x.fill();
           x.fillStyle = 'rgba(255,255,255,0.5)';
           x.beginPath();
@@ -1325,6 +1342,7 @@ export class Renderer {
         x.fill();
         x.globalAlpha = 1;
       } else if (isDinoUnit(f.kind)) drawDinoFallen(this.larger(st), f.kind, f.owner, px, py, Math.atan2(f.y2, f.x2 || 0.0001), t, k);
+      else if (isKnightUnit(f.kind)) drawKnightFallen(this.larger(st), f.kind, f.owner, px, py, Math.atan2(f.y2, f.x2 || 0.0001), t, k);
       else drawArmyFallen(this.larger(st), f.kind, f.owner, px, py, Math.atan2(f.y2, f.x2 || 0.0001), t, k);
     } else if (f.t === 'wreck') {
       // A vehicle blown apart: a scorch on the paper, plates of its plastic thrown clear, smoke for a while after.

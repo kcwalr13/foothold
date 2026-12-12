@@ -12,12 +12,17 @@ export const K = {
   // The Dino Pack. An Egg is a dinosaur on its way: it sits by its Nest until it hatches.
   Gatherer: 10, Raptor: 11, Spitter: 12, Horn: 13, Ptero: 14, Bronto: 15, Rex: 16, Egg: 19,
   Nest: 30, Dig: 31, Den: 32, Wallow: 33, Roost: 34, BonePit: 35, Cave: 36, Volcano: 37,
+  // The Castle Knights (M6 build 4): a medieval play set. Peasants build as Workers do; a Castle shoots for itself.
+  Peasant: 60, Swordsman: 61, Archer: 62, Pikeman: 63, Knight: 64, Catapult: 65, Dragon: 66,
+  Castle: 70, Mill: 71, Garrison: 72, Stable: 73, Workshop: 74, Smithy: 75, Lair: 76, Bastion: 77,
   /** Neutral things on the map: Blocks, a battery pack, a watchtower. */
   Pile: 40, Cell: 41, Tower: 42,
   /** Classic's camps: tin guards that stand over a toy chest and shoot what comes near. They belong to nobody. */
   Sentry: 43, Giant: 44,
   /** Frenzy's heroes: one a side, steered by hand. */
   Captain: 50, Alpha: 51,
+  /** The Castle Knights' hero. Classic only: the faction has no Frenzy round while Frenzy is on hold. */
+  Champion: 53,
   /** Frenzy only. The Green Army's foot soldier with a fixed bayonet: its free unit, and it fights hand to hand. */
   Bayonet: 52,
   /** Frenzy only. Stands behind a base, brings in Blocks by itself, and is where upgrades are bought. */
@@ -42,10 +47,14 @@ export const K = {
   /** M6's research for the second and third tiers: the Green Army's four, then the Dino Pack's. */
   Engines: 126, Sidearms: 127, Plate: 128, Rockets: 129,
   Legs: 130, Teeth: 131, Jaws: 132, Talons: 133,
+  /** The Castle Knights' research: Blades and Mail are their Weapons and Armour; then their tier and the rest. */
+  Blades: 134, Mail: 135, TierK: 136,
+  Stonework: 137, Longbows: 138, Shields: 139, Handcarts: 140, Lances: 141, Oxen: 142, Fletching: 143, Whetstones: 144,
+  Healers: 145, Barding: 146, Dragonfire: 147,
 } as const;
 export type Kind = (typeof K)[keyof typeof K];
 
-export type Faction = 'green' | 'dino';
+export type Faction = 'green' | 'dino' | 'knight';
 
 /**
  * The two ways to play. Classic: two sides, Workers, buildings, the long game. Frenzy: four corners, bases

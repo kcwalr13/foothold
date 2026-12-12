@@ -24,6 +24,7 @@ export const SCHEMES: Scheme[] = ['rush', 'expand', 'armour', 'air', 'raider', '
 export const SCHEME_NAMES: Record<Faction, Record<Scheme, string>> = {
   green: { rush: 'Rush', expand: 'Fast expand', armour: 'Armour push', air: 'Air raid', raider: 'Raider', fortress: 'Fortress' },
   dino: { rush: 'Stampede', expand: 'Big nest', armour: 'Horn charge', air: 'Sky raid', raider: 'Pack hunt', fortress: 'Den' },
+  knight: { rush: 'Sally', expand: 'Two castles', armour: 'Cavalry charge', air: 'Dragon flight', raider: 'Outriders', fortress: 'Stronghold' },
 };
 /** What each plan does, in a line for the result screen. */
 export const SCHEME_LINES: Record<Faction, Record<Scheme, string>> = {
@@ -43,15 +44,24 @@ export const SCHEME_LINES: Record<Faction, Record<Scheme, string>> = {
     raider: 'Raptor packs at every expansion while it took more of the map',
     fortress: 'a Volcano more at home and an early Great Cave for its Rexes',
   },
+  knight: {
+    rush: 'Swordsmen before Peasants, and an early attack',
+    expand: 'a second Castle before an army',
+    armour: 'an early Stable, and a charge as soon as its Knights and Catapults were out',
+    air: "an early Dragon's Lair, and Dragons sent after your Workers",
+    raider: 'Knights riding at every expansion while it took more of the map',
+    fortress: 'Bastions and Catapults at home until its Dragons arrived',
+  },
 };
 const SCHEME_OPENING: Record<Scheme, Plan> = { rush: 'rush', expand: 'greedy', armour: 'standard', air: 'standard', raider: 'greedy', fortress: 'standard' };
 
 /** Fixed builds with no adapting, used by the lab to prove one-trick play loses. */
-export type Trick = 'troopers' | 'runners' | 'lancers' | 'turtle' | 'tanks' | 'gunships' | 'raptors' | 'spitters' | 'horns' | 'pteros';
+export type Trick = 'troopers' | 'runners' | 'lancers' | 'turtle' | 'tanks' | 'gunships' | 'raptors' | 'spitters' | 'horns' | 'pteros' | 'swordsmen' | 'archers' | 'pikemen' | 'knights';
 /** The one-trick builds each faction can play. */
 export const TRICKS: Record<Faction, Trick[]> = {
   green: ['troopers', 'runners', 'lancers', 'turtle', 'tanks', 'gunships'],
   dino: ['raptors', 'spitters', 'horns', 'pteros'],
+  knight: ['swordsmen', 'archers', 'pikemen', 'knights'],
 };
 
 export interface BotOptions {
@@ -78,7 +88,7 @@ interface Step { kind: Kind; refineries: number; after: number; bases?: number }
  * camp wants (a Dino Pack's more: a Tin Giant's blast finds dinosaurs crowding it), how big a flag wants, and the
  * biggest camp each level will try (Easy only the small ones).
  */
-const ERRAND = { from: 1500, need: { green: [600, 1500, 2800], dino: [800, 1900, 3600] }, flag: 300, tiers: [0, 2, 2, 2] } as const;
+const ERRAND = { from: 1500, need: { green: [600, 1500, 2800], dino: [800, 1900, 3600], knight: [700, 1700, 3200] }, flag: 300, tiers: [0, 2, 2, 2] } as const;
 
 const ARMY = 0, RAID = 1, SCOUT = 2;
 const d2 = (a: Pt, b: Pt) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
@@ -169,6 +179,45 @@ const DINO_PATHS: Record<Tech, Step[]> = {
     { kind: K.Cave, refineries: 2, after: 6000 },
   ],
 };
+
+/**
+ * The Castle Knights' paths: a Smithy and upgraded foot, Knights from a Stable with Catapults behind, or a
+ * Dragon's Lair as soon as the third tier allows. Every path has a Stable, which is all Easy builds.
+ */
+const KNIGHT_PATHS: Record<Tech, Step[]> = {
+  infantry: [
+    { kind: K.Smithy, refineries: 1, after: 1800, bases: 2 },
+    { kind: K.Stable, refineries: 1, after: 2700 },
+    { kind: K.Workshop, refineries: 2, after: 3600 },
+    { kind: K.Lair, refineries: 2, after: 5700 },
+    { kind: K.Stable, refineries: 3, after: 0 },
+  ],
+  armour: [
+    { kind: K.Stable, refineries: 1, after: 1800, bases: 2 },
+    { kind: K.Smithy, refineries: 1, after: 3300, bases: 2 },
+    { kind: K.Workshop, refineries: 2, after: 0 },
+    { kind: K.Stable, refineries: 2, after: 0 },
+    { kind: K.Lair, refineries: 2, after: 5100 },
+    { kind: K.Stable, refineries: 3, after: 0 },
+  ],
+  air: [
+    { kind: K.Stable, refineries: 1, after: 1800, bases: 2 },
+    { kind: K.Smithy, refineries: 1, after: 2700, bases: 2 },
+    { kind: K.Lair, refineries: 2, after: 3900 },
+    { kind: K.Lair, refineries: 3, after: 0 },
+    { kind: K.Workshop, refineries: 3, after: 6000 },
+  ],
+};
+const KNIGHT_FORT_PATH: Step[] = [
+  { kind: K.Workshop, refineries: 1, after: 1800, bases: 2 },
+  { kind: K.Smithy, refineries: 1, after: 2400 },
+  { kind: K.Stable, refineries: 2, after: 3000 },
+  { kind: K.Lair, refineries: 2, after: 3900 },
+  { kind: K.Workshop, refineries: 3, after: 0 },
+];
+
+/** Flyers, the buildings that make them, and fixed defences, whoever's they are. */
+const FLYERS: Kind[] = [K.Gunship, K.Ptero, K.Dragon], AIR_NESTS: Kind[] = [K.Airfield, K.Roost, K.Lair], GUNS: Kind[] = [K.Turret, K.Volcano, K.Bastion];
 
 function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
@@ -261,7 +310,7 @@ export class Bot {
       roll -= weights[k];
       if (roll < 0 && weights[k] > 0) { picked = k; break; }
     }
-    const flies0 = opts.trick === 'gunships' || opts.trick === 'pteros', rolls0 = opts.trick === 'tanks' || opts.trick === 'horns';
+    const flies0 = opts.trick === 'gunships' || opts.trick === 'pteros', rolls0 = opts.trick === 'tanks' || opts.trick === 'horns' || opts.trick === 'knights';
     this.scheme = opts.scheme ?? (flies0 ? 'air' : rolls0 ? 'armour' : picked);
     this.plan = opts.plan ?? SCHEME_OPENING[this.scheme];
     const base = this.level === 0 ? 400 : this.plan === 'rush' ? 450 : this.plan === 'standard' ? 800 : 1100;
@@ -383,15 +432,15 @@ export class Bot {
     const p = this.p;
     const trick = this.trick;
     // Some of the lab's one-trick builds never leave the Barracks or the Den; the others need Batteries.
-    const techTrick = trick === 'tanks' || trick === 'gunships' || trick === 'horns' || trick === 'pteros';
+    const techTrick = trick === 'tanks' || trick === 'gunships' || trick === 'horns' || trick === 'pteros' || trick === 'knights';
     const mine = this.sites(v, p), theirs = this.sites(v, 1 - p);
     // The plan's own habits. The lab's one-trick builds have none.
     const fortress = !trick && this.scheme === 'fortress', raider = !trick && this.scheme === 'raider', pusher = !trick && this.scheme === 'armour';
     // Each faction has a hall, a worker, a refinery, a turret, a first army building and a place for research.
-    const F = FACTIONS[v.faction], dino = v.faction === 'dino';
+    const F = FACTIONS[v.faction], dino = v.faction === 'dino', knight = v.faction === 'knight', green = v.faction === 'green';
     const HALL = F.hall, WORKER = F.worker, REF = F.refinery, TURRET = F.turret;
     /** The fast unit that scouts and raids, and the flyer that raids for the air path. */
-    const RUNNER = dino ? K.Raptor : K.Runner, FLYER = dino ? K.Ptero : K.Gunship;
+    const RUNNER = dino ? K.Raptor : knight ? K.Knight : K.Runner, FLYER = dino ? K.Ptero : knight ? K.Dragon : K.Gunship;
     const count = (k: number) => v.own.filter((e) => e.kind === k).length;
     const queued = (k: number) => v.own.reduce((s, e) => s + e.queue.filter((q) => q === k).length * (e.kind === K.Egg ? def(k).brood : 1), 0);
     const all = (k: number) => count(k) + queued(k);
@@ -403,7 +452,8 @@ export class Bot {
     const turrets = of(TURRET);
     const refineries = of(REF);
     const builtRef = refineries.filter((e) => e.built).length;
-    const factories = of(K.Factory), airfields = of(K.Airfield), armories = of(F.lab), heavies = of(K.Heavy);
+    // The Castle Knights' Stables and Workshops stand where the Green Army's Factories and Airfields do in what follows.
+    const factories = of(knight ? K.Stable : K.Factory), airfields = of(knight ? K.Workshop : K.Airfield), armories = of(F.lab), heavies = of(knight ? K.Lair : K.Heavy);
     const wallows = of(K.Wallow), roosts = of(K.Roost), caves = of(K.Cave);
     // Workers already sent home to be recycled no longer count: their supply is free and their work is done.
     const leaving = v.own.filter((e) => isWorker(e.kind) && e.ws === W.Recycled).length;
@@ -443,9 +493,9 @@ export class Bot {
     const eLight = byClass(C.Light);
     const eAll = Math.max(1, eAir + eArm + eLight);
     /** Enemy flyers seen lately, and the buildings that make them. */
-    const flyersSeen = seen(K.Gunship) + seen(K.Ptero), airNests = ghost(K.Airfield) + ghost(K.Roost);
+    const flyersSeen = FLYERS.reduce((s2, k) => s2 + seen(k), 0), airNests = AIR_NESTS.reduce((s2, k) => s2 + ghost(k), 0);
     const airComing = flyersSeen >= 1 || airNests > 0;
-    const enemyTurrets = ghost(K.Turret) + ghost(K.Volcano);
+    const enemyTurrets = GUNS.reduce((s2, k) => s2 + ghost(k), 0);
 
     const homePower = army.reduce((s2, e) => s2 + power(e), 0) + turrets.reduce((s2, e) => s2 + power(e), 0) * 0.6;
     const oneBase = this.visited.has(this.sites(v, 1 - this.p)[1]!.id) && !v.ghosts.some((gh) => isHall(gh.kind) && !within(gh, this.siteCentre(this.sites(v, 1 - this.p)[0]!), 6));
@@ -473,7 +523,7 @@ export class Bot {
     if (this.plan === 'rush' && rax.length < raxRush && !trick) workerTarget = Math.min(workerTarget, 11);
     if (trick) workerTarget = techTrick ? Math.min(workerTarget, 34) : 14;
     // Safety first: an expanding opening holds at 16 Workers until it has a few soldiers at home.
-    if (!trick && this.plan !== 'rush' && t < 2400 && rax.length > 0 && (dino ? army.length : count(K.Trooper)) < 4) {
+    if (!trick && this.plan !== 'rush' && t < 2400 && rax.length > 0 && (green ? count(K.Trooper) : army.length) < 4) {
       workerTarget = Math.min(workerTarget, 16);
     }
     // Jobs at its bases: two at each pile of Blocks by a finished hall, three at each Refinery. Once its supply bar
@@ -505,8 +555,8 @@ export class Bot {
       }
       for (const hq of builtHQ) {
         if (hq.queue.length === 0 && n < workerTarget && blocks >= 50 && v.supply + (n - workers) < v.cap) {
-          out.push({ t: 'train', p, kind: K.Worker });
-          spend(K.Worker);
+          out.push({ t: 'train', p, kind: WORKER });
+          spend(WORKER);
           n++;
         }
       }
@@ -639,30 +689,30 @@ export class Bot {
     const tierLead = researchCost(F.tier, Math.min(tierLevel, 1)).time + 50;
     if (usesGas && builtRef > 0 && builtRax.length > 0) {
       if (techTrick) {
-        const k = trick === 'tanks' ? K.Factory : trick === 'gunships' ? K.Airfield : trick === 'horns' ? K.Wallow : K.Roost;
+        const k = trick === 'tanks' ? K.Factory : trick === 'gunships' ? K.Airfield : trick === 'horns' ? K.Wallow : trick === 'knights' ? K.Stable : K.Roost;
         // The Green Army's tech buildings do the training, so it wants several; the Dino Pack's only unlock.
         if (of(k).length < (dino ? 1 : Math.min(3, 1 + builtRef))) techWant = k;
       } else {
         // Flyers seen, or a building that makes them: a Factory for Flak Tracks jumps the queue. (Spitters need only the Den.)
-        if (!dino && airComing && factories.length === 0 && this.level >= 1) techWant = K.Factory;
+        if (green && airComing && factories.length === 0 && this.level >= 1) techWant = K.Factory;
         const had = new Map<number, number>();
-        const path = fortress && !this.forcedTech ? (dino ? DINO_FORT_PATH : FORT_PATH) : (dino ? DINO_PATHS : PATHS)[this.tech];
+        const path = fortress && !this.forcedTech ? (dino ? DINO_FORT_PATH : knight ? KNIGHT_FORT_PATH : FORT_PATH) : (dino ? DINO_PATHS : knight ? KNIGHT_PATHS : PATHS)[this.tech];
         for (const s of techWant ? [] : path) {
           const n = (had.get(s.kind) ?? 0) + 1;
           had.set(s.kind, n);
           if (of(s.kind).length >= n) continue;
           // Easy stops at its first Factory (or Wallow) and never researches.
-          if (this.level === 0 && (s.kind !== (dino ? K.Wallow : K.Factory) || n > 1 || t < 3300)) continue;
+          if (this.level === 0 && (s.kind !== (dino ? K.Wallow : knight ? K.Stable : K.Factory) || n > 1 || t < 3300)) continue;
           const due = (lead: number): boolean => builtRef >= s.refineries && t + lead >= s.after && (!s.bases || hqs.length >= s.bases || t + lead > s.after + 1500);
           if (def(s.kind).tier > v.tier) tierDue = due(tierLead);
           else if (due(0) && def(s.kind).needs.every((need) => v.own.some((e) => e.kind === need && e.built))) techWant = s.kind;
           break;
         }
         // Batteries piling up with every Factory and Airfield busy: one more of the path's own maker.
-        const main = this.tech === 'air' ? K.Airfield : K.Factory;
+        const main = knight ? K.Stable : this.tech === 'air' ? K.Airfield : K.Factory;
         const busy = [...factories, ...airfields].every((e) => e.built && e.queue.length > 0);
         if (!dino && !techWant && this.level >= 1 && techMakers > 0 && techMakers < 6 && busy && gas > 150 + 60 * techMakers) {
-          techWant = this.tech === 'air' && airfields.length >= 3 && factories.length < 2 ? K.Factory : main;
+          techWant = green && this.tech === 'air' && airfields.length >= 3 && factories.length < 2 ? K.Factory : main;
         }
       }
     }
@@ -818,6 +868,20 @@ export class Bot {
           [K.Talons, count(K.Ptero) >= 5],
           [K.Mending, big],
         );
+      } else if (knight) {
+        wanted.push(
+          [K.Stonework, turrets.length >= 3],
+          [K.Longbows, count(K.Archer) >= 8],
+          [K.Shields, n(K.Swordsman, K.Pikeman) >= 12],
+          [K.Lances, count(K.Knight) >= 4],
+          [K.Oxen, count(K.Catapult) >= 3],
+          [K.Fletching, count(K.Archer) >= 12],
+          [K.Whetstones, n(K.Swordsman, K.Pikeman) >= 16],
+          [K.Handcarts, workers >= 30],
+          [K.Barding, count(K.Knight) >= 6],
+          [K.Dragonfire, count(K.Dragon) >= 2],
+          [K.Healers, big],
+        );
       } else {
         wanted.push(
           [K.Concrete, turrets.length >= 3],
@@ -899,12 +963,12 @@ export class Bot {
     const needAA = airComing && antiAir < flyersSeen * 1.2 + (airNests > 0 ? 1.5 : 0);
 
     // Factories: Tanks against infantry, Mortars against Turrets and crowds, Flak Tracks against flyers, Juggernauts when it can.
-    if (factories.some((e) => e.built)) {
+    if (green && factories.some((e) => e.built)) {
       const heavy = heavies.some((e) => e.built);
       train(factories, () => {
         if (trick === 'tanks') return K.Tank;
         if (needAA && flak < Math.ceil(flyersSeen * 1.3) + 1) return K.Flak;
-        const lancerHeavy = seen(K.Lancer) * 75 > eAll * 0.45;
+        const lancerHeavy = (seen(K.Lancer) + seen(K.Pikeman)) * 75 > eAll * 0.45;
         return neediest([
           [K.Tank, (this.tech === 'armour' ? 4 : 2) + (pusher ? 1 : 0) + lightShare * 3 - (lancerHeavy ? 2.5 : 0)],
           [K.Mortar, this.level === 0 ? 0 : (have(K.Mortar) >= (fortress ? 10 : 6) ? 0 : 0.8 + (fortress ? 2.5 : 0) + Math.min(2.4, enemyTurrets * 0.6) + lightShare)],
@@ -913,16 +977,16 @@ export class Bot {
       }, true);
     }
     // Airfields: Gunships, fewer the more Flak the enemy shows.
-    if (airfields.some((e) => e.built)) {
-      const gunshipCap = Math.max(2, 14 - Math.round(seen(K.Flak) * 3) - Math.round(seen(K.Trooper) / 6) - Math.round(seen(K.Spitter) / 5) - Math.round(seen(K.Ptero) * 1.5));
+    if (green && airfields.some((e) => e.built)) {
+      const gunshipCap = Math.max(2, 14 - Math.round(seen(K.Flak) * 3) - Math.round(seen(K.Trooper) / 6) - Math.round(seen(K.Spitter) / 5) - Math.round(seen(K.Ptero) * 1.5) - Math.round(seen(K.Archer) / 4) - Math.round(seen(K.Dragon) * 2));
       train(airfields, () => (trick === 'gunships' || have(K.Gunship) < gunshipCap ? K.Gunship : 0), true);
     }
-    if (!dino && builtRax.length > 0 && !techTrick) {
+    if (green && builtRax.length > 0 && !techTrick) {
       const troopers = () => have(K.Trooper), lancers = () => have(K.Lancer), runners = () => have(K.Runner);
       // Lancers answer Turrets and armour; Troopers answer everything else, flyers included.
       let lancerShare = enemyTurrets > 0 ? Math.min(0.45, 0.2 + 0.08 * enemyTurrets) : t > 3000 ? 0.12 : 0;
       lancerShare = Math.min(0.7, lancerShare + armShare * 0.9);
-      if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Wallow) > 0 || ghost(K.Cave) > 0) lancerShare = Math.max(lancerShare, 0.3);
+      if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Wallow) > 0 || ghost(K.Cave) > 0 || ghost(K.Stable) > 0) lancerShare = Math.max(lancerShare, 0.3);
       if (needAA) lancerShare *= 0.4;
       let runnerWant = 0;
       if (this.level >= 1 && this.plan !== 'rush') {
@@ -930,7 +994,7 @@ export class Bot {
         // Raiders: three Runners from early on, whatever the tech path. The air path hands the job to Gunships once it has them.
         if (!fortress && t > (this.plan === 'standard' ? 1500 : 1900) && armyValue >= 350 && !(this.tech === 'air' && count(K.Gunship) >= 3)) runnerWant += (this.level === 2 ? 5 : 3) + (raider ? 4 : 0);
         if (seen(K.Lancer) >= 3) runnerWant += 3;
-        if (seen(K.Mortar) >= 2) runnerWant += 4;
+        if (seen(K.Mortar) + seen(K.Catapult) >= 2) runnerWant += 4;
       }
       if (trick === 'troopers' || trick === 'turtle') {
         lancerShare = 0;
@@ -944,15 +1008,52 @@ export class Bot {
         return K.Trooper;
       });
     }
+    if (knight) {
+      // The Castle Knights. Garrisons: Swordsmen in front and Archers behind in even measure, Pikemen for armour and
+      // walls, and more Archers when something flies. Stables: Knights, fewer the more there is that breaks armour.
+      // Workshops: a few Catapults, more against Turrets or from a Stronghold. Lairs: every Dragon they can pay for.
+      const pikeBreakers = (seen(K.Lancer) + seen(K.Pikeman)) * 75 + seen(K.Rex) * price(K.Rex) + seen(K.Gunship) * price(K.Gunship);
+      const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;
+      const needUp = airComing && have(K.Archer) / 3 + have(K.Dragon) * 2 < flyersSeen * 1.2 + (airNests > 0 ? 1.5 : 0);
+      if (builtRax.length > 0 && !techTrick) {
+        let pikeShare = enemyTurrets > 0 ? Math.min(0.35, 0.15 + 0.06 * enemyTurrets) : t > 3000 ? 0.1 : 0;
+        pikeShare = Math.min(0.6, pikeShare + armShare * 0.9);
+        if (ghost(K.Factory) > 0 || ghost(K.Heavy) > 0 || ghost(K.Wallow) > 0 || ghost(K.Cave) > 0 || ghost(K.Stable) > 0) pikeShare = Math.max(pikeShare, 0.25);
+        if (needUp) pikeShare *= 0.4;
+        if (trick === 'swordsmen' || trick === 'archers') pikeShare = 0;
+        train(builtRax, () => {
+          if (trick === 'swordsmen') return K.Swordsman;
+          if (trick === 'archers') return K.Archer;
+          if (trick === 'pikemen') return K.Pikeman;
+          const foot = have(K.Swordsman) + have(K.Archer) + have(K.Pikeman) + 1;
+          if (have(K.Pikeman) < Math.floor(foot * pikeShare)) return K.Pikeman;
+          if (needUp) return K.Archer;
+          // Swordsmen hold the line against whatever shoots; against a melee swarm the Archers behind them do the work.
+          return have(K.Swordsman) * (1 + airShare * 2) <= have(K.Archer) ? K.Swordsman : K.Archer;
+        });
+      }
+      if (factories.some((e) => e.built)) {
+        const knightCap = trick === 'knights' ? 99 : Math.max(3, 14 - Math.round(pikeBreakers / 150));
+        train(factories, () => (have(K.Knight) < knightCap ? K.Knight : 0), true);
+      }
+      if (airfields.some((e) => e.built) && this.level > 0 && !trick) {
+        const want = (fortress ? 6 : 2) + Math.min(4, enemyTurrets) + Math.round(lightShare * 2);
+        train(airfields, () => (have(K.Catapult) < want ? K.Catapult : 0), true);
+      }
+      if (heavies.some((e) => e.built) && !trick) {
+        const dragonCap = Math.max(2, 10 - Math.round(upShooters));
+        train(heavies, () => (have(K.Dragon) < dragonCap ? K.Dragon : 0), true);
+      }
+    }
     if (dino && builtRax.length > 0) {
       // The Dino Pack: every egg is a choice. What it hatches follows its path and what it has seen.
       const wallow = wallows.some((e) => e.built), roost = roosts.some((e) => e.built), cave = caves.some((e) => e.built);
       // Slow shooters are food for Raptors and Pteros; splash is what kills a swarm.
-      const slow = (seen(K.Lancer) * price(K.Lancer) + seen(K.Mortar) * price(K.Mortar)) / eAll;
-      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto)) / eAll;
-      const lancerHeavy = seen(K.Lancer) * price(K.Lancer) > eAll * 0.45;
+      const slow = (seen(K.Lancer) * price(K.Lancer) + seen(K.Mortar) * price(K.Mortar) + seen(K.Catapult) * price(K.Catapult) + seen(K.Archer) * price(K.Archer) * 0.5) / eAll;
+      const splash = (seen(K.Tank) * price(K.Tank) + seen(K.Jugger) * price(K.Jugger) + seen(K.Bronto) * price(K.Bronto) + seen(K.Dragon) * price(K.Dragon)) / eAll;
+      const lancerHeavy = (seen(K.Lancer) * price(K.Lancer) + seen(K.Pikeman) * price(K.Pikeman)) > eAll * 0.45;
       // What the enemy can shoot upward with sets how many Pteros are worth having.
-      const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + enemyTurrets * 0.7;
+      const upShooters = seen(K.Trooper) / 5 + seen(K.Spitter) / 4 + seen(K.Archer) / 4 + seen(K.Flak) * 1.5 + seen(K.Ptero) * 0.8 + seen(K.Dragon) + enemyTurrets * 0.7;
       const pteroCap = Math.max(2, 14 - Math.round(upShooters));
       const needUp = airComing && have(K.Spitter) / 3 + have(K.Ptero) < flyersSeen * 1.2 + (airNests > 0 ? 1.5 : 0);
       const swarm = this.tech === 'infantry', herd = this.tech === 'armour', flock = this.tech === 'air';
@@ -1027,7 +1128,7 @@ export class Bot {
     // lead, or at full strength. Short of that the army takes what stands on low ground and then waits
     // below the ramp, out of reach, while its own side grows.
     const isHigh = (pt: Pt) => onLayer(v, v.map.high, pt);
-    const highTurrets = v.ghosts.filter((gh) => (gh.kind === K.Turret || gh.kind === K.Volcano) && isHigh(gh)).length;
+    const highTurrets = v.ghosts.filter((gh) => GUNS.includes(gh.kind) && isHigh(gh)).length;
     const climb = this.allIn || v.supply >= RULES.supplyMax - 4 || armyValue >= this.enemySeen * 2.2 + highTurrets * 300 + 400;
     const pickTarget = (from: Pt): Pt | null => {
       // A rush's first push goes for Workers until it stands among their Blocks and sees nobody left to hit
@@ -1099,7 +1200,8 @@ export class Bot {
           const knownTurrets = trick ? 0 : enemyTurrets;
           const siege = dino
             ? count(K.Bronto) * price(K.Bronto) + count(K.Horn) * price(K.Horn) * 0.5 + count(K.Rex) * price(K.Rex) * 0.3
-            : count(K.Lancer) * 75 + count(K.Mortar) * price(K.Mortar) + count(K.Jugger) * price(K.Jugger) * 0.5;
+            : knight ? count(K.Pikeman) * 40 + count(K.Catapult) * price(K.Catapult) + count(K.Dragon) * price(K.Dragon) * 0.5
+              : count(K.Lancer) * 75 + count(K.Mortar) * price(K.Mortar) + count(K.Jugger) * price(K.Jugger) * 0.5;
           const turretTax = Math.max(0, knownTurrets * 240 - siege);
           const tooSoon = this.level === 0 && t < 2700;
           // A full supply bar means the army is as big as it is going to get.
@@ -1116,7 +1218,7 @@ export class Bot {
           const early = !hunch && t < (pusher && (!dino || v.foe === 'dino') ? 3300 : 4200);
           // An Armour push goes at about seven minutes once its heavies are out, on a smaller edge: that is
           // the push. A Raider's main army waits for a bigger edge, its raids doing the work meanwhile.
-          const heavies = dino ? count(K.Horn) + count(K.Bronto) + count(K.Rex) : count(K.Tank) + count(K.Mortar) + count(K.Jugger);
+          const heavies = dino ? count(K.Horn) + count(K.Bronto) + count(K.Rex) : knight ? count(K.Knight) + count(K.Catapult) + count(K.Dragon) : count(K.Tank) + count(K.Mortar) + count(K.Jugger);
           const pushing = pusher && !early && heavies >= 4;
           const edge = hunch ? 1.15 : early ? 3 : pushing ? 1.2 : raider ? 2 : 1.5;
           // A Fortress stays behind its walls until its Juggernauts are out, or its supply bar is full. A Den does
@@ -1124,7 +1226,7 @@ export class Bot {
           // Easy never gets that far up the tree, so its Fortress does not wait; nor does one that has had a
           // good look and seen next to nothing of the enemy's army.
           const passive = t - this.lookedAt < 600 && this.enemySeen < 150 && armyValue >= 800;
-          const holding = fortress && !dino && this.level >= 1 && !maxed && !passive && count(K.Jugger) < 2;
+          const holding = fortress && !dino && this.level >= 1 && !maxed && !passive && count(knight ? K.Dragon : K.Jugger) < 2;
           // Early on it also wants to have looked lately: no walking across the map on a guess.
           const blind = early && t - this.lookedAt > 600;
           if (!tooSoon && !blind && !holding && ((maxed && !early) || armyValue >= Math.max(this.waveAt, trick ? 0 : this.enemySeen * edge) + turretTax)) {
@@ -1210,13 +1312,15 @@ export class Bot {
       const idleRunners = army.filter((e) => e.kind === RUNNER);
       // The air path raids with its flyers; the others with Runners, or with a pack of Raptors.
       const flying = this.tech === 'air' && (raiders.some((e) => e.kind === FLYER) || count(FLYER) >= 3);
-      const need = flying ? 3 : dino ? (this.level === 2 ? 8 : 6) + (raider ? 2 : 0) : (this.level === 2 ? 5 : 3) + (raider ? 3 : 0);
+      const need = flying ? (knight ? 2 : 3) : dino ? (this.level === 2 ? 8 : 6) + (raider ? 2 : 0) : knight ? 3 + (raider ? 2 : 0) : (this.level === 2 ? 5 : 3) + (raider ? 3 : 0);
       // A second front opens only against a second base, and only in the moments the main army sets out.
       const held = theirs.filter((s) => s.tier === 0 || v.ghosts.some((gh) => isHall(gh.kind) && within(gh, this.siteCentre(s), 4)));
       const front = this.state === 'attack' && t - this.frontAt < 60 && held.length >= 2 && this.target !== null;
-      const frontNeed = flying ? 3 : dino ? 5 : 3;
-      if (scouts.length === 0 && this.scoutsSent < 5 && idleRunners.length > 0) {
-        out.push({ t: 'assign', p, from: ARMY, to: SCOUT, kind: RUNNER, count: 1 });
+      const frontNeed = flying ? (knight ? 2 : 3) : dino ? 5 : 3;
+      // The Castle Knights have nothing quick on foot: a Swordsman goes to look, until there are Knights to send.
+      const SCOUTER = knight && idleRunners.length === 0 ? K.Swordsman : RUNNER;
+      if (scouts.length === 0 && this.scoutsSent < 5 && (idleRunners.length > 0 || (knight && t > 500 && count(K.Swordsman) >= 3))) {
+        out.push({ t: 'assign', p, from: ARMY, to: SCOUT, kind: SCOUTER, count: 1 });
         this.scoutsSent++;
         this.scoutLeg = 0;
         this.scoutSince = -999;
@@ -1229,10 +1333,10 @@ export class Bot {
         if (flying) {
           const spare = army.filter((e) => e.kind === FLYER).length;
           if (raiders.length < need && spare > 0) out.push({ t: 'assign', p, from: ARMY, to: RAID, kind: FLYER, count: need - raiders.length });
-        } else if (dino) {
-          // Raptors are the army too: a pack goes raiding only when the army can spare it.
+        } else if (dino || knight) {
+          // Raptors are the army too, and so are Knights: a pack goes raiding only when the army can spare it.
           const short2 = need - raiders.length;
-          if (short2 > 0 && t > (this.plan === 'standard' ? 1500 : 1900) && t - this.threatSeen > 300 && armyValue >= (raider ? 250 : 350) && !unsafe && idleRunners.length >= short2 + (raider ? 2 : 4)) {
+          if (short2 > 0 && t > (this.plan === 'standard' ? 1500 : 1900) && t - this.threatSeen > 300 && armyValue >= (raider ? 250 : 350) && !unsafe && idleRunners.length >= short2 + (knight ? (raider ? 0 : 2) : raider ? 2 : 4)) {
             out.push({ t: 'assign', p, from: ARMY, to: RAID, kind: RUNNER, count: short2 });
           }
         } else if (idleRunners.length > 0) {

@@ -158,6 +158,72 @@ export const DEFS: Record<number, Def> = {
     ...base, kind: K.Volcano, name: 'Volcano', plural: 'Volcanoes', short: 'Volcano', cls: C.Structure, hp: 260, cost: 50, time: 200, supply: 0,
     radius: t(1), sight: 9, range: t(6.5), dmg: 14, cooldown: 8, vs: [100, 60, 100, 100], size: 2, needs: [K.Den], building: true,
   },
+  // ---------------------------------------------------------------- Castle Knights units
+  // Fewer pieces, and tougher ones: foot soldiers who fight hand to hand in front, Archers behind, Knights on
+  // horseback to run infantry down, Catapults for walls and a Dragon for the last word.
+  [K.Peasant]: {
+    ...base, kind: K.Peasant, name: 'Peasant', plural: 'Peasants', short: 'Peasant', cls: C.Light, hp: 40, cost: 50, time: 80, supply: 1,
+    speed: 62, radius: t(0.26), sight: 6, madeAt: K.Castle,
+  },
+  [K.Swordsman]: {
+    ...base, kind: K.Swordsman, name: 'Swordsman', plural: 'Swordsmen', short: 'Sword', cls: C.Light, hp: 95, cost: 65, time: 160, supply: 1,
+    speed: 62, radius: t(0.3), sight: 8, range: t(0.55), dmg: 9, cooldown: 8, vs: [100, 60, 0, 60], melee: true, madeAt: K.Garrison,
+  },
+  [K.Archer]: {
+    ...base, kind: K.Archer, name: 'Archer', plural: 'Archers', short: 'Archer', cls: C.Light, hp: 40, cost: 60, time: 150, supply: 1,
+    speed: 60, radius: t(0.3), sight: 9, range: t(6), dmg: 7, cooldown: 9, vs: [100, 50, 80, 50], madeAt: K.Garrison,
+  },
+  [K.Pikeman]: {
+    ...base, kind: K.Pikeman, name: 'Pikeman', plural: 'Pikemen', short: 'Pike', cls: C.Light, hp: 80, cost: 75, time: 170, supply: 1,
+    speed: 58, radius: t(0.32), sight: 8, range: t(1.1), dmg: 20, cooldown: 14, vs: [50, 180, 0, 150], melee: true, madeAt: K.Garrison,
+  },
+  [K.Knight]: {
+    ...base, kind: K.Knight, name: 'Knight', plural: 'Knights', short: 'Knight', cls: C.Armoured, hp: 300, cost: 150, gas: 100, time: 280, supply: 3,
+    speed: 84, radius: t(0.46), sight: 9, range: t(0.7), dmg: 24, cooldown: 11, vs: [120, 80, 0, 80], melee: true, charge: 40, madeAt: K.Stable,
+  },
+  [K.Catapult]: {
+    ...base, kind: K.Catapult, name: 'Catapult', plural: 'Catapults', short: 'Catapult', cls: C.Light, hp: 110, cost: 150, gas: 100, time: 320, supply: 3,
+    speed: 40, radius: t(0.44), sight: 11, range: t(11.5), minRange: t(5), dmg: 40, cooldown: 36, vs: [100, 50, 0, 180], splash: t(1.2), setup: 24,
+    madeAt: K.Workshop,
+  },
+  [K.Dragon]: {
+    ...base, kind: K.Dragon, name: 'Dragon', plural: 'Dragons', short: 'Dragon', cls: C.Air, hp: 420, cost: 275, gas: 250, time: 420, supply: 6,
+    speed: 84, radius: t(0.6), sight: 10, range: t(2.2), dmg: 26, cooldown: 10, vs: [100, 90, 100, 70], splash: t(1), air: true, madeAt: K.Lair,
+  },
+  // ---------------------------------------------------------------- Castle Knights buildings
+  // A Castle has arrow slits: it shoots for itself, half as hard as a Bastion, so a base is never quite undefended.
+  [K.Castle]: {
+    ...base, kind: K.Castle, name: 'Castle', plural: 'Castles', short: 'Castle', cls: C.Structure, hp: 1300, cost: 450, time: 480, supply: 0,
+    radius: t(2), sight: 10, range: t(6), dmg: 8, cooldown: 9, vs: [100, 60, 100, 100], size: 4, provides: 40, building: true,
+  },
+  [K.Mill]: {
+    ...base, kind: K.Mill, name: 'Mill', plural: 'Mills', short: 'Mill', cls: C.Structure, hp: 400, cost: 75, time: 200, supply: 0,
+    radius: t(1), sight: 6, size: 2, building: true,
+  },
+  [K.Garrison]: {
+    ...base, kind: K.Garrison, name: 'Garrison', plural: 'Garrisons', short: 'Garrison', cls: C.Structure, hp: 600, cost: 150, time: 300, supply: 0,
+    radius: t(1.5), sight: 8, size: 3, building: true,
+  },
+  [K.Stable]: {
+    ...base, kind: K.Stable, name: 'Stable', plural: 'Stables', short: 'Stable', cls: C.Structure, hp: 650, cost: 200, gas: 100, time: 350, supply: 0,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Garrison], building: true, tier: 2,
+  },
+  [K.Workshop]: {
+    ...base, kind: K.Workshop, name: 'Workshop', plural: 'Workshops', short: 'Workshop', cls: C.Structure, hp: 600, cost: 150, gas: 100, time: 350, supply: 0,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Garrison], building: true, tier: 2,
+  },
+  [K.Smithy]: {
+    ...base, kind: K.Smithy, name: 'Smithy', plural: 'Smithies', short: 'Smithy', cls: C.Structure, hp: 600, cost: 150, gas: 75, time: 300, supply: 0,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Garrison], building: true,
+  },
+  [K.Lair]: {
+    ...base, kind: K.Lair, name: "Dragon's Lair", plural: "Dragon's Lairs", short: 'Lair', cls: C.Structure, hp: 750, cost: 250, gas: 250, time: 420, supply: 0,
+    radius: t(1.5), sight: 8, size: 3, needs: [K.Stable, K.Smithy], building: true, tier: 3,
+  },
+  [K.Bastion]: {
+    ...base, kind: K.Bastion, name: 'Bastion', plural: 'Bastions', short: 'Bastion', cls: C.Structure, hp: 320, cost: 110, time: 220, supply: 0,
+    radius: t(1), sight: 9, range: t(6.5), dmg: 14, cooldown: 8, vs: [100, 60, 100, 100], size: 2, needs: [K.Garrison], building: true,
+  },
   // ---------------------------------------------------------------- neutral
   [K.Pile]: {
     ...base, kind: K.Pile, name: 'Blocks', plural: 'Blocks', short: 'Blocks', cls: C.Structure, hp: 1, cost: 0, time: 0, supply: 0,
@@ -191,6 +257,12 @@ export const DEFS: Record<number, Def> = {
   [K.Alpha]: {
     ...base, kind: K.Alpha, name: 'Alpha', plural: 'Alphas', short: 'Alpha', cls: C.Armoured, hp: 1000, cost: 0, time: 0, supply: 0,
     speed: 84, radius: t(0.44), sight: 10, range: t(0.7), dmg: 30, cooldown: 9, vs: [100, 110, 0, 110], melee: true, charge: 30, hero: true,
+  },
+  // The Castle Knights' hero. These are a Frenzy hero's proportions, kept for the day it has a round of its own:
+  // in Classic it leads an army on `LEADERS`' numbers, like the other two.
+  [K.Champion]: {
+    ...base, kind: K.Champion, name: 'Champion', plural: 'Champions', short: 'Champion', cls: C.Armoured, hp: 900, cost: 0, time: 0, supply: 0,
+    speed: 76, radius: t(0.4), sight: 10, range: t(0.7), dmg: 28, cooldown: 9, vs: [100, 110, 0, 110], melee: true, charge: 20, hero: true,
   },
   // ---------------------------------------------------------------- Frenzy's own
   // The Green Army's free unit in Frenzy: a foot soldier with a fixed bayonet. Tougher than a Trooper and
@@ -271,19 +343,36 @@ export const DEFS: Record<number, Def> = {
   [K.Teeth]: study(K.Teeth, 'Sharp Teeth', 'Teeth', K.Den, [], 50, 150, 600, 2),
   [K.Jaws]: study(K.Jaws, 'Great Jaws', 'Jaws', K.Cave, [], 100, 250, 900, 3),
   [K.Talons]: study(K.Talons, 'Talons', 'Talons', K.Roost, [], 100, 250, 900, 3),
+  // ---------------------------------------------------------------- the Castle Knights' research
+  [K.Blades]: study(K.Blades, 'Blades', 'Blades', K.Smithy, [], 150, 150, 600, 1, 3),
+  [K.Mail]: study(K.Mail, 'Mail', 'Mail', K.Smithy, [], 150, 150, 600, 1, 3),
+  [K.TierK]: study(K.TierK, 'Tier', 'Tier', K.Castle, [K.Garrison], 150, 50, 350, 1, 2),
+  [K.Stonework]: study(K.Stonework, 'Stonework', 'Stone', K.Smithy, [], 50, 150, 600),
+  [K.Longbows]: study(K.Longbows, 'Longbows', 'Longbows', K.Garrison, [K.Smithy], 50, 150, 600),
+  [K.Shields]: study(K.Shields, 'Shields', 'Shields', K.Garrison, [K.Smithy], 50, 150, 600),
+  [K.Handcarts]: study(K.Handcarts, 'Handcarts', 'Carts', K.Castle, [K.Smithy], 100, 150, 700, 2),
+  [K.Lances]: study(K.Lances, 'Lances', 'Lances', K.Stable, [K.Smithy], 75, 175, 700, 2),
+  [K.Oxen]: study(K.Oxen, 'Draught Oxen', 'Oxen', K.Workshop, [], 75, 175, 700, 2),
+  [K.Fletching]: study(K.Fletching, 'Fletching', 'Fletching', K.Garrison, [], 50, 150, 600, 2),
+  [K.Whetstones]: study(K.Whetstones, 'Whetstones', 'Whetstone', K.Garrison, [], 50, 150, 600, 2),
+  [K.Healers]: study(K.Healers, 'Healers', 'Healers', K.Castle, [], 100, 250, 900, 3),
+  [K.Barding]: study(K.Barding, 'Barding', 'Barding', K.Stable, [], 100, 250, 900, 3),
+  [K.Dragonfire]: study(K.Dragonfire, 'Dragonfire', 'Fire', K.Lair, [], 100, 250, 900, 3),
 };
 
 export const def = (kind: number): Def => DEFS[kind]!;
 
 /** Classic's research: studied at a building, like a unit is trained. (Muster and the rest are Frenzy's own, bought on the spot.) */
-export const isResearch = (kind: number): boolean => (kind >= K.Weapons && kind <= K.Hide) || (kind >= K.LongRifles && kind <= K.Talons);
+export const isResearch = (kind: number): boolean => (kind >= K.Weapons && kind <= K.Hide) || (kind >= K.LongRifles && kind <= K.Dragonfire);
+/** Weapons and Armour by any faction's names: the two research items with three levels, kept in `pl.weapons` and `pl.armour`. */
+export const isArms = (kind: number): boolean => (kind >= K.Weapons && kind <= K.Hide) || kind === K.Blades || kind === K.Mail;
 /** A side's tier itself, as a research item. */
-export const isTier = (kind: number): boolean => kind === K.TierG || kind === K.TierD;
+export const isTier = (kind: number): boolean => kind === K.TierG || kind === K.TierD || kind === K.TierK;
 /** Which of a player's two research levels an item raises. */
-export const researchOf = (kind: number): 'weapons' | 'armour' => (kind === K.Weapons || kind === K.Claws ? 'weapons' : 'armour');
+export const researchOf = (kind: number): 'weapons' | 'armour' => (kind === K.Weapons || kind === K.Claws || kind === K.Blades ? 'weapons' : 'armour');
 /** How far a player has taken a research item: Weapons and Armour (Claws and Hide) 0 to 3, the rest 0 or 1. */
 export const techLevel = (pl: { weapons: number; armour: number; tech: readonly number[] }, kind: number): number =>
-  kind >= K.Weapons && kind <= K.Hide ? pl[researchOf(kind)] : pl.tech[kind - 100] ?? 0;
+  isArms(kind) ? pl[researchOf(kind)] : pl.tech[kind - 100] ?? 0;
 /** A side's tier, 1 to 3. */
 export const tierOf = (pl: { faction: Faction; weapons: number; armour: number; tech: readonly number[] }): number => 1 + techLevel(pl, FACTIONS[pl.faction].tier);
 
@@ -304,6 +393,7 @@ export interface TechEffect {
 }
 const GREEN_ARMY: Kind[] = [K.Worker, K.Trooper, K.Lancer, K.Runner, K.Tank, K.Mortar, K.Flak, K.Gunship, K.Jugger];
 const DINO_PACK: Kind[] = [K.Gatherer, K.Raptor, K.Spitter, K.Horn, K.Ptero, K.Bronto, K.Rex];
+const KNIGHTS: Kind[] = [K.Peasant, K.Swordsman, K.Archer, K.Pikeman, K.Knight, K.Catapult, K.Dragon];
 export const TECH: Partial<Record<number, TechEffect>> = {
   [K.LongRifles]: { units: [K.Trooper], range: t(1) },
   [K.Helmets]: { units: [K.Trooper, K.Lancer, K.Runner], taken: 10 },
@@ -328,21 +418,33 @@ export const TECH: Partial<Record<number, TechEffect>> = {
   [K.Teeth]: { units: [K.Raptor], dmg: 25 },
   [K.Jaws]: { units: [K.Bronto, K.Rex], dmg: 15 },
   [K.Talons]: { units: [K.Ptero], dmg: 20 },
+  // The Castle Knights'.
+  [K.Stonework]: { units: [K.Bastion], taken: 30, range: t(1) },
+  [K.Longbows]: { units: [K.Archer], range: t(1) },
+  [K.Shields]: { units: [K.Swordsman, K.Pikeman], taken: 10 },
+  [K.Handcarts]: { units: [K.Peasant], carry: 1 },
+  [K.Lances]: { units: [K.Knight], dmg: 20 },
+  [K.Oxen]: { units: [K.Catapult], speed: 20 },
+  [K.Fletching]: { units: [K.Archer], dmg: 15 },
+  [K.Whetstones]: { units: [K.Swordsman, K.Pikeman], dmg: 15 },
+  [K.Healers]: { units: KNIGHTS, mend: 2 },
+  [K.Barding]: { units: [K.Knight], taken: 15 },
+  [K.Dragonfire]: { units: [K.Dragon], dmg: 20 },
 };
 
 /** What a research item does, in a few words, numbers and all: for the Tech tab and the guide. */
 export function techBlurb(kind: number): string {
   switch (kind) {
-    case K.Weapons: case K.Claws: return `Every ${kind === K.Claws ? 'dinosaur' : 'unit'} hits ${RULES.weaponStep}% harder a level`;
-    case K.Armour: case K.Hide: return `Every ${kind === K.Hide ? 'dinosaur' : 'unit'} takes ${RULES.armourStep}% less a level`;
-    case K.TierG: case K.TierD: {
-      const f: Faction = kind === K.TierG ? 'green' : 'dino';
+    case K.Weapons: case K.Claws: case K.Blades: return `Every ${kind === K.Claws ? 'dinosaur' : 'unit'} hits ${RULES.weaponStep}% harder a level`;
+    case K.Armour: case K.Hide: case K.Mail: return `Every ${kind === K.Hide ? 'dinosaur' : 'unit'} takes ${RULES.armourStep}% less a level`;
+    case K.TierG: case K.TierD: case K.TierK: {
+      const f: Faction = kind === K.TierG ? 'green' : kind === K.TierD ? 'dino' : 'knight';
       return `Tier 2 opens ${tierOpens(f, 2)}; tier 3 opens ${tierOpens(f, 3)}. Each brings more to study`;
     }
   }
   const fx = TECH[kind];
   if (!fx) return '';
-  const who = fx.units === GREEN_ARMY ? 'Every unit' : fx.units === DINO_PACK ? 'Every dinosaur' : listOf(fx.units.map((k) => DEFS[k]!.plural));
+  const who = fx.units === GREEN_ARMY || fx.units === KNIGHTS ? 'Every unit' : fx.units === DINO_PACK ? 'Every dinosaur' : listOf(fx.units.map((k) => DEFS[k]!.plural));
   const parts: string[] = [];
   if (fx.range) parts.push(`reach ${Math.round((fx.range / TILE) * 10) / 10} tile${fx.range === TILE ? '' : 's'} further`);
   if (fx.speed) parts.push(`${fx.units.some((k) => DEFS[k]!.air) ? 'fly' : 'move'} ${fx.speed}% faster`);
@@ -367,11 +469,11 @@ const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.s
 export const worth = (kind: number): number => Math.round((DEFS[kind]!.cost + DEFS[kind]!.gas) / DEFS[kind]!.brood);
 
 /** The things every faction has one of, whatever it calls them. */
-export const isWorker = (kind: number): boolean => kind === K.Worker || kind === K.Gatherer;
+export const isWorker = (kind: number): boolean => kind === K.Worker || kind === K.Gatherer || kind === K.Peasant;
 /** A Headquarters or a Nest: where Workers deliver, what gives supply, and what a side must keep one of. */
-export const isHall = (kind: number): boolean => kind === K.HQ || kind === K.Nest;
+export const isHall = (kind: number): boolean => kind === K.HQ || kind === K.Nest || kind === K.Castle;
 /** A Refinery or a Dig: what stands on a battery pack. */
-export const isRefinery = (kind: number): boolean => kind === K.Refinery || kind === K.Dig;
+export const isRefinery = (kind: number): boolean => kind === K.Refinery || kind === K.Dig || kind === K.Mill;
 
 export interface Roster {
   name: string;
@@ -417,8 +519,19 @@ export const FACTIONS: Record<Faction, Roster> = {
     tech: [K.TierD, K.Claws, K.Hide, K.HotRock, K.AcidSpit, K.SwiftFeet, K.BigMouths, K.ThickSkulls, K.WideWings, K.Legs, K.Teeth, K.Mending, K.Jaws, K.Talons],
     frenzy: [K.Raptor, K.Spitter, K.Horn, K.Ptero, K.Bronto, K.Rex],
   },
+  // The third faction (M6 build 4). It has no Frenzy round: Frenzy is on hold (Kyle, Dec 12).
+  knight: {
+    name: 'Castle Knights', hall: K.Castle, worker: K.Peasant, refinery: K.Mill, turret: K.Bastion, lab: K.Smithy, top: K.Lair, first: K.Garrison, tier: K.TierK,
+    buildings: [K.Castle, K.Mill, K.Garrison, K.Stable, K.Workshop, K.Smithy, K.Lair, K.Bastion],
+    units: [K.Peasant, K.Swordsman, K.Archer, K.Pikeman, K.Knight, K.Catapult, K.Dragon],
+    research: [K.Blades, K.Mail], hero: K.Champion,
+    tech: [K.TierK, K.Blades, K.Mail, K.Stonework, K.Longbows, K.Shields, K.Handcarts, K.Lances, K.Oxen, K.Fletching, K.Whetstones, K.Healers, K.Barding, K.Dragonfire],
+    frenzy: [],
+  },
 };
-export const FACTION_LIST: Faction[] = ['green', 'dino'];
+export const FACTION_LIST: Faction[] = ['green', 'dino', 'knight'];
+/** The factions that have a Frenzy round. */
+export const FRENZY_FACTIONS: Faction[] = FACTION_LIST.filter((f) => FACTIONS[f].frenzy.length > 0);
 /** Every kind of unit that fights, both factions. */
 export const FIGHTERS: Kind[] = FACTION_LIST.flatMap((f) => FACTIONS[f].units.filter((k) => !isWorker(k)));
 
@@ -800,6 +913,7 @@ export const GUARDS: readonly (readonly { kind: Kind; ox: number; oy: number }[]
 export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
   [K.Captain]: { hp: 260, dmg: 7 },
   [K.Alpha]: { hp: 300, dmg: 8 },
+  [K.Champion]: { hp: 320, dmg: 8 },
 };
 export const leaderHp = (kind: number, level: number, vitality = 0): number =>
   Math.trunc((Math.trunc(((LEADERS[kind]?.hp ?? DEFS[kind]!.hp) * (100 + RULES.heroHpPer * Math.max(0, level - 1))) / 100) * (100 + SKILLS[SK.vitality].per * vitality)) / 100);

@@ -26,13 +26,13 @@ const HINTS: Hint[] = [
     id: 'workers', mode: 'classic', when: (m) => m.g.tick >= 30,
     text: (m) => dino(m)
       ? 'Your Gatherers bring in Blocks by themselves. Everything hatches from eggs at the Nest: hatch a few more Gatherers from the Hatch tab.'
-      : 'Your Workers bring in Blocks by themselves. Train a few more from the Train tab: a base has work for about a dozen.',
+      : `Your ${def(faction(m).worker).plural} bring in Blocks by themselves. Train a few more from the Train tab: a base has work for about a dozen.`,
   },
   {
     id: 'army', mode: 'classic', when: (m) => mine(m).blocks >= 160 && !hasBuilt(m.g, m.me, faction(m).first),
     text: (m) => dino(m)
       ? 'Time for an army. Build tab: pick the Den, drag its outline onto the nesting ground by your Nest, then Build. A Gatherer walks over and becomes it.'
-      : 'Time for an army. Build tab: pick the Barracks, drag its outline onto the map, then Build.',
+      : `Time for an army. Build tab: pick the ${def(faction(m).first).name}, drag its outline onto the map, then Build.`,
   },
   {
     id: 'groups', mode: 'classic', when: soldiers,

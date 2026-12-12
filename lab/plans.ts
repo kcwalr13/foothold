@@ -11,7 +11,7 @@ const level = Number(process.argv[3] ?? 1);
 const ALL_PAIRS: [Faction, Faction][] = [['green', 'green'], ['dino', 'dino'], ['green', 'dino']];
 // A third argument such as dino-dino plays only that pairing.
 const PAIRS = process.argv[4] ? ALL_PAIRS.filter(([a, b]) => `${a}-${b}` === process.argv[4]) : ALL_PAIRS;
-const LABEL = { green: 'Green Army', dino: 'Dino Pack' } as const;
+const LABEL = { green: 'Green Army', dino: 'Dino Pack', knight: 'Castle Knights' } as const;
 const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : '-').padStart(5);
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 

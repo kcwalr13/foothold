@@ -49,6 +49,8 @@ const SHOPPING: Record<Faction, Record<Bent, Buy[]>> = {
     heavy: [u(K.Spitter), H, u(K.Horn), M, W, A, H, u(K.Rex), M, W, GR, u(K.Bronto), A, M, H, MI, u(K.Ptero)],
     air: [u(K.Spitter), H, M, u(K.Ptero), W, u(K.Horn), A, H, M, W, GR, A, u(K.Rex), M, H, MI, u(K.Bronto)],
   },
+  // The Castle Knights have no Frenzy round.
+  knight: { swarm: [], heavy: [], air: [] },
 };
 /** Once the list is done: Weapons and Armour to the top turn about, the last of Haul, then the hero's own. */
 const AFTER: Buy[] = [W, A, W, A, W, A, W, A, H, H, H, H, TE, MI, GR, TE, MI, GR, TE, MI, GR];

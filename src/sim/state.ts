@@ -431,7 +431,7 @@ export function hash(g: Game): number {
   for (const p of g.players) {
     mix(p.blocks);
     mix(p.gas);
-    mix(p.rally + p.weapons * 8 + p.armour * 64 + (p.faction === 'dino' ? 512 : 0));
+    mix(p.rally + p.weapons * 8 + p.armour * 64 + (p.faction === 'dino' ? 512 : p.faction === 'knight' ? 1024 : 0));
   }
   // Classic's heroes, the fallen ones waiting to come back, and units on special duty: only where there are any.
   for (const e of g.ents) {

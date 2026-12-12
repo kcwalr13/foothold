@@ -11,7 +11,7 @@ const NAMES = ['Easy', 'Normal', 'Hard', 'Brutal'];
 /** Each level against the one below it. */
 const LADDER: [number, number][] = [[1, 0], [2, 1], [3, 2]];
 const FACTIONS: Faction[] = ['green', 'dino'];
-const LABEL = { green: 'Green Army', dino: 'Dino Pack' } as const;
+const LABEL = { green: 'Green Army', dino: 'Dino Pack', knight: 'Castle Knights' } as const;
 const pct = (n: number, d: number) => `${Math.round((100 * n) / d)}%`.padStart(4);
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 

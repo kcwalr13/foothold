@@ -11,6 +11,7 @@ import { Renderer, drawMini } from './render';
 import { clearSaved, loadSaved, saveMatch, type Saved } from './save';
 import { hash, schedule } from '../sim/state';
 import { CLASSIC_MAPS } from '../sim/map';
+import { FACTION_LIST, FRENZY_FACTIONS } from '../sim/data';
 import type { Faction, Mode } from '../sim/types';
 
 declare const __BUILD__: { commit: string; date: string };
@@ -37,7 +38,10 @@ function HintSwitch() {
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Brutal'];
 /** Frenzy's opponents come in two levels so far. */
 const FRENZY_LEVELS = 2;
-const NAMES: Record<Faction, string> = { green: 'Green Army', dino: 'Dino Pack' };
+const NAMES: Record<Faction, string> = { green: 'Green Army', dino: 'Dino Pack', knight: 'Castle Knights' };
+/** A faction by its name in a link or a remembered choice; anything else is the Green Army. */
+const faction = (v: string | null | undefined): Faction => (v === 'dino' || v === 'knight' ? v : 'green');
+const SHORT: Record<Faction, string> = { green: 'Army', dino: 'Dinos', knight: 'Knights' };
 
 interface Choice { mode: Mode; me: Faction; foe: Faction | 'any'; map: string }
 
@@ -46,7 +50,7 @@ function remembered(): Choice {
   try {
     const v = JSON.parse(localStorage.getItem('foothold.sides') ?? '{}') as { mode?: string; me?: string; foe?: string; map?: string };
     return {
-      mode: v.mode === 'frenzy' ? 'frenzy' : 'classic', me: v.me === 'dino' ? 'dino' : 'green', foe: v.foe === 'green' || v.foe === 'dino' ? v.foe : 'any',
+      mode: v.mode === 'frenzy' ? 'frenzy' : 'classic', me: faction(v.me), foe: v.foe === 'green' || v.foe === 'dino' || v.foe === 'knight' ? v.foe : 'any',
       map: CLASSIC_MAPS.some((m) => m.id === v.map) ? v.map! : 'twin',
     };
   } catch {
@@ -166,6 +170,9 @@ function Menu({ onPlay, saved, onResume, note }: { onPlay: (level: number, choic
   const [sides, setSides] = useState(remembered);
   const update = updateReady.value;
   const frenzy = sides.mode === 'frenzy';
+  // The Castle Knights have no Frenzy round: a choice of them stands for Classic and reads as the Green Army's there.
+  const me = frenzy && !FRENZY_FACTIONS.includes(sides.me) ? 'green' : sides.me;
+  const foe = frenzy && sides.foe !== 'any' && !FRENZY_FACTIONS.includes(sides.foe) ? 'any' : sides.foe;
   const choose = (next: Choice) => {
     setSides(next);
     try {
@@ -202,18 +209,18 @@ function Menu({ onPlay, saved, onResume, note }: { onPlay: (level: number, choic
             </div>
             <div class="sides">
               <span class="lbl">You</span>
-              {(['green', 'dino'] as const).map((f) => (
-                <button key={f} class={`chip ${sides.me === f ? 'on' : ''}`} aria-pressed={sides.me === f} aria-label={`Play the ${NAMES[f]}`} onClick={() => choose({ ...sides, me: f })}>{NAMES[f]}</button>
+              {(frenzy ? FRENZY_FACTIONS : FACTION_LIST).map((f) => (
+                <button key={f} class={`chip ${me === f ? 'on' : ''}`} aria-pressed={me === f} aria-label={`Play the ${NAMES[f]}`} onClick={() => choose({ ...sides, me: f })}>{NAMES[f]}</button>
               ))}
               <span class="lbl against">against</span>
-              {(['green', 'dino', 'any'] as const).map((f) => (
-                <button key={f} class={`chip ${sides.foe === f ? 'on' : ''}`} aria-pressed={sides.foe === f} aria-label={f === 'any' ? 'Against either' : `Against the ${NAMES[f]}`} onClick={() => choose({ ...sides, foe: f })}>
-                  {f === 'any' ? 'Either' : f === 'green' ? 'Army' : 'Dinos'}
+              {([...(frenzy ? FRENZY_FACTIONS : FACTION_LIST), 'any'] as (Faction | 'any')[]).map((f) => (
+                <button key={f} class={`chip ${foe === f ? 'on' : ''}`} aria-pressed={foe === f} aria-label={f === 'any' ? 'Against any' : `Against the ${NAMES[f]}`} onClick={() => choose({ ...sides, foe: f })}>
+                  {f === 'any' ? 'Any' : SHORT[f]}
                 </button>
               ))}
             </div>
             <div class="levels">
-              {LEVELS.slice(0, frenzy ? FRENZY_LEVELS : LEVELS.length).map((name, i) => <button key={name} class="chip big" onClick={() => onPlay(i, sides)}>{name}</button>)}
+              {LEVELS.slice(0, frenzy ? FRENZY_LEVELS : LEVELS.length).map((name, i) => <button key={name} class="chip big" onClick={() => onPlay(i, { ...sides, me, foe })}>{name}</button>)}
             </div>
             {!frenzy && <p class="lvlnote">Easy to Hard: the same rules for both sides, a sharper opponent each step. Brutal plays as Hard and collects a quarter more Blocks and Batteries.</p>}
             <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
@@ -285,8 +292,10 @@ interface Session { level: number; seed: number; n: number; choice: Choice; side
  * starts, and again for each rematch: one coin for Classic, a coin a seat for Frenzy.
  */
 function seat(choice: Choice, seed: number): Faction[] {
+  // Frenzy's coin has the two sides it always had; Classic's "Any" is one of three.
   const coin = (i: number): Faction => (choice.foe !== 'any' ? choice.foe : ((seed >> i) & 1) === 0 ? 'green' : 'dino');
-  return choice.mode === 'frenzy' ? [choice.me, coin(0), coin(1), coin(2)] : [choice.me, coin(0)];
+  if (choice.mode === 'frenzy') return [choice.me, coin(0), coin(1), coin(2)];
+  return [choice.me, choice.foe !== 'any' ? choice.foe : FACTION_LIST[seed % FACTION_LIST.length]!];
 }
 
 export function App() {
@@ -300,12 +309,12 @@ export function App() {
     document.addEventListener('pointerdown', tap, true);
     return () => document.removeEventListener('pointerdown', tap, true);
   }, []);
-  const side = (v: string | null): Faction => (v === 'dino' ? 'dino' : 'green');
+  const side = faction;
   const fromLink = (): Session => {
     // A link can start a match directly: ?play=1&seed=7&me=dino&foe=green, and &mode=frenzy for four corners.
     const mode: Mode = params.get('mode') === 'frenzy' ? 'frenzy' : 'classic';
     const foe = params.get('foe');
-    const choice: Choice = { mode, me: side(params.get('me')), foe: foe === 'green' || foe === 'dino' ? foe : mode === 'frenzy' ? 'any' : 'green', map: params.get('map') ?? 'twin' };
+    const choice: Choice = { mode, me: side(params.get('me')), foe: foe === 'green' || foe === 'dino' || foe === 'knight' ? foe : mode === 'frenzy' ? 'any' : 'green', map: params.get('map') ?? 'twin' };
     const seed = Number(params.get('seed') || 7);
     return { level: Number(params.get('play') || 1), seed, n: 0, choice, sides: seat(choice, seed), link: true };
   };

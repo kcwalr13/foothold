@@ -1,6 +1,6 @@
 // One tick of the rules. Players and the computer opponent act only through commands; everything
 // here runs the same on every device given the same commands.
-import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, def, heroDmg, heroPrice, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, def, heroDmg, heroPrice, isArms, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
 import { updateFog } from './fog';
 import { castNow, castOk, frenzyDeaths, frenzyMix, frenzyResearch, frenzyTick, frenzyUnlock } from './frenzy';
 import { dist, isqrt } from './nav';
@@ -1047,7 +1047,7 @@ function production(g: Game): void {
         b.studies.shift();
         b.sprog = 0;
         const next = Math.min(def(kind).levels, level + 1);
-        if (kind <= K.Hide) pl[researchOf(kind)] = next;
+        if (isArms(kind)) pl[researchOf(kind)] = next;
         else {
           pl.tech[kind - 100] = next;
           forgetBoosts(pl);

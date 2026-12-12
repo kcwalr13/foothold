@@ -1,7 +1,7 @@
 // The unit guide: every unit of both factions, its toy in your colour and the opponent's, what it does, what it
 // beats and what beats it, with its numbers read from the game's own data, so the guide can never go stale.
 import { useState } from 'preact/hooks';
-import { ABILITIES, FACTIONS, FRENZY, GUARDS, RULES, SKILLS, SKILL_PICKS, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, isTier, leaderDmg, leaderHp, researchCost, techBlurb } from '../sim/data';
+import { ABILITIES, FACTIONS, FACTION_LIST, FRENZY, FRENZY_FACTIONS, GUARDS, RULES, SKILLS, SKILL_PICKS, UNLOCK, WORK, def, heroDmg, heroHp, heroPrice, isTier, leaderDmg, leaderHp, researchCost, techBlurb } from '../sim/data';
 import { C, K, type Faction, type Kind } from '../sim/types';
 import { toyIcon } from './icons';
 import { UnitIcon } from './Hud';
@@ -37,7 +37,17 @@ const WORDS: Partial<Record<Kind, Words>> = {
   [K.Bronto]: { job: 'Slow, huge wall-breaker with a splash stomp.', beats: 'Buildings and massed light units.', beatenBy: 'Lancers and flyers.' },
   [K.Rex]: { job: 'Late-game heavy that eats vehicles.', beats: 'Anything armoured: Tanks, Juggernauts, Horns.', beatenBy: 'Massed Lancers and flyers.' },
   [K.Alpha]: { job: 'Your hero: teeth, speed, and three abilities.', beats: 'Whatever its abilities catch bunched up.', beatenBy: 'Being caught alone.' },
+  [K.Peasant]: { job: 'Hauls Blocks and Batteries, and puts up buildings.', beats: 'Nothing: keep it out of fights.', beatenBy: 'Raiders: Runners, Gunships, Raptors and Pteros.' },
+  [K.Swordsman]: { job: 'Sturdy foot soldier who fights hand to hand: the front line.', beats: 'Light units it can reach, one for one.', beatenBy: 'Splash, armour, and flyers: it can’t touch them.' },
+  [K.Archer]: { job: 'Long bow that shoots ground and air from behind the line.', beats: 'Flyers and light units.', beatenBy: 'Anything that gets close, and splash.' },
+  [K.Pikeman]: { job: 'Anti-armour foot soldier with a long reach.', beats: 'Tanks, Horns, Knights, Turrets and buildings.', beatenBy: 'Troopers, Raptors and other light units.' },
+  [K.Knight]: { job: 'Armoured rider who charges: fast, and hard to stop.', beats: 'Infantry, Mortars, and Workers.', beatenBy: 'Lancers, Pikemen, Rexes and Gunships.' },
+  [K.Catapult]: { job: 'Long-range splash. Fires only after standing still a moment, and can’t hit what is close.', beats: 'Massed infantry, Turrets and buildings.', beatenBy: 'Anything fast, and flyers.' },
+  [K.Dragon]: { job: 'Late-game flyer that breathes fire over a crowd.', beats: 'Ground armies with little that shoots up.', beatenBy: 'Flak Tracks, Pteros, massed Troopers, Spitters and Archers.' },
 };
+
+/** The faction a unit, building or research item belongs to. */
+const factionOf = (kind: Kind): Faction => FACTION_LIST.find((f) => FACTIONS[f].tech.includes(kind) || FACTIONS[f].hero === kind || FACTIONS[f].units.includes(kind) || FACTIONS[f].buildings.includes(kind)) ?? 'green';
 
 const CLASS: Record<number, string> = { [C.Light]: 'Light', [C.Armoured]: 'Armoured', [C.Air]: 'Air', [C.Structure]: 'Building' };
 const one = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -92,7 +102,7 @@ function TechCard({ kind }: { kind: Kind }) {
   const d = def(kind);
   const tier = isTier(kind);
   const others = d.needs.map((k) => def(k).name);
-  const lab = def(FACTIONS[FACTIONS.green.tech.includes(kind) ? 'green' : 'dino'].lab).name;
+  const lab = def(FACTIONS[factionOf(kind)].lab).name;
   const where = `At the ${def(d.madeAt!).name}${others.length ? `, once you have ${others.map(an).join(' and ')}` : ''}${tier ? `; tier 3 needs ${an(lab)} too` : ''}`;
   const second = researchCost(kind, 1);
   const price = tier ? `Tier 2 for ${d.cost} Blocks · ${d.gas} Batteries · ${seconds(d.time)}; tier 3 for ${second.cost} Blocks · ${second.gas} Batteries · ${seconds(second.time)}`
@@ -129,7 +139,7 @@ function LeaderCard({ kind }: { kind: Kind }) {
         <div class="uline"><b>Levels</b> It learns from enemy soldiers and heroes that fall within {tiles(RULES.heroReach)} of it, and grows tougher with each level. Soldiers aim at it only when there is no soldier nearer to aim at, and every weapon does it its plain harm.</div>
         <div class="uline" data-skills><b>Skills</b> At each level after the first it picks one of two, and keeps them through a fall: {SKILL_PICKS.map(([a, b], n) => `level ${n + 2}, ${SKILLS[a]!.name} or ${SKILLS[b]!.name}`).join('; ')}.</div>
         {SKILLS.map((sk) => <div key={sk.key} class="uline skl"><b>{sk.name}</b> {sk.says}.</div>)}
-        <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[FACTIONS.green.hero === kind ? 'green' : 'dino'].hall).name} with no enemy at its door after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
+        <div class="uline"><b>If it falls</b> It is back at your nearest {def(FACTIONS[factionOf(kind)].hall).name} with no enemy at its door after {seconds(RULES.heroBack + RULES.heroBackPer)}, and {seconds(RULES.heroBackPer)} more for each level past the first, at the level it had.</div>
         <div class="ustats">Health {leaderHp(kind, 1)} at level 1, {leaderHp(kind, top)} at level {top} · {leaderDmg(kind, 1)} every {seconds(d.cooldown)}, {leaderDmg(kind, top)} at level {top}{d.melee ? '' : ` · reach ${tiles(d.range)}`} · speed {one(Math.round(((d.speed * 10) / 256) * 10) / 10)} tiles a second</div>
       </div>
     </div>
@@ -173,7 +183,7 @@ export function UnitGuide({ frenzy, me, onBack }: { frenzy: boolean; me: Faction
       <div class="uhead">
         <h2>Units</h2>
         <div class="utabs" role="group" aria-label="Faction">
-          {(['green', 'dino'] as const).map((f) => (
+          {(frenzy ? FRENZY_FACTIONS : FACTION_LIST).map((f) => (
             <button key={f} class={`chip ${side === f ? 'on' : ''}`} aria-pressed={side === f} onClick={() => setSide(f)}>{FACTIONS[f].name}</button>
           ))}
         </div>
