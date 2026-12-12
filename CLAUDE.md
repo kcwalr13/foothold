@@ -190,7 +190,19 @@ most three taste questions.
     camps and Watchtowers on its own half as errands for an army waiting at home (`ERRAND`: thresholds in
     what the army cost, higher for a Dino Pack). In the app: `chest`, `tin` and the flag in `render.ts`,
     `Hud.flags`, `places()` names camps, `loot`/`flag`/`pay` events in `Match.tick`, `MapCards` in the guide.
-  Still to come: a pick of two skills at each hero level and tech tiers (build 3), Knights and Castle (4).
+  Still to come: Knights and Castle (build 4).
+- M6 build 3, hero skills (Kyle, Dec 12: "Pick between 2 skills at each level"): `SKILLS` and `SKILL_PICKS` in
+  `data.ts`, `e.skills` (how many times each has been picked; kept on `Benched` through a fall), `picksWaiting`,
+  and a `skill` command (`cmdSkill`: army 0 to 2, pick 0 or 1; it runs in the first phase, like an order). The
+  seven picks are fixed pairs in a fixed order (Offence or Defence three times, Logistics or Leadership twice,
+  First aid or Learning, Treasure hunting or Vitality), so a pick is always one tap between two things, and
+  every skill is passive: no ability buttons in Classic (the rule above stands). Where each acts: `aura`
+  (Offence, Defence, and Leadership through `auraReach`), `pl.march` set in `muster` and read by `speedOf`
+  (Logistics: the hero's own army, the hero included), `mend` (First aid), `learnLeader` (Learning),
+  `campsFall` (Treasure hunting) and `leaderHp` (Vitality). The checksum takes skills in only once a hero has
+  one. `Bot` picks at once, by its plan: the first of each pair, the second for Fast expand and Fortress. In
+  the app: `LeaderInfo.picks`, `offer` and `skills`, the `.bar.skill` offer (put off with `Match.skillLater`,
+  back with a tap on the army's card), the star on the card, the organiser's line and the guide's.
 - Units are commanded as groups (0 to 3). Classic has no single-unit selection and no activated abilities;
   do not add them without Kyle. Frenzy's hero is the one exception, and Kyle's call: it is the only member
   of group `FRENZY.heroGroup` (nothing can join it), and its abilities are `cast` commands.
@@ -206,16 +218,27 @@ most three taste questions.
   `melee` units must touch their target and gain no range from high ground; `charge` is extra speed while
   closing; `raider` units go for Workers first. Claws and Hide are Weapons and Armour by another name
   (`researchOf`).
-- Classic's research (Kyle asked for more upgrade paths, Nov 17): `FACTIONS[f].tech` is the Tech tab, nine a
-  faction (`FACTIONS[f].research` stays Weapons and Armour, all Frenzy sells). Each item is a `Def` with
-  `madeAt` (where it is studied), `needs` and `levels`; Weapons and Armour (Claws and Hide) have three, the
-  third waiting for `FACTIONS[f].top` (Heavy Works, a Great Cave); the other seven one, kept in `pl.tech[kind -
-  100]` (`techLevel` reads either). What they do is data, `TECH` in `data.ts` (range, speed, dmg, taken, carry,
-  mend, for the units named), summed per side and kind by `boost()` in `src/sim/tech.ts` and read in `reach`,
-  `speedOf`, `damage`, a Worker's load and `mend()`; call `forgetBoosts(pl)` after changing `pl.tech` by hand.
-  Research goes in a building's own queue (`studies`, `sprog`), beside what it trains; `researchBlock` says why
-  not, for the sim, the panel and the opponent alike (`View.researchWhy`). A Frenzy round has none of it, and
-  the checksum takes research in only where a side has some, so Frenzy's is unchanged.
+- Classic's research (Kyle asked for more upgrade paths, Nov 17; tiers and eight more items in M6 build 3):
+  `FACTIONS[f].tech` is the Tech tab, fourteen a faction: the tier first, then thirteen items
+  (`FACTIONS[f].research` stays Weapons and Armour, all Frenzy sells). Each item is a `Def` with `madeAt`
+  (where it is studied), `needs`, `levels` and `tier`; Weapons and Armour (Claws and Hide) have three levels, a
+  level a tier; the rest one, kept in `pl.tech[kind - 100]` (`techLevel` reads either). What they do is data,
+  `TECH` in `data.ts` (range, speed, dmg, taken, carry, mend, for the units named), summed per side and kind by
+  `boost()` in `src/sim/tech.ts` and read in `reach`, `speedOf`, `damage`, a Worker's load and `mend()`; call
+  `forgetBoosts(pl)` after changing `pl.tech` by hand. Research goes in a building's own queue (`studies`,
+  `sprog`), beside what it trains; `researchBlock` says why not, for the sim, the panel and the opponent alike
+  (`View.researchWhy`). A Frenzy round has none of it, and the checksum takes research in only where a side has
+  some, so Frenzy's is unchanged.
+- Tiers (M6 build 3, Classic only): a side's tier is 1 to 3 (`tierOf(pl)`), raised by studying
+  `FACTIONS[f].tier` (`K.TierG`, `K.TierD`: a research item with two levels, kept in `pl.tech` like any other)
+  at a Headquarters once the first army building stands; the third also waits for the research building
+  (`researchBlock`). `Def.tier` is what a building or research item waits for: Factory, Airfield, Wallow and
+  Roost tier 2, Heavy Works and the Great Cave tier 3 (`buildBlock` says so, for the sim, the panel and
+  `View.tier`). Units are gated only through their buildings. The Tech tab shows a page a tier (`ResearchInfo.tier`,
+  the tier's own button first, a pager last; no more than seven items to a tier, which a test checks), and a
+  Headquarters wears its side's tier as stars (`render.ts`). `Bot` studies a tier a little ahead of the next
+  building on its path that waits for it (`tierDue`, `tierCost`, saved for like a building). In Frenzy
+  `View.tier` is 3 and nothing waits.
 - Supply tops out at `RULES.supplyMax`, 200: five halls at 40 (Kyle's call, Nov 17). Spare Workers are
   recycled (Kyle asked for a way, Nov 17): a `recycle` command with a count; the rules pick the ones with least
   to do (idle, then at a crowded pile, then on Blocks, then on Batteries; never a builder), set them
