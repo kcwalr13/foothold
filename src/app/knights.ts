@@ -404,8 +404,9 @@ function paintBuilding(p: Pen, t: Team, kind: number): void {
       p.l(WOOD_DARK, 0.06, [-1.1, 0.36, -1.1, 1.1, 1.1, 1.1, 1.1, 0.36]).l(WOOD, 0.025, [-1.1, 0.36, -1.1, 1.1, 1.1, 1.1, 1.1, 0.36]);
       for (const fx of [-1.1, -0.55, 0, 0.55, 1.1]) p.o(WOOD_DARK, fx, 1.1, 0.06);
       // A horseshoe, big enough to read from across the table.
-      p.r(t.ink, 0.17, 0, 0.56, 0.3, Math.PI * 0.2, Math.PI * 1.8 - Math.PI).r(IVORY, 0.09, 0, 0.56, 0.3, Math.PI * 0.2, Math.PI * 0.8);
-      p.r(t.ink, 0.17, 0, 0.62, 0.3, Math.PI * 1.15, Math.PI * 1.85).r(IVORY, 0.09, 0, 0.62, 0.3, Math.PI * 1.15, Math.PI * 1.85);
+      p.l(t.ink, 0.17, [-0.28, 0.4, -0.28, 0.58]).l(t.ink, 0.17, [0.28, 0.4, 0.28, 0.58]).r(t.ink, 0.17, 0, 0.58, 0.28, 0, Math.PI);
+      p.l(IVORY, 0.09, [-0.28, 0.4, -0.28, 0.58]).l(IVORY, 0.09, [0.28, 0.4, 0.28, 0.58]).r(IVORY, 0.09, 0, 0.58, 0.28, 0, Math.PI);
+      for (const a of [0.5, 1.2, 1.94, 2.64]) p.o(t.ink, Math.cos(a) * 0.28, 0.58 + Math.sin(a) * 0.28, 0.022);
       break;
     }
     case K.Workshop: {

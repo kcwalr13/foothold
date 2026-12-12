@@ -170,12 +170,12 @@ export const DEFS: Record<number, Def> = {
     speed: 62, radius: t(0.3), sight: 8, range: t(0.55), dmg: 9, cooldown: 8, vs: [100, 60, 0, 60], melee: true, madeAt: K.Garrison,
   },
   [K.Archer]: {
-    ...base, kind: K.Archer, name: 'Archer', plural: 'Archers', short: 'Archer', cls: C.Light, hp: 40, cost: 60, time: 150, supply: 1,
-    speed: 60, radius: t(0.3), sight: 9, range: t(6), dmg: 7, cooldown: 9, vs: [100, 50, 80, 50], madeAt: K.Garrison,
+    ...base, kind: K.Archer, name: 'Archer', plural: 'Archers', short: 'Archer', cls: C.Light, hp: 40, cost: 55, time: 150, supply: 1,
+    speed: 60, radius: t(0.3), sight: 9, range: t(6), dmg: 7, cooldown: 8, vs: [100, 50, 80, 50], madeAt: K.Garrison,
   },
   [K.Pikeman]: {
-    ...base, kind: K.Pikeman, name: 'Pikeman', plural: 'Pikemen', short: 'Pike', cls: C.Light, hp: 80, cost: 75, time: 170, supply: 1,
-    speed: 58, radius: t(0.32), sight: 8, range: t(1.1), dmg: 20, cooldown: 14, vs: [50, 180, 0, 150], melee: true, madeAt: K.Garrison,
+    ...base, kind: K.Pikeman, name: 'Pikeman', plural: 'Pikemen', short: 'Pike', cls: C.Light, hp: 95, cost: 75, time: 170, supply: 1,
+    speed: 58, radius: t(0.32), sight: 8, range: t(1.1), dmg: 20, cooldown: 14, vs: [50, 190, 0, 150], melee: true, charge: 30, madeAt: K.Garrison,
   },
   [K.Knight]: {
     ...base, kind: K.Knight, name: 'Knight', plural: 'Knights', short: 'Knight', cls: C.Armoured, hp: 300, cost: 150, gas: 100, time: 280, supply: 3,
@@ -187,8 +187,8 @@ export const DEFS: Record<number, Def> = {
     madeAt: K.Workshop,
   },
   [K.Dragon]: {
-    ...base, kind: K.Dragon, name: 'Dragon', plural: 'Dragons', short: 'Dragon', cls: C.Air, hp: 420, cost: 275, gas: 250, time: 420, supply: 6,
-    speed: 84, radius: t(0.6), sight: 10, range: t(2.2), dmg: 26, cooldown: 10, vs: [100, 90, 100, 70], splash: t(1), air: true, madeAt: K.Lair,
+    ...base, kind: K.Dragon, name: 'Dragon', plural: 'Dragons', short: 'Dragon', cls: C.Air, hp: 330, cost: 275, gas: 250, time: 420, supply: 6,
+    speed: 84, radius: t(0.6), sight: 10, range: t(2.2), dmg: 18, cooldown: 10, vs: [100, 90, 80, 70], splash: t(0.8), air: true, madeAt: K.Lair,
   },
   // ---------------------------------------------------------------- Castle Knights buildings
   // A Castle has arrow slits: it shoots for itself, half as hard as a Bastion, so a base is never quite undefended.

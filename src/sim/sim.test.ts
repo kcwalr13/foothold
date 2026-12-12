@@ -3,13 +3,13 @@ import { fight } from '../../lab/arena';
 import { firstBreak, seatSwap } from '../../lab/fair';
 import { playMatch } from '../../lab/match';
 import { Bot } from '../ai/bot';
-import { DEFS, FACTIONS, RULES, SK, SKILLS, SKILL_PICKS, TECH, def, isHall, leaderHp, picksWaiting, researchCost, skill, techBlurb, techLevel, tierOf, worth } from './data';
+import { DEFS, FACTIONS, FACTION_LIST, FRENZY_FACTIONS, LEADERS, RULES, SK, SKILLS, SKILL_PICKS, TECH, def, isHall, leaderHp, picksWaiting, researchCost, skill, techBlurb, techLevel, tierOf, worth } from './data';
 import { CLASSIC_MAPS, classicMap, twinRidges } from './map';
 import { buildBlock, canPlace, createGame, hash, maxHp, researchBlock, schedule, spawn, tileIndex, visibleTo } from './state';
 import { step } from './step';
 import { makeView, power } from './view';
 import { boost, forgetBoosts, speedOf } from './tech';
-import { K, O, TILE, W, type Entity, type Kind, type Player } from './types';
+import { K, O, TILE, W, type Entity, type Faction, type Kind, type Player } from './types';
 
 const run = (g: ReturnType<typeof createGame>, n: number) => { for (let i = 0; i < n; i++) step(g); };
 
@@ -309,7 +309,7 @@ describe('Batteries', () => {
 });
 
 describe('supply, recycling and the late game', () => {
-  const rich = (factions: ['green' | 'dino', 'green' | 'dino'] = ['green', 'green']) => {
+  const rich = (factions: [Faction, Faction] = ['green', 'green']) => {
     const g = createGame(1, undefined, factions);
     g.players[0]!.blocks = 20000;
     g.players[0]!.gas = 20000;
@@ -382,7 +382,7 @@ describe('supply, recycling and the late game', () => {
   });
 
   it('the Tech tab has fourteen items a faction, each studied at its own building once what it needs stands', () => {
-    for (const f of ['green', 'dino'] as const) {
+    for (const f of FACTION_LIST) {
       expect(FACTIONS[f].tech.length).toBe(14);
       expect(FACTIONS[f].tech[0]).toBe(FACTIONS[f].tier);
       // No more than eight to a tier besides the tier itself: a page of the Tech tab holds nine buttons.
@@ -431,7 +431,7 @@ describe('supply, recycling and the late game', () => {
   });
 
   it('a tier is studied at a Headquarters, and opens the buildings and research that wait for it', () => {
-    for (const f of ['green', 'dino'] as const) {
+    for (const f of FACTION_LIST) {
       const g = rich([f, f]);
       const F = FACTIONS[f], pl = g.players[0]!;
       const hall = mine(g, F.hall)[0]!;
@@ -1812,6 +1812,190 @@ describe('the Dino unit table', () => {
   });
 });
 
+describe('the Castle Knights', () => {
+  const knights = (foe: 'green' | 'dino' | 'knight' = 'green') => createGame(1, undefined, ['knight', foe]);
+  const mine = (g: ReturnType<typeof createGame>, kind: number, p = 0) => g.ents.filter((e) => e.owner === p && e.kind === kind);
+  const order = (g: ReturnType<typeof createGame>, cmd: Parameters<typeof schedule>[1]) => { schedule(g, cmd); step(g); };
+  const duel = (a: Kind, na: number, b: Kind, nb: number) => {
+    const r = fight([{ kind: a, n: na }], [{ kind: b, n: nb }]);
+    const s = fight([{ kind: b, n: nb }], [{ kind: a, n: na }]);
+    return r.left[0] > 0 && r.left[1] === 0 && s.left[1] > 0 && s.left[0] === 0;
+  };
+  /** `a` beats `b` when both sides spend the same. */
+  const beats = (a: Kind, b: Kind, budget = 1800) => duel(a, Math.round(budget / worth(a)), b, Math.round(budget / worth(b)));
+
+  it('is a third faction for Classic, with a hero of its own and no Frenzy round', () => {
+    expect(FACTION_LIST).toEqual(['green', 'dino', 'knight']);
+    expect(FRENZY_FACTIONS).toEqual(['green', 'dino']);
+    const F = FACTIONS.knight;
+    expect([F.hall, F.worker, F.refinery, F.turret, F.lab, F.top, F.first, F.hero]).toEqual([K.Castle, K.Peasant, K.Mill, K.Bastion, K.Smithy, K.Lair, K.Garrison, K.Champion]);
+    expect(F.frenzy).toEqual([]);
+    expect(LEADERS[K.Champion]).toBeDefined();
+    // Every kind it has belongs to it alone.
+    for (const k of [...F.units, ...F.buildings, ...F.tech]) for (const o of ['green', 'dino'] as const) {
+      expect([...FACTIONS[o].units, ...FACTIONS[o].buildings, ...FACTIONS[o].tech]).not.toContain(k);
+    }
+  });
+
+  it('starts with a Castle, eight Peasants and a Champion at the head of its first army, and its Peasants haul and build as Workers do', () => {
+    const g = knights();
+    expect([mine(g, K.Castle).length, mine(g, K.Peasant).length, mine(g, K.Champion).length]).toEqual([1, 8, 1]);
+    expect(mine(g, K.Champion)[0]!.lead).toBe(1);
+    expect(maxHp(mine(g, K.Champion)[0]!)).toBe(LEADERS[K.Champion]!.hp);
+    expect(g.players[0]!.supply).toBe(8);
+    expect(g.players[0]!.cap).toBe(def(K.Castle).provides);
+    run(g, 300);
+    // The same income as a Green Army across the map, to the Block.
+    expect(g.players[0]!.blocks).toBe(g.players[1]!.blocks);
+    expect(g.players[0]!.blocks).toBeGreaterThan(200);
+    // A Garrison is put up by a Peasant who walks over, and who goes back to work after.
+    g.players[0]!.blocks = 1000;
+    order(g, { t: 'build', p: 0, kind: K.Garrison, tx: 13, ty: 53 });
+    const site = mine(g, K.Garrison)[0]!;
+    expect(site.built).toBe(false);
+    expect(mine(g, K.Peasant).length).toBe(8);
+    run(g, def(K.Garrison).time + 200);
+    expect(site.built).toBe(true);
+    // Swordsmen, Archers and Pikemen train there; a Knight needs a Stable, and a Stable the second tier.
+    for (const k of [K.Swordsman, K.Archer, K.Pikeman]) schedule(g, { t: 'train', p: 0, kind: k });
+    order(g, { t: 'train', p: 0, kind: K.Knight });
+    expect(g.events.some((e) => e.t === 'refused' && e.why === 'Needs a Stable')).toBe(true);
+    expect(site.queue).toEqual([K.Swordsman, K.Archer, K.Pikeman]);
+    order(g, { t: 'build', p: 0, kind: K.Stable, tx: 17, ty: 53 });
+    expect(g.events.some((e) => e.t === 'refused' && e.why === 'Needs tier 2 first')).toBe(true);
+  });
+
+  it('a Castle shoots for itself: a raider at its Peasants is driven off with no soldier near, and a Bastion hits harder', () => {
+    const g = knights();
+    const castle = mine(g, K.Castle)[0]!;
+    mine(g, K.Champion)[0]!.x += 40 * TILE; // the hero is away with the army
+    const raider = spawn(g, K.Runner, 1, castle.x + 4 * TILE, castle.y - 3 * TILE);
+    raider.mode = O.Hold;
+    const before = raider.hp;
+    run(g, 60);
+    expect(g.events.length).toBeGreaterThanOrEqual(0);
+    expect(raider.hp).toBeLessThan(before);
+    expect(def(K.Castle).dmg).toBeLessThan(def(K.Bastion).dmg);
+    expect(def(K.Castle).range).toBeLessThan(def(K.Bastion).range);
+    // An opponent counts a Castle's arrows as a little defence, not as its price in Turrets.
+    expect(power(castle)).toBeLessThan(power(spawn(g, K.Bastion, 0, castle.x + 6 * TILE, castle.y + 8 * TILE)));
+    expect(power(castle)).toBeGreaterThan(0);
+  });
+
+  it('the foot fight hand to hand and the Pikeman has a long reach; a Knight charges; a Catapult must set up; a Dragon flies and burns a crowd', () => {
+    for (const k of [K.Swordsman, K.Pikeman, K.Knight]) expect(def(k).melee).toBe(true);
+    expect(def(K.Pikeman).range).toBeGreaterThan(def(K.Swordsman).range);
+    expect(def(K.Knight).charge).toBeGreaterThan(0);
+    expect(def(K.Archer).melee).toBe(false);
+    expect(def(K.Archer).vs[2]).toBeGreaterThan(0);
+    expect(def(K.Catapult).setup).toBeGreaterThan(0);
+    expect(def(K.Catapult).minRange).toBeGreaterThan(0);
+    expect([def(K.Dragon).air, def(K.Dragon).splash > 0, def(K.Dragon).vs[2]! > 0]).toEqual([true, true, true]);
+    // A Swordsman out of reach does nothing; next to its target it cuts.
+    const g = createGame(1);
+    const sword = spawn(g, K.Swordsman, 0, 60 * TILE, 40 * TILE), tank = spawn(g, K.Tank, 1, 63 * TILE, 40 * TILE);
+    sword.mode = O.Hold;
+    tank.mode = O.Hold;
+    tank.cd = 9999;
+    run(g, 30);
+    expect(tank.hp).toBe(def(K.Tank).hp);
+    sword.x = sword.px = tank.x - def(K.Tank).radius - def(K.Swordsman).radius - 10;
+    run(g, 30);
+    expect(tank.hp).toBeLessThan(def(K.Tank).hp);
+    // A Catapult that has just stopped holds its fire; one that has stood a moment throws, and never at what is close.
+    const h = createGame(1);
+    const cat = spawn(h, K.Catapult, 0, 60 * TILE, 40 * TILE), far = spawn(h, K.Barracks, 1, 70.5 * TILE, 40.5 * TILE), near = spawn(h, K.Trooper, 1, 62 * TILE, 40 * TILE);
+    cat.mode = O.Hold;
+    near.mode = O.Hold;
+    near.cd = 9999;
+    run(h, def(K.Catapult).setup - 2);
+    expect(far.hp).toBe(def(K.Barracks).hp);
+    run(h, 60);
+    expect(far.hp).toBeLessThan(def(K.Barracks).hp);
+    expect(near.hp).toBe(def(K.Trooper).hp);
+  });
+
+  it('the unit table holds: each piece beats what it is for, at equal cost', () => {
+    // Swordsmen beat the light foot that must stand and shoot them, and Pikemen; armour and splash beat Swordsmen.
+    expect(beats(K.Swordsman, K.Trooper)).toBe(true);
+    expect(beats(K.Swordsman, K.Lancer)).toBe(true);
+    expect(beats(K.Swordsman, K.Pikeman)).toBe(true);
+    expect(beats(K.Tank, K.Swordsman)).toBe(true);
+    expect(beats(K.Bronto, K.Swordsman)).toBe(true);
+    // Archers shoot flyers down; whatever reaches them beats them.
+    expect(beats(K.Archer, K.Gunship)).toBe(true);
+    expect(beats(K.Archer, K.Ptero)).toBe(true);
+    expect(beats(K.Archer, K.Dragon)).toBe(true);
+    expect(beats(K.Knight, K.Archer)).toBe(true);
+    expect(beats(K.Tank, K.Archer)).toBe(true);
+    // Pikemen break armour; light units beat Pikemen.
+    expect(beats(K.Pikeman, K.Knight)).toBe(true);
+    expect(beats(K.Pikeman, K.Horn)).toBe(true);
+    expect(beats(K.Pikeman, K.Rex)).toBe(true);
+    expect(beats(K.Trooper, K.Pikeman)).toBe(true);
+    expect(beats(K.Raptor, K.Pikeman)).toBe(true);
+    // Knights run infantry down; what breaks armour beats Knights.
+    expect(beats(K.Knight, K.Trooper)).toBe(true);
+    expect(beats(K.Knight, K.Raptor)).toBe(true);
+    expect(beats(K.Knight, K.Spitter)).toBe(true);
+    expect(beats(K.Lancer, K.Knight)).toBe(true);
+    expect(beats(K.Rex, K.Knight)).toBe(true);
+    // A Dragon beats whatever can't shoot up, and loses to what is made to.
+    expect(beats(K.Dragon, K.Tank)).toBe(true);
+    expect(beats(K.Dragon, K.Rex)).toBe(true);
+    expect(beats(K.Flak, K.Dragon)).toBe(true);
+    expect(beats(K.Trooper, K.Dragon)).toBe(true);
+    expect(beats(K.Spitter, K.Dragon)).toBe(true);
+  });
+
+  it('its research does what it says, and a hero levels and picks skills like any other', () => {
+    const g = knights('dino');
+    const on = (k: Kind) => { g.players[0]!.tech[k - 100] = 1; forgetBoosts(g.players[0]!); };
+    for (const k of [K.Stonework, K.Longbows, K.Shields, K.Handcarts, K.Lances, K.Oxen, K.Fletching, K.Whetstones, K.Healers, K.Barding, K.Dragonfire]) on(k);
+    expect([boost(g, 0, K.Bastion).taken, boost(g, 0, K.Bastion).range, boost(g, 0, K.Archer).range, boost(g, 0, K.Archer).dmg]).toEqual([30, TILE, TILE, 15]);
+    expect([boost(g, 0, K.Swordsman).taken, boost(g, 0, K.Swordsman).dmg, boost(g, 0, K.Pikeman).dmg, boost(g, 0, K.Peasant).carry]).toEqual([10, 15, 15, 1]);
+    expect([boost(g, 0, K.Knight).dmg, boost(g, 0, K.Knight).taken, boost(g, 0, K.Catapult).speed, boost(g, 0, K.Dragon).dmg, boost(g, 0, K.Swordsman).mend]).toEqual([20, 15, 20, 20, 2]);
+    // Blades and Mail are its Weapons and Armour: three levels, a level a tier, kept where the others' are.
+    const lab = spawn(g, K.Smithy, 0, 14.5 * TILE, 54.5 * TILE);
+    g.players[0]!.blocks = g.players[0]!.gas = 5000;
+    schedule(g, { t: 'research', p: 0, kind: K.Blades });
+    run(g, researchCost(K.Blades, 0).time + 3);
+    expect(g.players[0]!.weapons).toBe(1);
+    expect(researchBlock(g, 0, K.Blades)).toBe('Level 2 needs tier 2');
+    expect(lab.studies).toEqual([]);
+    const hero = mine(g, K.Champion)[0]!;
+    hero.lvl = 2;
+    schedule(g, { t: 'skill', p: 0, army: 0, pick: 0 });
+    run(g, 2);
+    expect(skill(hero, SK.offence)).toBe(1);
+  });
+
+  it('the opponent plays it: a tier, a Stable and Knights on the field inside eight minutes, and a match it can win or lose', () => {
+    const g = createGame(5, undefined, ['knight', 'green']);
+    const bots = [new Bot(0, 5, { scheme: 'armour', faction: 'knight', foe: 'green' }), new Bot(1, 6, { scheme: 'expand', faction: 'green', foe: 'knight' })];
+    let knightsSeen = 0;
+    while (g.winner === -1 && g.tick < 4800) {
+      for (const b of bots) for (const c of b.think(makeView(g, b.p))) schedule(g, c);
+      step(g);
+      knightsSeen = Math.max(knightsSeen, mine(g, K.Knight).length);
+    }
+    expect(tierOf(g.players[0]!)).toBeGreaterThanOrEqual(2);
+    expect(knightsSeen).toBeGreaterThan(0);
+    expect(g.ents.filter((e) => e.owner === 0 && [K.Swordsman, K.Archer, K.Pikeman].includes(e.kind as never)).length + g.players[0]!.stats.lostUnits).toBeGreaterThan(10);
+  });
+
+  it('is fair to both sides: a Castle Knights mirror stays a mirror, and a match against each other faction is the same with the seats swapped', () => {
+    for (const scheme of ['armour', 'rush'] as const) {
+      const r = firstBreak(scheme, 5000, 99, 'knight');
+      expect(r.tick < 0 ? 'a mirror' : `${scheme} breaks at tick ${r.tick}: ${r.detail.join('; ')}`).toBe('a mirror');
+    }
+    for (const foe of ['green', 'dino'] as const) {
+      const r = seatSwap({ scheme: 'raider', dice: 1006 }, { scheme: 'armour', dice: 2006 }, 6, 5000, 'knight', foe);
+      expect(r.tick < 0 ? 'the same match' : `against ${foe} differs at tick ${r.tick}: ${r.detail.join('; ')}`).toBe('the same match');
+    }
+  });
+});
+
 describe('fair to both sides', () => {
   it('a fight between two mirrored armies is a mirror to the last shot, whichever side was made first', () => {
     for (const first of [0, 1]) {
@@ -1995,7 +2179,7 @@ describe('determinism', () => {
 describe('content', () => {
   it('every unit has a place to be trained and sane numbers', () => {
     for (const d of Object.values(DEFS)) expect(d.hp).toBeGreaterThan(0);
-    for (const f of [FACTIONS.green, FACTIONS.dino]) {
+    for (const f of FACTION_LIST.map((x) => FACTIONS[x])) {
       for (const k of f.units) {
         const d = def(k);
         expect(d.building).toBe(false);
@@ -2005,7 +2189,7 @@ describe('content', () => {
         expect(d.short.length).toBeLessThanOrEqual(8);
         for (const need of d.needs) expect(f.buildings).toContain(need);
         // Everything that fights can be hurt by something, in its own faction and in the other.
-        for (const foe of [FACTIONS.green, FACTIONS.dino]) {
+        for (const foe of FACTION_LIST.map((x) => FACTIONS[x])) {
           expect(foe.units.some((o) => def(o).vs[d.cls]! > 0 && def(o).range > 0)).toBe(true);
         }
       }
@@ -2021,6 +2205,7 @@ describe('content', () => {
     }
     expect(FACTIONS.green.units.length).toBe(9);
     expect(FACTIONS.dino.units.length).toBe(7);
+    expect(FACTIONS.knight.units.length).toBe(7);
     expect(RULES.groups).toBe(4);
   });
 });

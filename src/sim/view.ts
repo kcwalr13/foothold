@@ -1,6 +1,6 @@
 // What one player is allowed to know. The computer opponent reads the match only through this,
 // so it plays under the same fog of war as a person.
-import { def, isWorker, leaderHp, RULES, SK, skill, tierOf, worth } from './data';
+import { def, isHall, isWorker, leaderHp, RULES, SK, skill, tierOf, worth } from './data';
 import { canPlace, onLayer, researchBlock, visibleTo, type Game } from './state';
 import { K, type Camp, type Entity, type Faction, type GameMap, type Ghost, type GroupState, type Kind, type Mode } from './types';
 
@@ -98,7 +98,8 @@ export function makeView(g: Game, p: number): View {
 /** Rough fighting worth of a unit or Turret, used by bots to size up a fight. */
 export function power(e: Entity): number {
   const d = def(e.kind);
-  if (d.building) return d.range > 0 && e.built ? Math.round((d.cost * 2.6 * e.hp) / d.hp) : 0;
+  // A hall that shoots (a Castle) counts for the little its arrows are worth, not for its price in Turrets.
+  if (d.building) return d.range > 0 && e.built ? Math.round(((isHall(e.kind) ? 60 : d.cost) * 2.6 * e.hp) / d.hp) : 0;
   if (isWorker(e.kind) || e.kind === K.Egg) return 0;
   // A Classic hero costs nothing, but it is no small thing to meet: about five Troopers' worth, and more with each level.
   if (e.lead > 0) return Math.round(((RULES.heroPower + RULES.heroPowerPer * e.lvl) * e.hp) / leaderHp(e.kind, e.lvl, skill(e, SK.vitality)));
