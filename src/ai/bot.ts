@@ -195,7 +195,7 @@ const KNIGHT_PATHS: Record<Tech, Step[]> = {
     { kind: K.Stable, refineries: 3, after: 0 },
   ],
   armour: [
-    { kind: K.Stable, refineries: 1, after: 1200 },
+    { kind: K.Stable, refineries: 1, after: 1500 },
     { kind: K.Stable, refineries: 2, after: 2400 },
     { kind: K.Smithy, refineries: 1, after: 3300, bases: 2 },
     { kind: K.Workshop, refineries: 2, after: 0 },
@@ -615,9 +615,7 @@ export class Bot {
         expand = hqs.length === 1 && t > 1800;
       } else if (hqs.length === 1) {
         if (this.plan === 'greedy') expand = true;
-        // (The Castle Knights put their first Stable down before their second Castle: Knights hold what Castles take.)
-        else if (this.plan === 'standard') expand = rax.length >= raxOpen && (armyValue >= (dino ? 400 : 300) || t > 1800) && (!exposed0 || t > 3000)
-          && (!knight || this.foe === 'dino' || this.level === 0 || factories.length > 0 || t > 3000);
+        else if (this.plan === 'standard') expand = rax.length >= raxOpen && (armyValue >= (dino ? 400 : 300) || t > 1800) && (!exposed0 || t > 3000);
         else expand = t > (dino ? 2100 : 2400) || (rax.length >= raxRush && blocks > 500);
       } else if (dino) {
         // More Nests are more eggs as well as more Blocks: the Dino Pack takes its third base sooner, and
@@ -658,7 +656,10 @@ export class Bot {
     // Raider, on the same opening, twice. A Fortress covers its bases twice over, and a Den once more than
     // usual: every Volcano costs it a Gatherer.
     const greedyCover = !trick && this.scheme === 'expand' ? 1 : 2;
-    const cover = (this.plan === 'greedy' ? greedyCover : this.plan === 'standard' ? 1 : t > 1500 ? 1 : 0) + extra + (fortress ? (dino ? 1 : 2) : 0);
+    // The Castle Knights have no fast scout, and a Dino Pack's swarm is on a second base before a Swordsman has
+    // walked out to count it: against eggs they put up one more Bastion without waiting to be shown why.
+    const walls = knight && this.foe === 'dino' && this.level >= 1 && this.plan !== 'rush' && t > 1500 ? 1 : 0;
+    const cover = (this.plan === 'greedy' ? greedyCover : this.plan === 'standard' ? 1 : t > 1500 ? 1 : 0) + Math.max(extra, walls) + (fortress ? (dino ? 1 : 2) : 0);
     const wantsTurret = trick === 'turtle' ? turrets.length < 6
       : !trick && (hqs.length >= 2 || extra > 0 || (this.plan !== 'greedy' && rax.length >= raxRush)) && turrets.length < Math.max(cover, this.level === 2 ? hqs.length - 1 : 0);
     // A Volcano goes on nesting ground: by the natural once a Nest stands there, by the main until then.
@@ -681,8 +682,6 @@ export class Bot {
     const usesGas = techTrick || (!trick && (this.level > 0 || t > 2400));
     const opened = techTrick ? rax.length >= 1
       : this.plan === 'rush' ? rax.length >= raxRush && t > 1300
-        // The Castle Knights' answer to a swarm is behind the second tier: their Mill goes up with the first Garrison.
-        : knight && this.plan === 'standard' && this.foe !== 'dino' ? rax.length >= 1 && t > 700
         : this.plan === 'standard' ? rax.length >= raxRush && (hqs.length >= 2 || t > 2100)
           : hqs.length >= 2 && rax.length >= 1;
     const refineryCap = this.level === 0 ? 1 : 4;
@@ -1046,7 +1045,7 @@ export class Bot {
         // Pikemen are for armour and walls, and for nothing else: light units cut them down. So their share follows
         // the armour it has seen, and the buildings that make the kinds a Pikeman can catch.
         // Against a Dino Pack the walls are Volcanoes behind a swarm, and a Pikeman among Raptors is a Pikeman wasted:
-        // there it is Swordsmen, whose blades catch a pack, three for every Archer.
+        // there Pikemen are only for the armour it has seen.
         const intoSwarm = this.foe === 'dino';
         let pikeShare = enemyTurrets > 0 && !intoSwarm ? Math.min(0.3, 0.1 + 0.05 * enemyTurrets) : 0;
         pikeShare = Math.min(0.55, pikeShare + armShare * 0.9);
@@ -1061,7 +1060,7 @@ export class Bot {
           if (have(K.Pikeman) < Math.floor(foot * pikeShare)) return K.Pikeman;
           if (needUp) return K.Archer;
           // Swordsmen hold the line, three for every two Archers behind them; more Archers the more there is in the air.
-          return have(K.Swordsman) * ((intoSwarm ? 1 : 2) + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
+          return have(K.Swordsman) * (2 + airShare * 6) <= have(K.Archer) * 3 ? K.Swordsman : K.Archer;
         });
       }
     }
