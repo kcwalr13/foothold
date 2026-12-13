@@ -1,4 +1,88 @@
-# Balance report: M6 · The long game, the controls Kyle asked for (Dec 12, evening)
+# Balance report: M6 · The long game, chests and camps (Dec 12, night)
+
+Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. Kyle played
+the builds below and said the camps were worth the fight and the chests were not, and that camps got in the way
+of expansions when they should be objectives of their own. This build answers both, and they are rules, so
+every Classic checksum changed on purpose and everything was measured again. Frenzy is untouched: three rounds
+give the same checksums as before and `lab/fairfrenzy.ts` finds every corner fair.
+
+What changed:
+
+- **Chests.** A small chest holds 350 Blocks and 100 Batteries (150 and none before), a middle one 750 and 350
+  (250 and 150), a big one 1,500 and 750 (500 and 300).
+- **Camps.** No chest stands within 18 tiles of a base site, and a test holds every map to it. Three camps
+  stood too near and moved: Twin Ridges' small camp, from beside the third base out onto the plain; Crossroads'
+  small camp, from beside the Natural to the open ground west of the middle; and Crossroads' Watchtower camp,
+  from the side of its tower that faces the Rich base to the other. The rest already stood clear and stayed.
+- **New units fall in for every side.** Since the controls build a player's new units walk to their army's
+  hero; now the opponent's do too. One rule for everyone.
+- **The Green opponent goes for its first two camps sooner**: with an army worth 450 and 1,200 (600 and 1,500
+  before). With chests this size it can afford to, and it falls behind if it waits.
+
+## The headline: at the limit on Twin Ridges, and the maps have moved apart
+
+| The Dino Pack wins, as the opponent plays both sides, 216 matches each | Builds 2 and 3 | This build |
+|---|---|---|
+| Twin Ridges, the headline's seeds | 52% | **55%** |
+| Twin Ridges, a second set of seeds | 51% | 56% |
+| Three Roads | 53% | 57% |
+| Crossroads | 55% | 49% |
+| Twin Ridges, every plan forced against every other | 61% | 64% |
+| Median length on Twin Ridges, as played | 9:11 | 8:48 |
+
+The target is that neither faction wins more than 55% of the headline: met, with nothing to spare, and the
+second set of seeds sits a point over. Three Roads is two points over the same line and Crossroads has come
+back from it, so across the three maps the Dino Pack wins 54% where it won 53%. Twin Ridges and Three Roads are
+the figures to bring down next.
+
+## What moved it, and what did not
+
+Each row is the headline's 216 matches on Twin Ridges, on the same seeds.
+
+| Tried | The Dino Pack wins |
+|---|---|
+| Builds 2 and 3, as shipped | 52% |
+| The camps moved, the chests filled, new units falling in for every side | 58% |
+| The same with the old, small chests | 58% |
+| The same without the opponent's units falling in | 61% |
+| The same, and the opponent leaves alone any camp more than 30 tiles from its halls | 64% |
+| The Green opponent takes its small camp at 450 | 56% |
+| And its middle camp at 1,200: this build | **55%** |
+
+- **Where a camp stands matters more than what is in it.** Moving one small camp on Twin Ridges was worth six
+  points to the Dino Pack, and the size of the chests nothing. On Three Roads the small camp was tried on the
+  middle road and took the Dino Pack from 53% to 61%, so it went back where it was (57% with the rest of this
+  build). Why the old places suited the Green Army is not pinned down. It was not camps drawing soldiers into
+  fights nobody chose: the harm done to camps that were never taken is small before and after.
+- **Camps help whoever takes them.** An opponent kept from far camps hands them to the Dino Pack, whose early
+  third base is near enough to count as home. So the answer was for the Green opponent to go sooner.
+- **Falling in is worth about three points to the Green Army**, whose reinforcements used to gather where the
+  army had been.
+
+## Camps and chests in play
+
+Between two opponents (72 matches on Twin Ridges): 0.9 of the two small camps are taken a match, the first at
+about 5 minutes; 0.4 of the middle ones, at about 6; the big ones hardly ever. Chests now bring a Green Army 521
+Blocks and Batteries a match and a Dino Pack 354 (244 and 137 before), and flags 104 and 21. The opponent still
+only goes for what is on its own half with an army that has nothing else to do, so a player will mostly find the
+camps standing, and a small chest is now worth nine Troopers where it was worth three.
+
+## The rest of the checks
+
+| Check | This build | Against target |
+|---|---|---|
+| Fair to both sides | 54 mirrors (each plan of each of three factions on each map) stay a mirror for 15 minutes, with the camps in their new places and every side's new units falling in; 27 seat-swapped matches are the same match | Met |
+| The Castle Knights | 46% of 108 against the Green Army (51% before) and 28% of 108 against the Dino Pack (28%) | Met against the Green Army; not met against the Dino Pack, as before |
+| No best plan | Green mirror: Fast expand 88%, Rush 15% (3% before). Dino mirror: Pack hunt 88%, Big nest 70% | Not met, as in M4 |
+| No one-trick wins | All Lancers win 56% against a Green opponent and 22% against a Dino one; all Troopers 58% against a Dino one and 28% against a Green one; every other one-unit build 22% or less | Not met for the same two, as in M4 |
+| Levels | Normal beats Easy every time; Brutal beats Hard 69% to 81%; Hard against Normal 38% to 56% | Not met for Hard, as in M4 |
+| Counter table | `lab/matrix.ts` prints exactly what it printed for the fourth build | Met |
+| Phone speed | Both sides at full supply: a tick of the rules takes 0.43 to 0.60 ms (median), the worst in twenty 1.9 to 4.5 ms; a Frenzy brawl 0.22 ms | Inside budget (100 ms); true frame rate needs a real phone |
+| Frenzy unchanged | Three rounds give M5's checksums; `lab/fairfrenzy.ts` finds every corner fair | Met |
+| Tests | 154 unit tests, one holding every camp 18 tiles from every base site and one for new units falling in; 168 runs of the browser suite across three screen sizes | Met |
+
+The Castle Knights' mirror league and ladder were not run again for this build.
+# M6 · The long game, the controls Kyle asked for (Dec 12, evening)
 
 This build changes how a player commands, and nothing the lab measures. New units join Army 1, or the army
 chosen in Groups, and walk to its hero (a side that has sent a `rally` has its new units fall in; the opponent

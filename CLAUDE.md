@@ -193,8 +193,10 @@ most three taste questions.
     a base near a camp were drawn into it and ranged units notice from further than melee ones. Keep every
     other place an army may be sent (base sites, Watchtowers) more than `campNear` from a chest.
   - A camp is an objective of its own: no chest stands within `RULES.campApart` (18 tiles) of a base site's
-    Headquarters, either side's, and a test checks every map. Kyle, Dec 12: the first small camps stood by third
-    bases (and on Crossroads the Watchtower's camp stood by the Rich base) and got in the way of expansions.
+    Headquarters, either side's, and a test checks every map. Kyle, Dec 12: camps got in the way of expansions.
+    Three stood too near and moved: Twin Ridges' small camp (by the third base, now out on the plain at 30, 16),
+    Crossroads' small camp (by the Natural's piles, now west of the middle) and Crossroads' Watchtower camp (by
+    the Rich base across the road, now on the tower's other side). The rest already stood clear and stayed.
     The same day `campLoot` went from 150, 250 and 150, and 500 and 300 to 350 and 100, 750 and 350, and 1500
     and 750: the camps were worth the fight and the chests were not.
   - Moving the camps moved the headline, and the chests did not: with the camps in their new places the Dino
@@ -204,8 +206,10 @@ most three taste questions.
     was the Green opponent's own timing: `ERRAND.need.green` went from 600 and 1500 to 450 and 1200 for the
     first two camps, which with chests this size it can afford (56% with the first alone, 55% with both). Why
     the old places suited the Green Army was never pinned down: camps beside third bases were not drawing
-    anyone into fights (`harm` on camps never taken is small either way). Do not move a camp, or change
-    `ERRAND`, without the headline before and after.
+    anyone into fights (`harm` on camps never taken is small either way). Where a camp stands swings a map by
+    more than anything else tried: Three Roads' small camp moved to the middle road took the Dino Pack from 53%
+    to 61% there, and it went back. As shipped: Twin Ridges 55% (56% on the second seeds), Three Roads 57%,
+    Crossroads 49%. Do not move a camp, or change `ERRAND`, without the headline before and after, on every map.
   - Every weapon does a guard its plain harm, like a hero (`acquire`, `damage`), and guards reach past a
     Lancer: otherwise one faction's units clear camps for nothing. A woken guard looks again every second, so
     it aims at a hero last. The Giant's small blast is there for swarms that crowd it.
