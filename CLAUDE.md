@@ -154,18 +154,19 @@ most three taste questions.
     were counted, and counting them was worth eight points on the same seeds;
   - units assigned to an army whose hero stands get `e.join` and walk to the hero wherever it goes (`fallIn`),
     taking its order when within `joinReach`. That is the player's Reinforce (`Match.reinforce`: an `assign`
-    of the whole Reserve), and since Dec 12 it is also how a player's new unit joins: a side that has sent a
-    `rally` (`pl.fallIn`) has a unit that comes out into an army whose hero stands get `e.join` in `spawnUnit`
-    (with the hero down, or sent to the Reserve, it gathers at home as before). The opponent never sends a
-    `rally`, so it gathers its units as it always did, and `lab/hashes.ts` printed the same 27 checksums;
+    of the whole Reserve), and since Dec 12 it is also how a new unit joins: one that comes out into an army whose
+    hero stands gets `e.join` in `spawnUnit`, whichever side's it is (with the hero down, or sent to the
+    Reserve, it gathers at home as before). For one evening the rule held only for a side that had sent a
+    `rally`, so the opponent was untouched; applied to every side it is worth about three points of the headline
+    to the Green Army;
   - the Reserve is the home guard: a hurt building or Worker raises an alarm (`raiseAlarm` in `land`,
     `pl.alarms`), and an idle Reserve unit within `guardReach` goes there and walks back after (`guardDuty`,
     `e.guard`, `e.gx`/`e.gy`). Units on Hold stay. The player's new units join Army 1 unless they have chosen
     another army, or the Reserve, in Groups: Kyle asked for that default and for the choice (Dec 12: "all of my
     new units join a certain group (1 by default)"). The choice (`Match.setRally`, the +new mark on the card) is
-    remembered (`foothold.join`) and sent as a `rally` on a Classic match's first tick. The Reserve now holds
-    only what the player puts or sends there. The sim's default rally is group 0, which the opponent uses as
-    its army. `Bot` leads its ARMY with its starting hero and does not yet hire another
+    remembered (`foothold.join`) and sent as a `rally` on a Classic match's first tick when it is not Army 1,
+    the sim's own default (group 0, which the opponent uses as its army). The Reserve now holds only what the
+    player puts or sends there. `Bot` leads its ARMY with its starting hero and does not yet hire another
     or keep a Reserve;
   - in `spawnUnit` a hero is not a gathering place (members exclude it), and a group never sent anywhere has
     no destination to follow: before that fix the far side's units headed for the wrong corner;
@@ -191,6 +192,20 @@ most three taste questions.
     83% of 24 lab matches (50% without camps) with no opponent ever going for a camp, because armies sent to
     a base near a camp were drawn into it and ranged units notice from further than melee ones. Keep every
     other place an army may be sent (base sites, Watchtowers) more than `campNear` from a chest.
+  - A camp is an objective of its own: no chest stands within `RULES.campApart` (18 tiles) of a base site's
+    Headquarters, either side's, and a test checks every map. Kyle, Dec 12: the first small camps stood by third
+    bases (and on Crossroads the Watchtower's camp stood by the Rich base) and got in the way of expansions.
+    The same day `campLoot` went from 150, 250 and 150, and 500 and 300 to 350 and 100, 750 and 350, and 1500
+    and 750: the camps were worth the fight and the chests were not.
+  - Moving the camps moved the headline, and the chests did not: with the camps in their new places the Dino
+    Pack took 58% of the headline's 216 (52% before), 58% again with the old chests, 61% without the opponent's
+    units falling in, and 64% when the opponent left alone any camp more than 30 tiles from its halls (a Dino
+    Pack's early third base is near enough; a Green Army has none). Camps help whoever takes them, so the answer
+    was the Green opponent's own timing: `ERRAND.need.green` went from 600 and 1500 to 450 and 1200 for the
+    first two camps, which with chests this size it can afford (56% with the first alone, 55% with both). Why
+    the old places suited the Green Army was never pinned down: camps beside third bases were not drawing
+    anyone into fights (`harm` on camps never taken is small either way). Do not move a camp, or change
+    `ERRAND`, without the headline before and after.
   - Every weapon does a guard its plain harm, like a hero (`acquire`, `damage`), and guards reach past a
     Lancer: otherwise one faction's units clear camps for nothing. A woken guard looks again every second, so
     it aims at a hero last. The Giant's small blast is there for swarms that crowd it.
