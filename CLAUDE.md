@@ -14,7 +14,7 @@ after that they come out. Everything below "Rules of the codebase" that is not u
 still true of them. Their rules engine (`src/sim`) is also the Realm's battlefield, so its rules bind the Realm too.
 
 Kyle is the visionary; Claude builds. The design doc is the source of truth:
-https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "M7 proposal: the Realm" is the Realm's design, with
+https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "The Realm (M7)" is the Realm's design, with
 where the build stands at its end; the first tab is the toy-box games' design. Read it (docs tools) before
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.

@@ -107,3 +107,7 @@
 .r-battle .r-veil { background: rgba(20, 16, 30, 0.3); }
 
 .r-stance { align-self: flex-start; min-height: 44px; font-size: 12.5px; background: var(--r-night); color: #f8ebc0; border-color: rgba(255, 228, 150, 0.6); border-radius: 22px; }
+
+.r-tip { background: linear-gradient(#fff6d6, #f6e3a2); color: var(--r-ink); border: 1.5px solid var(--r-ink); max-width: min(560px, 62vw); font-weight: 700; line-height: 1.3; border-radius: 14px; }
+
+.r-dusk .r-warn { color: #b02a1e; font-weight: 800; }

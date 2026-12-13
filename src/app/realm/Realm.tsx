@@ -237,6 +237,20 @@ function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
   );
 }
 
+/** Whether this is the player's first realm: the advice of the first mornings is for it alone. */
+function firstRealm(): boolean {
+  try {
+    return localStorage.getItem('foothold.realm.known') !== '1';
+  } catch {
+    return true;
+  }
+}
+function seenRealm(): void {
+  try {
+    localStorage.setItem('foothold.realm.known', '1');
+  } catch { /* private browsing: the advice comes round again */ }
+}
+
 const ROMAN = ['', 'I', 'II', 'III'];
 
 /** A town from the inside: one thing to build this morning, creatures to recruit, and who stays home. */
@@ -431,6 +445,25 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const heroes = g.heroes.filter((h) => h.owner === m.me);
   const report = m.report.value;
   const picked = m.hero();
+  // A warning at dusk when a rival hero is in sight and within two days' march of a town of yours.
+  let near = '';
+  for (const o of g.heroes) {
+    if (o.owner === m.me || o.down || side.vis[o.y * g.map.w + o.x] === 0) continue;
+    const t = g.sites.find((s) => s.kind === ST.Town && s.owner === m.me && Math.hypot(s.x - o.x, s.y - o.y) <= 22);
+    if (t) near = `${m.name(o)}, the rival's hero, is in sight, within two days of ${t.name}.`;
+  }
+  // A word of advice on the first mornings of a first realm: one thing at a time, and gone once it has been done.
+  let tip = '';
+  if (phase === 'morning' && !m.look && firstRealm() && !m.battle.value && m.town.value < 0) {
+    const lead = heroes[0], t0 = g.towns.find((t) => g.sites[t.site]!.owner === m.me);
+    if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. The mine to the north-east is free for the taking.`;
+    else if (g.day === 1 && t0 && t0.builtOn !== 1) tip = 'Now open your Town: build one thing, and recruit. Then Begin the day.';
+    else if (g.day === 1) tip = 'That is a morning. Begin the day, and watch.';
+    else if (g.day === 2) tip = 'Every morning: one building, new orders if you like, then Begin the day. A hero keeps to its road until it arrives.';
+    else if (g.day === 3) tip = 'Wild things guard the best places. Send a hero at them and the card says how the fight would go.';
+    else if (g.day === 8) tip = 'A new week: more creatures are waiting in your town, and the wild things have grown.';
+    if (g.day > 8) seenRealm();
+  }
   const myTown = g.sites.find((s) => s.kind === ST.Town && s.owner === m.me);
   const myT = myTown ? g.towns.find((t) => t.site === myTown.id) : undefined;
   const canBuild = !!myT && myT.builtOn !== g.day && people(myT.people).buildings.some((_, b) => buildBlock(g, myT, b) === '');
@@ -443,7 +476,9 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <span class="r-grow" />
         <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
       </div>
-      {toast && performance.now() - toast.at < 3200 && <div class="r-toast" role="status">{toast.text}</div>}
+      {toast && performance.now() - toast.at < 3200
+        ? <div class="r-toast" role="status">{toast.text}</div>
+        : tip && <div class="r-toast r-tip" role="note">{tip}</div>}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
@@ -481,6 +516,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
           <ul>
             {report.events.map((e) => line(m, e)).filter((s): s is string => !!s).map((s, i) => <li key={i}>{s}</li>)}
             {report.events.every((e) => !line(m, e)) && <li>A quiet day.</li>}
+            {near && <li class="r-warn">{near}</li>}
           </ul>
           {phase === 'dusk'
             ? <button class="r-btn r-next" onClick={() => m.morning()}>Next morning</button>
@@ -533,6 +569,8 @@ export function RealmScreen({ seed, look, level, saved, onQuit }: { seed: number
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', hide);
     (window as unknown as { __realm?: RealmGame }).__realm = m;
+    // For the tests and for looking a long way into a game: the rival's own mind, to play your side with.
+    (window as unknown as { __realmBot?: typeof realmBot }).__realmBot = realmBot;
     m.start();
     return () => {
       keep();
