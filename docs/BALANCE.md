@@ -1,4 +1,75 @@
-# Balance report: M6 · The long game, chests and camps (Dec 12, night)
+# Balance report: M7 · The Realm, gates 1 and 2 (Dec 13)
+
+Measured on Dec 13, 2026 with the Realm's own lab (`npx tsx lab/realm.ts`): the rival in both seats on
+Greywater Vale, no screen attached. This is a first cut of a new game's numbers, not a tuned one: nobody but
+the rival has played it yet. What follows is what the numbers are, why, and what the lab says of them.
+
+**The toy box is untouched.** The rules engine gained a battle mode and four wild creatures for the Realm's
+fights; the 27 checksums of `lab/hashes.ts` are the same before and after (the twelve of the Green Army and
+the Dino Pack, and the fifteen with the Castle Knights), so Classic and Frenzy play exactly as they did and
+the report below this one still stands for them.
+
+## How long a game is, and who wins
+
+| 12 games each | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game |
+|---|---|---|---|---|
+| Normal against Easy | 12 | 0 | 0 | 25 |
+| Easy against Normal | 0 | 12 | 0 | 26 |
+| Normal against Normal | 8 | 4 | 0 | 39 |
+| Easy against Easy | 4 | 8 | 0 | 41 |
+
+- A Normal rival beats an Easy one every time, from either end of the map, in three and a half weeks. That is
+  the game's length when one side plays clearly better: the design asked for three to five weeks.
+- Two rivals of the same level take five to six weeks. Neither end of the map is the better one: side 0 won 8
+  of 12 between Normals and side 1 won 8 of 12 between Easys. (Two rivals of the *same mind* are exact mirror
+  images of each other, day for day, which a test holds them to; they cross by different bridges, take each
+  other's towns, and never finish. The league gives each its own taste to keep them from that.)
+- A typical game between Normals: both sides spend two weeks on their own half (the free mine and chest on day
+  1 to 3, the guarded ones as the army grows), an outer bridge is cleared about day 14, the Great Bridge about
+  day 17, and the heroes first meet in the third week. Whoever wins that fight usually wins the game, a week or
+  three later, when it is strong enough for the walls.
+- A game costs the lab one or two seconds; a rival's morning is a few thousandths of a second on a phone.
+
+## The numbers, and why
+
+| | |
+|---|---|
+| A day's march | 1,500 movement: 10 tiles of open ground, 15 of road; woods cost half as much again, rough ground a third more |
+| Income | a town 300 gold a morning, 600 with a Town Hall II (2,000 gold), 900 with III (4,500 and 4 crystal); a gold mine 150; a crystal mine 1 crystal |
+| Start | 1,500 gold, a hero with 8 Swordsmen and 5 Archers, a week's Swordsmen to recruit |
+| Creatures (gold, growth a week) | Swordsman 70, 8 · Archer 80, 6 · Pikeman 110, 5 · Knight 320, 3 · Catapult 380 and 1 crystal, 2 · Dragon 1,100 and 3 crystal, 1 |
+| Buildings | from the Tavern at 600 to the Dragon's Lair at 5,000 and 8 crystal; about 27,000 gold and 26 crystal for all of it |
+| Wild things | 8 Goblins over the first chest, up to 4 Ogres, 12 Brigands and 8 Wolves on the Great Bridge; each stack grows 12% a week |
+| A chest | 400, 800 or 1,500 gold, or 300, 600 or 1,200 experience |
+| A hero's level | 500 experience times the level; a hero learns the worth of what its army brings down |
+
+- **Gold is meant to be short.** The first cut paid 500 a morning from the town and 250 from a mine, and by
+  the fourth week a rival sat on 60,000 gold with nothing to spend it on: there are only so many buildings
+  (one a day) and so many creatures (by the week). At 300 and 150, with dearer creatures and buildings, a
+  rival's treasury stays under a few thousand until the fifth week, and a full week's creatures (about 4,400
+  gold) is more than a week's income until the second Town Hall. Whether that feels tight or just slow in the
+  hand is for Kyle to say.
+- **Crystal gates the second half of the list.** A side's one crystal mine is guarded (8 Brigands and 8
+  Goblins), and clearing a bridge pays 2 or 4. A rival that leaves its crystal mine too long stalls at Pikemen;
+  the opponent now values it at nearly three gold mines.
+- **The first army beats the first five guards and loses to the sixth.** With 8 Swordsmen and 5 Archers a hero
+  takes the tier-0 chests without loss, loses four Swordsmen to ten Wolves and eight Brigands, and loses
+  everything to two Ogres and fourteen Goblins. The Great Bridge wants an army of about 5,000 worth; a
+  Normal rival gets there about day 17.
+- **Battles are short**: four to ten seconds for a small one, half a minute for forty a side, at the pace the
+  screen shows them. An exact mirror battle ends with nobody standing, which is the engine's fairness showing.
+
+## What the lab can't say yet
+
+- Whether the days are a good length to play. A morning is as long as the player makes it; a day is about ten
+  seconds on the screen, three with Hurry.
+- Whether a human finds the Normal rival a match. It forecasts every fight before taking it, never takes one
+  it would lose, and keeps a home guard; but it leads one hero, does not use the fall-back stance, and does not
+  wait for the player to clear a bridge and then strike, which a person will.
+- Whether the first clash deciding the game is right. A beaten hero is back in two days with nobody under its
+  banner, and creatures grow only by the week: the loser of the big fight rarely recovers.
+
+# The toy box: Balance report: M6 · The long game, chests and camps (Dec 12, night)
 
 Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. Kyle played
 the builds below and said the camps were worth the fight and the chests were not, and that camps got in the way

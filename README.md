@@ -1,9 +1,34 @@
 # Foothold
 
-A real-time strategy game for a phone held in landscape: toy soldiers on a paper map. You run an economy,
-place buildings, and command armies in groups against a computer opponent that plays by the same rules.
+A strategy game for a phone held in landscape.
 
-This is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
+**Since milestone M7 the game is the Realm**: a slow game of mornings and days in a painted fantasy world.
+You rule a town at the edge of a realm, with a rival across the river. Each morning the world waits, with no
+clock running, while you send your heroes down their roads, build one thing in town and recruit; then the day
+plays out by itself for both rulers at once, armies that meet fight it out while you watch, and dusk tells you
+what happened. Take the rival's town to win.
+
+What is in (gates 1 and 2 of five):
+
+- **Greywater Vale**, drawn entirely in code: meadow, snow in the north and heath in the south, a river with
+  three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
+  has seen. The light and the shadows go round with the day.
+- **A town of the Castle's people** that grows from a list, one building a morning: dwellings for Swordsmen,
+  Archers, Pikemen, Knights, Catapults and Dragons, a Town Hall for gold, Walls, a Tavern for more heroes, a
+  Smithy for better blades and mail. Creatures grow by the week.
+- **Heroes** that lead armies, learn from the fights they win, and pick one of two skills at each level.
+- **Battles that fight themselves**, on the same rules engine as the old game: who beats whom, reach, armour,
+  a hero beside its army. A card says how a fight would go before you commit to it.
+- **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
+  morning.
+
+Still to come: hero classes and portraits, spells and artifacts, the other two peoples, sharper rivals, and
+a story of linked maps.
+
+The toy-soldier games this grew out of, **Classic** and **Frenzy**, are still in the build under "The toy box"
+on the menu. What follows describes them.
+
+The toy box is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
 four builds are in. A hero leads each of up to three armies; new units join Army 1, or the army you choose,
 and walk to its hero, or wait at home in a Reserve that defends your bases by itself; a tap sends an army to
 march and fight, All picks up every army at once, and Fall back brings them home. The map has camps of tin guards over toy chests, each an

@@ -1,6 +1,5 @@
 // Draws the Realm: the painted ground, everything that stands on it sorted so that nearer things overlap
 // further ones, the light of the hour, and parchment over country nobody has seen.
-import { REALM } from '../../realm/data';
 import { speck } from '../../realm/map';
 import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/types';
 import { K } from '../../sim/types';
@@ -10,7 +9,7 @@ import {
   paintPeak, paintRock, paintTown, paintTree, type Banner,
 } from './art';
 import type { RealmGame } from './game';
-import { PARCHMENT, PX, paintGround, parchment } from './paint';
+import { PARCHMENT, paintGround, parchment } from './paint';
 
 /** Something that stands on the map and never moves: a tree, a peak, a rock. */
 interface Prop {
@@ -49,6 +48,9 @@ function propsOf(map: RealmMap): Prop[] {
   return out.sort((a, b) => a.y - b.y);
 }
 
+/** Fog pixels to a tile: small, since fog is all soft edges. */
+const FOG_PX = 8;
+
 /** A hero is drawn larger than life on the map: it is the piece you play. */
 const HERO_SCALE = 1.28;
 /** And a town is the grandest thing on it. */
@@ -75,6 +77,7 @@ export class RealmRenderer {
   private readonly fog = document.createElement('canvas');
   private readonly dim = document.createElement('canvas');
   private readonly veil = document.createElement('canvas');
+  private readonly haze = document.createElement('canvas');
   private readonly paper: HTMLCanvasElement;
   private fogRev = -1;
   private dpr = 1;
@@ -98,8 +101,6 @@ export class RealmRenderer {
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(r.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
-    this.veil.width = this.canvas.width;
-    this.veil.height = this.canvas.height;
     this.toys.dpr = this.dpr;
     this.m.resize(r.width, r.height);
   }
@@ -249,6 +250,11 @@ export class RealmRenderer {
     this.flag(bx, by - 0.95 * z, team, 0.95, h.id * 2.3);
   }
 
+  /**
+   * Parchment over country nobody has seen, and a little shade over what is out of sight just now. The fog is
+   * painted small, only when it changes, and each frame stretches it over the map in one stroke: its edge comes
+   * out soft for nothing, and a frame costs no more for it.
+   */
   private drawFog(ox: number, oy: number): void {
     const m = this.m, map = m.g.map, x = this.x, d = this.dpr;
     if (this.fogRev !== m.fogRev) {
@@ -264,27 +270,68 @@ export class RealmRenderer {
       }
       fx.putImageData(a, 0, 0);
       dx.putImageData(b, 0, 0);
+      const W = (map.w - 1) * FOG_PX, H = (map.h - 1) * FOG_PX;
+      if (this.veil.width !== W) {
+        this.veil.width = this.haze.width = W;
+        this.veil.height = this.haze.height = H;
+      }
+      // The unseen, as parchment: the tile map stretched (which softens its edge), then coloured in.
+      const hz = this.haze.getContext('2d')!;
+      hz.globalCompositeOperation = 'source-over';
+      hz.clearRect(0, 0, W, H);
+      hz.imageSmoothingEnabled = true;
+      hz.imageSmoothingQuality = 'high';
+      hz.drawImage(this.fog, 0.5, 0.5, map.w - 1, map.h - 1, 0, 0, W, H);
+      hz.globalCompositeOperation = 'source-in';
+      hz.fillStyle = hz.createPattern(this.paper, 'repeat')!;
+      hz.fillRect(0, 0, W, H);
+      // Under it, the shade over what is known but out of sight.
+      const v = this.veil.getContext('2d')!;
+      v.clearRect(0, 0, W, H);
+      v.imageSmoothingEnabled = true;
+      v.imageSmoothingQuality = 'high';
+      v.drawImage(this.dim, 0.5, 0.5, map.w - 1, map.h - 1, 0, 0, W, H);
+      v.drawImage(this.haze, 0, 0);
     }
     x.setTransform(d, 0, 0, d, 0, 0);
     x.imageSmoothingEnabled = true;
-    x.imageSmoothingQuality = 'high';
-    // Seen once but out of sight now: a little dimmer.
-    x.drawImage(this.dim, ox + 0.5 * this.z, oy + 0.5 * this.z, (map.w - 1) * this.z, (map.h - 1) * this.z);
-    // Never seen: bare parchment, its edge soft.
-    const v = this.veil.getContext('2d')!;
-    v.setTransform(1, 0, 0, 1, 0, 0);
-    v.globalCompositeOperation = 'source-over';
-    v.clearRect(0, 0, this.veil.width, this.veil.height);
-    v.setTransform(d, 0, 0, d, 0, 0);
-    v.imageSmoothingEnabled = true;
-    v.imageSmoothingQuality = 'high';
-    // Stretched from the middle of each tile to the middle of the next, so the edge of the fog falls on tile edges.
-    v.drawImage(this.fog, 0.5, 0.5, map.w - 1, map.h - 1, ox + 0.5 * this.z, oy + 0.5 * this.z, (map.w - 1) * this.z, (map.h - 1) * this.z);
-    v.globalCompositeOperation = 'source-in';
-    const pat = v.createPattern(this.paper, 'repeat')!;
-    v.fillStyle = pat;
-    v.fillRect(0, 0, m.view.w, m.view.h);
-    x.drawImage(this.veil, 0, 0, m.view.w, m.view.h);
+    x.imageSmoothingQuality = 'low';
+    // From the middle of each tile to the middle of the next, so the edge of the fog falls on the edges of tiles.
+    x.drawImage(this.veil, ox + 0.5 * this.z, oy + 0.5 * this.z, (map.w - 1) * this.z, (map.h - 1) * this.z);
+    // Beyond the map there is only parchment.
+    x.fillStyle = PARCHMENT;
+    const l = ox + 0.5 * this.z, t = oy + 0.5 * this.z, r = l + (map.w - 1) * this.z, bt = t + (map.h - 1) * this.z;
+    if (l > 0) x.fillRect(0, 0, l + 1, m.view.h);
+    if (t > 0) x.fillRect(0, 0, m.view.w, t + 1);
+    if (r < m.view.w) x.fillRect(r - 1, 0, m.view.w - r + 1, m.view.h);
+    if (bt < m.view.h) x.fillRect(0, bt - 1, m.view.w, m.view.h - bt + 1);
+  }
+
+  private readonly danger = document.createElement('canvas');
+  private dangerOf: Uint8Array | null = null;
+  /** Where a rival hero you can see could be by dusk: a red wash over the ground. */
+  private drawReach(ox: number, oy: number): void {
+    const r = this.m.reach(), map = this.m.g.map;
+    if (!r) return;
+    if (r !== this.dangerOf) {
+      this.dangerOf = r;
+      this.danger.width = map.w;
+      this.danger.height = map.h;
+      const dx = this.danger.getContext('2d')!, a = dx.createImageData(map.w, map.h);
+      for (let i = 0; i < map.w * map.h; i++) {
+        a.data[i * 4] = 214;
+        a.data[i * 4 + 1] = 48;
+        a.data[i * 4 + 2] = 36;
+        a.data[i * 4 + 3] = r[i] === 1 ? 74 : 0;
+      }
+      dx.putImageData(a, 0, 0);
+    }
+    const x = this.x;
+    x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    x.imageSmoothingEnabled = true;
+    x.globalAlpha = 0.75 + 0.25 * Math.sin(this.now / 500);
+    x.drawImage(this.danger, 0.5, 0.5, map.w - 1, map.h - 1, ox + 0.5 * this.z, oy + 0.5 * this.z, (map.w - 1) * this.z, (map.h - 1) * this.z);
+    x.globalAlpha = 1;
   }
 
   private drawPath(): void {
@@ -425,7 +472,7 @@ export class RealmRenderer {
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
     x.drawImage(this.sheet, ox, oy, map.w * z, map.h * z);
-    void PX;
+    this.drawReach(ox, oy);
 
     // Everything that stands up, from the back of the picture to the front.
     const top = m.cam.y - m.view.h / 2 / z - 0.5, bottom = m.cam.y + m.view.h / 2 / z + 3.2;
@@ -475,6 +522,5 @@ export class RealmRenderer {
     this.drawNames();
     this.drawPath();
     x.setTransform(d, 0, 0, d, 0, 0);
-    void REALM;
   }
 }

@@ -5,6 +5,7 @@ import { REALM, SKILL_SAYS, TB, heroCard, howMany, people } from '../../realm/da
 import { buildBlock, hireBlock } from '../../realm/day';
 import { income, mpOf, offer, picksWaiting, skillOf } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
+import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K } from '../../sim/types';
 import { INK, bannerOf, creatureFrame, paintCreature } from './art';
@@ -136,7 +137,7 @@ const SITE_WORDS: Record<number, string> = {
 
 const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
 
-function SiteCard({ m, s }: { m: RealmGame; s: Site }) {
+function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   const h = m.hero();
   const pv = h && h.gx === s.x && h.gy === s.y ? m.path() : null;
   const owner = s.owner === m.me ? 'Yours' : s.owner >= 0 ? "The rival's" : '';
@@ -156,7 +157,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site }) {
   );
 }
 
-function HeroCard({ m, h }: { m: RealmGame; h: Hero }) {
+function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const on = m.sel.value === h.id;
   const lastTap = useRef(0);
   return (
@@ -182,7 +183,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero }) {
 }
 
 /** The hero that has something to choose this morning, and what: a skill at a new level, or what to take from a chest. */
-function Picks({ m }: { m: RealmGame }) {
+function Picks({ m }: { m: RealmGame; rev: number }) {
   const h = m.g.heroes.find((q) => q.owner === m.me && (q.chests.length > 0 || (picksWaiting(q) > 0 && q.down === 0)));
   if (!h) return null;
   if (h.chests.length > 0) {
@@ -219,6 +220,7 @@ function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
   const lost = (before: readonly Stack[], after: readonly Stack[]): Stack[] =>
     before.map((s) => ({ kind: s.kind, n: s.n - (after.find((a) => a.kind === s.kind)?.n ?? 0) })).filter((s) => s.n > 0);
   const mine = lost(me.army, f.after[k]!), theirs = lost(foe.army, f.after[1 - k]!);
+  useEffect(() => { sfx.play(won ? 'win' : drawn ? 'ding' : 'lose', 0.5); }, [f]);
   return (
     <div class="r-veil">
       <div class={`r-card r-fight ${won ? 'won' : drawn ? '' : 'lost'}`} role="dialog" aria-label="A battle">
@@ -238,7 +240,7 @@ function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
 const ROMAN = ['', 'I', 'II', 'III'];
 
 /** A town from the inside: one thing to build this morning, creatures to recruit, and who stays home. */
-function TownSheet({ m, site }: { m: RealmGame; site: Site }) {
+function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const g = m.g, t = g.towns.find((q) => q.site === site.id)!, P = people(t.people), side = g.sides[m.me]!;
   const inside = m.heroOn(site.x, site.y);
   const hero = inside && inside.owner === m.me ? inside : undefined;
@@ -408,8 +410,10 @@ function line(m: RealmGame, e: DayEvent): string | null {
 }
 
 function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
-  // Reading these makes the panels draw again whenever the realm changes.
-  void m.rev.value;
+  // Reading this makes the panels draw again whenever the realm changes, and it is handed to every panel that
+  // shows the realm: with signals, a panel that keeps any state of its own is drawn again only when what it is
+  // handed changes, not whenever the panel above it is.
+  const rev = m.rev.value;
   const phase = m.phase.value, g = m.g, side = g.sides[m.me]!;
   const [menu, setMenu] = useState(false);
   const inc = income(g, m.me);
@@ -426,11 +430,12 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const site = m.siteInfo();
   const heroes = g.heroes.filter((h) => h.owner === m.me);
   const report = m.report.value;
+  const picked = m.hero();
   const myTown = g.sites.find((s) => s.kind === ST.Town && s.owner === m.me);
   const myT = myTown ? g.towns.find((t) => t.site === myTown.id) : undefined;
   const canBuild = !!myT && myT.builtOn !== g.day && people(myT.people).buildings.some((_, b) => buildBlock(g, myT, b) === '');
   return (
-    <div class="r-hud">
+    <div class="r-hud" data-rev={rev}>
       <div class="r-top">
         <span class="r-pill" aria-label={`Week ${week}, day ${dow}`}><b>Week {week}</b> · day {dow}</span>
         <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" />{gold}<small>+{inc.gold}</small></span>
@@ -439,12 +444,21 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
       </div>
       {toast && performance.now() - toast.at < 3200 && <div class="r-toast" role="status">{toast.text}</div>}
-      {phase === 'morning' && site && <SiteCard m={m} s={site} />}
-      {phase === 'morning' && <Picks m={m} />}
+      {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
+      {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
-      {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} />}
+      {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
       <div class="r-heroes">
-        {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} />)}
+        {phase === 'morning' && picked && !picked.down && (
+          <button
+            class="r-btn r-stance" aria-pressed={picked.stance === 1}
+            aria-label={picked.stance === 1 ? `${m.name(picked)} falls back when a fight goes badly: tap to fight to the end` : `${m.name(picked)} fights to the end: tap to fall back when a fight goes badly`}
+            onClick={() => m.give({ t: 'stance', p: m.me, hero: picked.id, s: picked.stance === 1 ? 0 : 1 })}
+          >
+            {picked.stance === 1 ? 'Falls back if losing' : 'Fights to the end'}
+          </button>
+        )}
+        {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} rev={rev} />)}
       </div>
       {phase === 'morning' && (
         <button class="r-btn r-go" onClick={() => m.endMorning()} aria-label="Begin the day">

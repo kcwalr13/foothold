@@ -8,8 +8,9 @@ import { ST } from '../src/realm/types';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const games = Number(args[0] ?? 8), la = Number(args[1] ?? 1), lb = Number(args[2] ?? 1);
 const trace = process.argv.includes('--trace');
+const first = Number(process.argv.find((a) => a.startsWith('--first='))?.slice(8) ?? 0);
 let wins = [0, 0, 0], days = 0, ms = 0;
-for (let i = 0; i < games; i++) {
+for (let i = first; i < first + games; i++) {
   const g = createRealm(100 + i);
   const t0 = performance.now();
   let fights = 0;
@@ -18,7 +19,7 @@ for (let i = 0; i < games; i++) {
     realmBot(g, 1, lb, 2000 + i);
     const log = runDay(g);
     fights += log.events.filter((e) => e.t === 'fight').length;
-    if (trace && i === 0) {
+    if (trace && i === first) {
       const s = (p: number) => `${g.sides[p]!.gold}g ${g.sides[p]!.crystal}c +${income(g, p).gold} army ${g.heroes.filter((h) => h.owner === p).map((h) => (h.down ? 'down' : `${worthOf(h.army)}@${h.x},${h.y} L${h.lvl}`)).join('/')} town ${townsOf(g, p).map((t) => t.built.join('')).join(' ')}`;
       console.log(`day ${g.day - 1}: A ${s(0)} | B ${s(1)}`);
       for (const e of log.events) {

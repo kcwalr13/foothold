@@ -1,20 +1,107 @@
 # Foothold: notes for Claude
 
-Foothold is Kyle's phone real-time strategy game: toy soldiers on a paper map, landscape, two thumbs,
-15 to 20 minute matches against a computer opponent, with player versus player left open for later.
-It has two modes. Classic is the game the design doc was written for: one opponent, an economy, bases to
-build. Frenzy (milestone MF) is a four-corner free-for-all in the spirit of Footman Frenzy: bases that make
-their own armies, Collectors behind each base that bring in the Blocks and sell the upgrades, a hero a side
-that you steer yourself, last base standing.
+Foothold is Kyle's phone strategy game. Since M7 (Dec 13, 2026) the game is **the Realm**: you rule a town at the
+edge of a painted fantasy realm; each morning you decide, with no clock running, and the day then plays out by
+itself. Kyle asked for it in these words: "I'm finding the micro and fast paced nature of the game right now just
+isn't very fun to drive. I'd like to move more into strategy and decision making, with lots of fantasy and
+immersion." He chose plan-then-watch days, battles that play out by themselves, a full fantasy look, and all of
+a world to explore, heroes with character, magic and treasure, and a story to follow; and that it **replaces
+Classic**, that the peoples are the old three sides re-cast, and that a town grows from a list.
+
+The toy-soldier games it grew out of, Classic and Frenzy, are still in the build, in "the toy box" on the menu
+(`?toys` opens their menu; every old test starts there). They stay until Kyle passes the Realm's second gate;
+after that they come out. Everything below "Rules of the codebase" that is not under "The Realm" is theirs, and
+still true of them. Their rules engine (`src/sim`) is also the Realm's battlefield, so its rules bind the Realm too.
 
 Kyle is the visionary; Claude builds. The design doc is the source of truth:
-https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Read it (docs tools) before changing gameplay, keep it true
-to the build in the same step, and log calls Claude makes on its own in its Decision log.
+https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "M7 proposal: the Realm" is the Realm's design, with
+where the build stands at its end; the first tab is the toy-box games' design. Read it (docs tools) before
+changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
+Decision log.
 
 Stop and ask Kyle only when a pillar conflicts with what can be built, a change would alter the core loop or
 anything Kyle owns (vision, pillars, theme and look, name, scope), or a taste call has no defensible default.
 Each milestone ends at a gate only Kyle can pass: a build on his phone, a short note, a balance report, and at
-most three taste questions.
+most three taste questions. The Realm has five gates (the look; the first week; heroes, magic and treasure; three
+peoples and an opponent worth beating; the story). Kyle said "start building as far as you can": gates may
+stack up waiting for him.
+
+## The Realm (M7)
+
+- `src/realm` is the slow game's rules, pure and deterministic like `src/sim`: whole numbers only, no DOM, no
+  `Date`, no `Math.random`, no `Math.sin` (the map is drawn with whole-number strokes; `speck` is its noise). A
+  game is a seed and the orders of each morning. `types.ts` (the realm, orders, the day's events), `data.ts`
+  (every number: `REALM`, a people's creatures and buildings, `GUARDS`, heroes' names), `map.ts`, `path.ts`,
+  `state.ts`, `day.ts` (`order`, `runDay`, `forecast`), `fight.ts`.
+- **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `halt`, `stance`,
+  `build`, `recruit`, `shift`, `hire`, `skill`, `chest`. An order touches only its own side, so the two sides'
+  mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with somewhere to go steps
+  when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`), all judged by where
+  everyone stood when the tick began; then heroes of different sides that stand next to each other fight
+  (unless one is inside its own town); then arrivals at places; then dusk (income, a new week every seventh
+  day, heroes home, who is out). It returns the day's events in order: the screen plays them back.
+- **The map** is drawn twice over: every stroke is also made turned half a circle about the middle tile
+  (`Draft.set`), so the two sides have the same country. Maps have odd sides, so there is a middle tile; a place
+  on it is its own twin. `biome` (meadow, snow, heath) is looks only and is not mirrored. Roads are laid a tile
+  at a time, never corner to corner. A place that still stands is never walked through, only arrived at: a den
+  on a bridge closes the bridge. The tests check the map is its own half-turn, every place can be reached from
+  its own town, and the halves are joined only by the three held bridges.
+- **Paths** (`flood`) go only over ground the side has seen, cheapest first, with ties settled in an order
+  turned for side 1, so the far side's road is the near side's turned. No step cuts a corner past water or
+  mountain.
+- **Fights are fought on the rules engine**: `src/sim/battle.ts` stages two armies on a small open field
+  (`mode: 'battle'`), every soldier a unit, and `step` plays it. `seek` in `step.ts` sends whoever has nothing
+  to do at the middle of what is left of the other army; a side with towers waits by them until pressed.
+  A battle has no dice: the same setup is the same fight, so `forecast` (what the card shows before you
+  commit) is the fight itself, fought ahead of time, and the screen's battle is the fight staged again and
+  stepped to `FightReport.ticks`. Seat 0 stands on the left: side 0 always takes it, side 1 the other, and
+  wild things whichever is free. A hero on the battlefield is a Classic hero (`lead`): its level and its
+  Offence, Defence and Vitality count there; the rest of its skills are for the road (`SKILL_SAYS`).
+  The 27 checksums of `lab/hashes.ts` did not change when battle mode and the wild things went in, and must
+  not: Classic and Frenzy play as they did.
+- Wild things (`K.Goblin`, `K.Wolf`, `K.Brigand`, `K.Ogre`) are units nobody trains; `cost` is their worth in a
+  fight. Guards grow 12% a week.
+- **The rival** (`src/ai/realm.ts`, `realmBot`) gives its orders through `order`, as the player does, and reads
+  the realm only through what its side has seen (`known`, `inSight`; it does assume the other town is where
+  its own would be with the map turned round, as a player would). It scores errands by worth over days, runs
+  `forecast` before any fight, keeps a home guard after the first week, and marches on the other town once the
+  early pickings are in or it has beaten the hero that guards it. `whim` is its own taste: two rivals with
+  different whims are not mirror images. Levels are Easy and Normal (`BOT_LEVELS`). Two things learnt in the lab:
+  an opponent that walks home whenever "enough waits there" walks home for its own home guard for ever
+  (`waiting` leaves the guard out); and two mirror-image opponents cross by different bridges and trade towns
+  for ever, so the league is only meaningful between different levels or whims.
+- **In the app** (`src/app/realm`): `game.ts` (`RealmGame`: selection, camera, and the playback of a day the
+  rules have already played), `draw.ts` (the map), `paint.ts` (the ground, painted once), `art.ts` (every
+  picture), `battleview.ts` (a battle, watched), `Realm.tsx` (the panels), `save.ts`, `realm.css`. To keep it so:
+  - while a day plays back the realm is already at the next morning, so the screen draws from its own picture of
+    it (`shown`, `owners`, `gone`, `guards`, `was`, and its own `seen`/`vis`), changed an event at a time
+    (`happen`); in the morning that picture is the realm (`syncPlaces` on every `bump`);
+  - every panel that shows the realm is handed `rev`: with `@preact/signals`, a component that keeps any state
+    of its own is drawn again only when what it is handed changes, not when its parent is. (The first build had
+    a town sheet that never updated, and only in the production build: the tests found it.) And a bare
+    `void m.rev.value;` may be dropped by the bundler: use the value;
+  - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
+    their own (the toy box inks round everything, shadows included); the screen casts each one's shadow by the
+    hour (`stand`) and flips it to face left. Team colours are `BANNERS` (you blue, the rival red, grey for
+    nobody), never a colour by people;
+  - the ground is a soft wash and everything on it is an inked sprite, sorted north to south with heroes and
+    places (`props` are sorted once; a frame finds the first on screen by halving);
+  - fog is painted small, only when it changes (`fogRev`), and stretched over the map in one stroke: composing
+    it at full size every frame cost more than the rest of the frame together;
+  - a realm is kept every morning and whenever the app is left in one (`save.ts`, whole, since it is plain
+    numbers), never in the middle of a day.
+- Player-facing words: the Realm; morning, day, dusk, week; gold and crystal; town, Town Hall, Barracks,
+  Archery Range, Pike Yard, Stable, Workshop, Dragon's Lair, Walls, Tavern, Smithy; Swordsmen, Archers, Pikemen,
+  Knights, Catapults, Dragons; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
+  strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
+  ever); the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
+  Lower and Great Bridges. "Classic" and "Frenzy" are said only in the toy box.
+- Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
+  game day by day, `--first=N` starts at another seed); `lab/_battle.ts` fights set battles; `lab/_realmmap.ts`
+  prints the map as letters. Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
+- Not built yet (the later gates): spells, artifacts, shrines and dwellings on the map, hero classes and
+  portraits, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival, the
+  story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## Rules of the codebase
 
@@ -411,18 +498,21 @@ most three taste questions.
 
 ## Checks before a build goes to Kyle
 
-`npm run typecheck && npm test && npm run build && CHROME=... npm run e2e`, then `npx tsx lab/fair.ts`,
+For the Realm: `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e` (**build before e2e:
+the suite serves `dist`**), then `npx tsx lab/realm.ts 8 1 0`, `8 0 1` and `8 1 1`, and `npx tsx lab/hashes.ts`
+against the 27 checksums in `docs/BALANCE.md` whenever `src/sim` was touched. Look at the screen, too: start the
+dev server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results
+go into `docs/BALANCE.md` and the end of the design doc's Realm tab. Then confirm the deploy landed (the built
+bundle carries the commit in the menu's build line).
+
+For the toy box, only when `src/sim`, `src/ai/bot.ts` or `src/ai/frenzy.ts` change what Classic or Frenzy do
+(their checksums say whether they have): `npx tsx lab/fair.ts`,
 `npx tsx lab/factions.ts 12` (and `npx tsx lab/factions.ts 6 --map=roads` and `--map=cross`), `npx tsx lab/league.ts 12`, `npx tsx lab/league.ts 12 1 dino`,
 `npx tsx lab/levels.ts 8`, `npx tsx lab/matrix.ts` and `npx tsx lab/speed.ts`, and for Frenzy
 `npx tsx lab/fairfrenzy.ts` and `npx tsx lab/frenzy.ts 12`, and for the Castle Knights
 `npx tsx lab/_headby.ts 108 --pair=knight,green` and `--pair=knight,dino`, `npx tsx lab/league.ts 12 1 knight` and
-`npx tsx lab/levels.ts 8 --factions=knight`, with the results written into
-`docs/BALANCE.md` and the doc's Verification section. Match outcomes swing on small things: a hundred matches
+`npx tsx lab/levels.ts 8 --factions=knight`. Match outcomes swing on small things: a hundred matches
 can sit eight points from the truth, so judge a change by a league run on the same seeds before and after,
-never by a handful of matches. Neither faction may win more than 55% of `lab/factions.ts`'s headline, and the
-same holds for each pairing with the Castle Knights (not yet met against the Dino Pack: see above).
-Quick tools for the loop before the full run: `lab/_headline.ts 216 --factions` is that headline alone (ten
-minutes) and without `--factions` a second set of seeds; `lab/_headby.ts` breaks it down by plan and length;
-`lab/_trick.ts` plays a one-unit army against both Normal opponents; `lab/_herostats.ts` and `lab/_herofight.ts`
-say what heroes do in matches and in equal-cost fights. On GitHub the same-match check also
-runs in WebKit. Then confirm the deploy landed (the built bundle carries the commit in the menu's build line).
+never by a handful of matches. Their open balance items (the Castle Knights against the Dino Pack; the Dino Pack
+at its limit on Twin Ridges and over it on Three Roads) wait, by Kyle's choice of the Realm over them.
+On GitHub the same-match check also runs in WebKit.

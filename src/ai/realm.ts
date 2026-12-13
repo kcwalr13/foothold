@@ -125,10 +125,10 @@ function recruit(g: Realm, p: number, t: Town): void {
   }
 }
 
-/** What waits in a town for a hero to collect: the garrison, and what it could recruit this morning. */
-function waiting(g: Realm, p: number, t: Town): number {
+/** What waits in a town for a hero to collect: what it could recruit this morning, and any garrison beyond the home guard. */
+function waiting(g: Realm, p: number, t: Town, h: Hero): number {
   const P = people(t.people), side = g.sides[p]!;
-  let gold = side.gold, worth = worthOf(t.garrison);
+  let gold = side.gold, worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
     const c = P.creatures[slot]!, n = Math.min(t.pool[slot] ?? 0, Math.floor(gold / c.gold));
     gold -= n * c.gold;
@@ -193,8 +193,8 @@ function choose(
         else if (s.owner === p && leader) {
           // Home, when enough waits there to be worth the walk.
           const t = g.towns.find((q) => q.site === s.id)!;
-          const there = waiting(g, p, t);
-          if (there >= Math.max(300, mine / 4)) offerUp(s.x, s.y, there * 2, false);
+          const there = waiting(g, p, t, h);
+          if (there >= Math.max(300, mine / 3)) offerUp(s.x, s.y, there * 2, false);
         }
         break;
       default:

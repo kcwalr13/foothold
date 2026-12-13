@@ -413,7 +413,7 @@ export function App() {
         ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} level={realm.level} saved={realm.saved} onQuit={() => { setSavedRealm(loadRealm()); setRealm(null); }} />
         : game
         ? <Battle key={game.n} level={game.level} seed={game.seed} sides={game.sides} choice={game.choice} resumed={game.resumed} hints={!game.link}
-            onQuit={() => { setSaved(null); setGame(null); }} onAgain={() => setGame({ ...fresh(game.level, game.n + 1, game.choice), link: game.link })} />
+            onQuit={() => { setSaved(null); setGame(null); setToys(true); }} onAgain={() => setGame({ ...fresh(game.level, game.n + 1, game.choice), link: game.link })} />
         : resuming
           ? <Resume saved={resuming}
               onDone={(m) => { setResuming(null); setGame({ level: resuming.level, seed: resuming.seed, n: 1, choice: resuming.choice, sides: resuming.sides, resumed: m }); }}

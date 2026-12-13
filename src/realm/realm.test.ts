@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { realmBot } from '../ai/realm';
+import { survivors } from '../sim/battle';
+import { step } from '../sim/step';
+import { ended, stage } from './fight';
 import { K } from '../sim/types';
 import { REALM } from './data';
 import { forecast, order, runDay } from './day';
@@ -150,5 +154,96 @@ describe('a morning and a day', () => {
     expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).not.toBe('');
     // Logistics, the first of the second pair, lengthens the day's march.
     expect(h.mpMax).toBeGreaterThan(REALM.mp);
+  });
+});
+
+describe('fights and the rival', () => {
+  it('stages a fight the same way twice: what the screen replays is what the rules fought', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 1 && s.turn === 0)!;
+    order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+    let fight;
+    for (let d = 0; d < 8 && !fight; d++) fight = runDay(g).events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight').toBe(true);
+    if (!fight || fight.t !== 'fight') return;
+    const f = fight.fight, again = stage(f.setup);
+    while (!ended(again, f.setup)) step(again);
+    expect(again.tick).toBe(f.ticks);
+    for (const k of [0, 1]) {
+      const left = survivors(again, k).reduce((s, st) => s + st.n, 0);
+      expect(left).toBe(f.after[k]!.reduce((s, st) => s + st.n, 0) - (f.winner === k ? f.mended.reduce((s, st) => s + st.n, 0) : 0));
+    }
+  });
+  it('a hero that falls back keeps what it has left and is home the next morning', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    const bridge = g.sites.find((s) => s.kind === ST.Den && s.tier === 2)!;
+    const h = g.heroes[0]!;
+    h.x = 28;
+    h.y = 19;
+    order(g, { t: 'stance', p: 0, hero: 0, s: 1 });
+    expect(forecast(g, h, bridge.x, bridge.y)!.verdict).toBe(3);
+    order(g, { t: 'go', p: 0, hero: 0, x: bridge.x, y: bridge.y });
+    const log = runDay(g);
+    const fight = log.events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight' && fight.fight.fled).toBe(true);
+    // Home at the next dawn, with whoever got away; the wild things are cut down but still hold the bridge.
+    expect(h.down).toBe(0);
+    expect({ x: h.x, y: h.y }).toEqual({ x: 8, y: 19 });
+    expect(h.army.reduce((s, st) => s + st.n, 0)).toBeGreaterThan(0);
+    expect(bridge.gone).toBe(false);
+  });
+  it('a town with nobody home is taken by walking in, and a side with no town has lost', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    for (const s of g.sites) if (s.kind === ST.Den) s.gone = true;
+    const rival = g.heroes[1]!, town = g.sites.find((s) => s.kind === ST.Town && s.owner === 1)!;
+    // The rival's hero is away; yours stands at its gate.
+    rival.x = 50;
+    rival.y = 30;
+    g.heroes[0]!.x = town.x - 2;
+    g.heroes[0]!.y = town.y;
+    order(g, { t: 'go', p: 0, hero: 0, x: town.x, y: town.y });
+    const log = runDay(g);
+    expect(log.events.some((e) => e.t === 'town' && e.owner === 0)).toBe(true);
+    expect(g.sides[1]!.out).toBe(true);
+    expect(g.winner).toBe(0);
+  });
+  it('the rival plays by the rules, sees only what its side has seen, and the game goes somewhere', () => {
+    const g = createRealm(21);
+    for (let d = 0; d < 12; d++) {
+      realmBot(g, 0, 1, 5);
+      realmBot(g, 1, 0, 9);
+      runDay(g);
+    }
+    // Both have flagged a mine, built in town and fought something by the end of the second week.
+    for (const p of [0, 1]) {
+      expect(income(g, p).gold, `side ${p}'s income`).toBeGreaterThan(300);
+      expect(g.sides[p]!.stats.fights, `side ${p}'s fights`).toBeGreaterThan(0);
+      expect(townsOf(g, p)[0]!.built.reduce((s, v) => s + v, 0)).toBeGreaterThan(2);
+    }
+    // What it can't see can't sway it: change the far side's army and treasury, out of its sight, and it
+    // gives the same orders.
+    const a = structuredClone(g), b = structuredClone(g);
+    b.heroes[0]!.army = [{ kind: K.Dragon, n: 9 }];
+    b.sides[0]!.gold += 9999;
+    expect(a.sides[1]!.vis[b.heroes[0]!.y * a.map.w + b.heroes[0]!.x]).toBe(0);
+    realmBot(a, 1, 1, 9);
+    realmBot(b, 1, 1, 9);
+    const said = (r: Realm) => JSON.stringify([r.heroes.filter((h) => h.owner === 1).map((h) => [h.gx, h.gy, h.army]), r.towns.map((t) => [t.built, t.pool, t.garrison]), r.sides[1]!.gold]);
+    expect(said(b)).toBe(said(a));
+  });
+  it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
+    const g = createRealm(33);
+    for (let d = 0; d < 10; d++) {
+      realmBot(g, 0, 1, 0);
+      realmBot(g, 1, 1, 0);
+      runDay(g);
+      const [h0, h1] = g.heroes as [typeof g.heroes[0], typeof g.heroes[0]];
+      expect({ x: h1.x, y: h1.y }, `day ${g.day}`).toEqual(twin(g, h0.x, h0.y));
+      expect(h1.army).toEqual(h0.army);
+      expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
+    }
   });
 });

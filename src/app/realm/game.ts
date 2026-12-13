@@ -1,9 +1,10 @@
 // The Realm on a phone: what is selected, where the camera is, and how a day that the rules have already
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
 import { signal } from '@preact/signals';
+import { sfx } from '../sound';
 import { REALM, heroCard } from '../../realm/data';
 import { forecast, order, runDay, type Forecast } from '../../realm/day';
-import { findPath, type PathStep } from '../../realm/path';
+import { findPath, flood, type PathStep } from '../../realm/path';
 import { createRealm, heroAt, siteAt } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
@@ -265,6 +266,25 @@ export class RealmGame {
     this.give({ t: 'go', p: this.me, hero: sel.id, x: gx, y: gy });
   }
 
+  private reachKey = '';
+  private reachMap: Uint8Array | null = null;
+  /** Where the rival's heroes that you can see could get to today: 1 for each tile in reach, or null if you see none. */
+  reach(): Uint8Array | null {
+    if (this.phase.value !== 'morning' || this.look) return null;
+    const key = `${this.g.day}:${this.rev.value}`;
+    if (key === this.reachKey) return this.reachMap;
+    this.reachKey = key;
+    const { w, h } = this.g.map, side = this.g.sides[this.me]!;
+    let out: Uint8Array | null = null;
+    for (const o of this.g.heroes) {
+      if (o.owner === this.me || o.down || side.vis[o.y * w + o.x] === 0) continue;
+      out ??= new Uint8Array(w * h);
+      const f = flood(this.g, -1, o.x, o.y, o.mp);
+      for (let i = 0; i < w * h; i++) if (f.cost[i]! >= 0) out[i] = 1;
+    }
+    return (this.reachMap = out);
+  }
+
   /** The picked hero's road, a step at a time, with where each night falls and what waits at the end. */
   path(): PathView | null {
     const h = this.hero();
@@ -331,6 +351,7 @@ export class RealmGame {
     this.next = 0;
     this.held = false;
     this.phase.value = 'day';
+    sfx.play('horn', 0.45);
     this.bump();
   }
 
@@ -345,10 +366,12 @@ export class RealmGame {
     switch (e.t) {
       case 'flag':
         this.owners[e.site] = e.owner;
+        if (mine(e.hero)) sfx.play('coin', 0.6);
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} raised your flag over ${this.g.sites[e.site]!.name}`);
         break;
       case 'chest':
         this.gone[e.site] = true;
+        if (mine(e.hero)) sfx.play('coin', 0.8, 0, 0.8);
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found ${this.g.sites[e.site]!.name}`);
         break;
       case 'clear':
@@ -368,6 +391,9 @@ export class RealmGame {
       }
       case 'fall':
         if (this.shown[e.hero]) this.shown[e.hero]!.gone = true;
+        break;
+      case 'level':
+        if (mine(e.hero)) sfx.play('level', 0.7);
         break;
       case 'town':
         this.owners[e.site] = e.owner;
@@ -445,6 +471,7 @@ export class RealmGame {
     this.syncPlaces();
     this.report.value = this.log;
     this.log = null;
+    sfx.play(this.g.winner === -1 ? 'ding' : this.g.winner === this.me ? 'win' : 'lose', 0.5);
     this.phase.value = this.g.winner !== -1 ? 'over' : 'dusk';
     this.bump();
   }
