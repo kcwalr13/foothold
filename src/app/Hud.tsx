@@ -16,33 +16,54 @@ const HERO = FRENZY.heroGroup;
 
 const clock = (ticks: number) => `${Math.floor(ticks / 600)}:${String(Math.floor((ticks % 600) / 10)).padStart(2, '0')}`;
 
-/** Tap and press-and-hold on one control. */
-function usePress(onTap: () => void, onHold?: () => void) {
+/** How long a press must last to count as a hold, and the shortest real press a hold is believed for. */
+const HOLD_MS = 480, HOLD_REAL_MS = 380;
+
+/**
+ * Tap and press-and-hold on one control. A hold may hand back a way to undo itself, for the case below where it
+ * turns out the finger never held.
+ */
+function usePress(onTap: () => void, onHold?: () => void | (() => void)) {
   const timer = useRef<number>(0);
   const held = useRef(false);
-  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const undo = useRef<(() => void) | void>(undefined);
+  const downAt = useRef<{ x: number; y: number; t: number } | null>(null);
   const clear = () => {
     window.clearTimeout(timer.current);
     timer.current = 0;
   };
+  // A control that goes away while it is pressed never hears the finger lift: its hold must not fire after it.
+  useEffect(() => clear, []);
   return {
     onPointerDown: (e: TargetedPointerEvent<HTMLElement>) => {
       held.current = false;
-      downAt.current = { x: e.clientX, y: e.clientY };
+      undo.current = undefined;
+      downAt.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
       clear();
       if (onHold) {
         timer.current = window.setTimeout(() => {
           held.current = true;
-          onHold();
-        }, 480);
+          undo.current = onHold();
+        }, HOLD_MS);
       }
     },
     onPointerUp: (e: TargetedPointerEvent<HTMLElement>) => {
       clear();
       const d = downAt.current;
       downAt.current = null;
-      if (!d || held.current) return;
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 24) onTap();
+      if (!d) return;
+      const near = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 24;
+      if (held.current) {
+        // A hold that the finger never made: when the phone stalls, the timer can fire before a quick tap's lift is
+        // heard, and spammed taps became a hold nobody asked for (Kyle, Dec 12). The lift's own clock says how
+        // long the press really was; a short one is a tap, and the hold is taken back.
+        if (undo.current && e.timeStamp > 0 && d.t > 0 && e.timeStamp - d.t < HOLD_REAL_MS) {
+          undo.current();
+          if (near) onTap();
+        }
+        return;
+      }
+      if (near) onTap();
     },
     onPointerLeave: clear,
     onPointerCancel: clear,
@@ -177,7 +198,16 @@ function Cost({ cost, gas }: { cost: number; gas: number }) {
 function TrainButton({ m, kind }: { m: Match; kind: Kind }) {
   const info = m.hud.value.train.find((t) => t.kind === kind)!;
   const d = def(kind);
-  const press = usePress(() => (info.ok ? m.train(kind) : m.alert(`why${kind}`, info.why, 'warn', undefined, undefined, 5)), () => m.toggleRepeat(kind));
+  // A tap queues one; a press and hold keeps them coming; and a tap on one that keeps coming stops it. (It used to
+  // take a second press and hold to stop, which nobody who started it by accident could guess: Kyle, Dec 12.)
+  const press = usePress(
+    () => (info.repeat ? m.setRepeat(kind, false) : info.ok ? m.train(kind) : m.alert(`why${kind}`, info.why, 'warn', undefined, undefined, 5)),
+    () => {
+      const was = m.repeating(kind);
+      m.setRepeat(kind, !was);
+      return () => m.setRepeat(kind, was);
+    },
+  );
   return (
     <button class={`tile ${info.ok ? '' : 'dim'} ${info.repeat ? 'rep' : ''}`} aria-label={`${d.madeAt === K.Nest ? 'Hatch' : 'Train'} ${d.name}`} data-kind={kind} {...press}>
       <UnitIcon kind={kind} size={28} />

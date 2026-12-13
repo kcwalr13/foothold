@@ -115,7 +115,7 @@ test('the panels leave the battlefield in the middle and nothing overflows the s
   expect(right.x - (left.x + left.width)).toBeGreaterThan(w * 0.5);
 });
 
-test('train with a tap, keep them coming with a press and hold', async ({ page: p }) => {
+test('train with a tap, keep them coming with a press and hold, stop them with a tap; spammed taps on a stalling phone never become a hold', async ({ page: p }) => {
   await start(p);
   await run(p, 30);
   const before = await state<number>(p, '(m) => m.g.players[0].blocks');
@@ -126,8 +126,36 @@ test('train with a tap, keep them coming with a press and hold', async ({ page: 
   await hold(p, '[aria-label="Train Worker"]');
   await run(p, 3);
   expect(await state<number[]>(p, '(m) => m.g.players[0].repeat')).toEqual([1]);
+  await expect(p.locator('.toast', { hasText: 'Keeping Workers coming' })).toContainText('Tap to stop');
+  await expect(p.locator('[aria-label="Train Worker"] .loop')).toBeVisible();
   await run(p, 400);
   expect(await state<number>(p, '(m) => m.g.ents.filter((e) => e.kind === 1 && e.owner === 0).length')).toBeGreaterThan(10);
+  // A tap on a unit that keeps coming stops it, and queues nothing.
+  const queued = () => state<number>(p, '(m) => m.g.ents.filter((e) => e.kind === 20 && e.owner === 0).reduce((n, e) => n + e.queue.length, 0)');
+  await run(p, 2);
+  await p.getByRole('button', { name: 'Train Worker' }).tap();
+  await run(p, 3);
+  expect(await state<number[]>(p, '(m) => m.g.players[0].repeat')).toEqual([]);
+  await expect(p.locator('.toast', { hasText: 'No longer keeping Workers coming' })).toBeVisible();
+  await expect(p.locator('[aria-label="Train Worker"] .loop')).toHaveCount(0);
+  await run(p, 200);
+  const settled = await queued();
+  // The phone stalls while a quick tap is under way, so the hold's timer fires before the lift is heard: the lift's
+  // own clock shows the press was short, so the hold is taken back and the tap is a tap. One Worker, no repeating.
+  await p.evaluate(async () => {
+    const el = document.querySelector('[aria-label="Train Worker"]')!;
+    const box = el.getBoundingClientRect();
+    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true };
+    el.dispatchEvent(new PointerEvent('pointerdown', at));
+    const up = new PointerEvent('pointerup', at);
+    const until = performance.now() + 560;
+    while (performance.now() < until) { /* the stall */ }
+    await new Promise((r) => setTimeout(r, 30));
+    el.dispatchEvent(up);
+  });
+  await run(p, 3);
+  expect(await state<number[]>(p, '(m) => m.g.players[0].repeat')).toEqual([]);
+  expect(await queued()).toBe(settled + 1);
   // A unit with no building yet says why.
   await p.getByRole('button', { name: 'Train Trooper' }).tap();
   await expect(p.locator('.toast.warn')).toContainText('Needs a Barracks');

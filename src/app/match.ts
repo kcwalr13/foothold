@@ -844,10 +844,15 @@ export class Match {
     this.alert(`recycle${this.g.tick}`, `${n === 1 ? `A ${def(F.worker).name} is` : `${n} ${def(F.worker).plural} are`} on the way to be recycled`, 'info', undefined, undefined, 0);
   }
 
-  toggleRepeat(kind: Kind): void {
-    const on = !this.g.players[this.me]!.repeat.includes(kind);
+  /** Is this kind being kept coming? */
+  repeating(kind: Kind): boolean {
+    return this.g.players[this.me]!.repeat.includes(kind);
+  }
+
+  /** Keeps a kind of unit coming, or stops. Saying which, not "the other", so two in a row cannot cross. */
+  setRepeat(kind: Kind, on: boolean): void {
     this.issue({ t: 'repeat', p: this.me, kind, on });
-    this.alert(`rep${kind}${on}`, on ? `Keeping ${def(kind).plural} coming` : `Stopped repeating ${def(kind).plural}`, 'info', undefined, undefined, 0);
+    this.alert(`rep${kind}${on}`, on ? `Keeping ${def(kind).plural} coming. Tap to stop` : `No longer keeping ${def(kind).plural} coming`, 'info', undefined, undefined, 0);
   }
 
   // ---------------------------------------------------------------- Frenzy: the base and the hero

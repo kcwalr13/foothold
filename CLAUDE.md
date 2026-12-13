@@ -115,6 +115,13 @@ most three taste questions.
   - the minimap keeps enemies red, not tan: tan there is a battery pack. In Frenzy, where there are no
     battery packs, each opponent is its own colour, and the square map sits in the middle of the minimap's
     box (`Match.miniRect()` says where; taps are mapped through it).
+- Press and hold (`usePress` in `Hud.tsx`) keeps a unit coming (`repeat`), and a tap on a unit that keeps coming
+  stops it: it used to take a second hold, which nobody who started it by accident could guess (Kyle, Dec 12:
+  spammed taps on the Worker button left Workers queueing with no way to stop). The accident itself: when a
+  phone stalls, the hold's timer can fire before a quick tap's lift is heard. `usePress` now reads the lift's
+  own clock (`timeStamp`), and a hold whose press was under `HOLD_REAL_MS` is undone (the hold hands back its
+  undo) and counted as the tap it was. `Match.setRepeat(kind, on)` says which, never "the other", so two
+  commands in one tick cannot cross. A control that unmounts mid-press clears its timer.
 - Every control is at least 44 px; the e2e suite checks it on three screen sizes (the shortest is 340 px
   tall, where the three-by-three panel grids have 47 px a row, and Frenzy's right panel has six rows of 44). Panels are sized by `INSET` in
   `src/app/match.ts` and the matching CSS variables in `style.css`: change them together.

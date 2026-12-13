@@ -253,7 +253,7 @@ function Menu({ onPlay, saved, onResume, note }: { onPlay: (level: number, choic
               </ul>
             ) : (
               <ul class="how">
-                <li><b>Left thumb, the base.</b> Train: tap a unit to queue one, press and hold to keep them coming. Build: pick a building, drag its outline onto the map, then Build.</li>
+                <li><b>Left thumb, the base.</b> Train: tap a unit to queue one, press and hold to keep them coming (it wears a ↻), and tap it again to stop. Build: pick a building, drag its outline onto the map, then Build.</li>
                 <li><b>Right thumb, the armies.</b> Tap an army, then tap the map or the minimap to send it: it marches there and fights what it meets. A tap on the minimap near a base or a Watchtower goes to that place. Fall back brings the army home without stopping to fight. Hold digs in. All picks up every army, the Reserve and the heroes at once: the next tap sends everyone, and Fall back and Hold reach everyone.</li>
                 <li><b>Heroes.</b> A hero leads each army. Its army hits harder and lasts longer beside it, more with each level it earns in battle, and at each level it picks one of two skills to keep: the offer waits at the bottom of the screen. A fallen hero comes back at your Headquarters. Hire a second and a third from the card of an army that has none.</li>
                 <li><b>New units.</b> New units join Army 1, marked +new, and walk to its hero wherever it is. Groups changes which army they join, or keeps them in the Reserve, which stays home and defends your bases by itself; Reinforce then sends the Reserve to the army you've picked. Groups also moves units between armies.</li>
