@@ -58,25 +58,36 @@ class Draft {
     }
   }
 
-  /** A road: drawn on the ground a tile wide with no corner-to-corner gaps, and kept as a line for the painter (with its twin). */
+  /**
+   * A road through whole-number points: drawn on the ground a tile at a time, never corner to corner, in even
+   * steps so it runs as straight as tiles allow; and kept tile by tile for the painter (with its twin).
+   */
   road(pts: readonly (readonly [number, number])[]): void {
-    let px = pts[0]![0], py = pts[0]![1];
+    const seq: [number, number][] = [];
     const put = (x: number, y: number) => {
       if ([GR.Open, GR.Forest, GR.Rough].includes(this.at(x, y) as 0)) this.set(x, y, GR.Road);
+      seq.push([x, y]);
     };
+    let px = pts[0]![0], py = pts[0]![1];
     put(px, py);
     for (let i = 1; i < pts.length; i++) {
       const [tx, ty] = pts[i]!;
-      while (px !== tx || py !== ty) {
-        const dx = Math.sign(tx - px), dy = Math.sign(ty - py);
-        // Go the long way first, a tile at a time, so the road never slips between two tiles of something else.
-        if (Math.abs(tx - px) >= Math.abs(ty - py)) px += dx;
-        else py += dy;
+      const ax = Math.abs(tx - px), ay = Math.abs(ty - py), sx = Math.sign(tx - px), sy = Math.sign(ty - py);
+      // Step along whichever way is further behind its share of the journey.
+      let ix = 0, iy = 0;
+      while (ix < ax || iy < ay) {
+        if (iy >= ay || (ix < ax && (2 * ix + 1) * ay <= (2 * iy + 1) * ax)) {
+          px += sx;
+          ix++;
+        } else {
+          py += sy;
+          iy++;
+        }
         put(px, py);
       }
     }
-    this.roads.push(pts.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })));
-    this.roads.push(pts.map(([x, y]) => ({ x: this.w - 1 - x + 0.5, y: this.h - 1 - y + 0.5 })));
+    this.roads.push(seq.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })));
+    this.roads.push(seq.map(([x, y]) => ({ x: this.w - 1 - x + 0.5, y: this.h - 1 - y + 0.5 })));
   }
 
   /** A place and its twin. A place on the middle tile is its own twin and is put down once. */
@@ -180,9 +191,9 @@ export function greywater(): RealmMap {
   return {
     id: 'greywater', name: 'Greywater Vale', w, h, ground: d.ground, biome: d.biome, sites: d.sites, roads: d.roads,
     labels: [
-      { text: 'The Greywater', x: 29.2, y: 13.2, size: 0.62, rot: 1.35 },
-      { text: 'Frostmarch', x: 9, y: 2.4, size: 0.8, rot: -0.04 },
-      { text: 'The Southern Heath', x: 46, y: 36.2, size: 0.8, rot: 0.03 },
+      { text: 'The Greywater', x: 31.2, y: 13.4, size: 0.5, rot: 1.36 },
+      { text: 'Frostmarch', x: 11, y: 6.2, size: 0.8, rot: -0.05 },
+      { text: 'The Southern Heath', x: 49, y: 33.4, size: 0.8, rot: 0.04 },
     ],
   };
 }

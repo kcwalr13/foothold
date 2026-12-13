@@ -156,3 +156,15 @@ export const GUARDS: readonly (readonly Stack[])[] = [
 export function howMany(n: number): string {
   return n < 5 ? 'a few' : n < 10 ? 'several' : n < 20 ? 'a pack of' : n < 50 ? 'lots of' : 'a horde of';
 }
+
+/** What each of a hero's skills does in the Realm, in a line: the same eight as ever, some with a new use on the road. */
+export const SKILL_SAYS: readonly string[] = [
+  'Its army hits 4% harder in battle',
+  'Its army takes 3% less in battle',
+  'It marches 10% further every day',
+  'Two volunteers join it every week',
+  'After a fight it wins, an eighth of its fallen get up again',
+  'It learns a quarter more from every fight and chest',
+  'Chests and cleared dens give it 30% more gold',
+  'It has 30% more health in battle',
+];

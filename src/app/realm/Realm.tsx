@@ -1,0 +1,353 @@
+// The Realm's screen: the painted map, and the few panels a morning needs laid over it.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { SK, SKILLS, def } from '../../sim/data';
+import { REALM, SKILL_SAYS, howMany } from '../../realm/data';
+import { income, mpOf, offer, picksWaiting, skillOf } from '../../realm/state';
+import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
+import { ToyBox } from '../toys';
+import { K } from '../../sim/types';
+import { INK, bannerOf, creatureFrame, paintCreature } from './art';
+import { RealmRenderer } from './draw';
+import { RealmGame } from './game';
+import './realm.css';
+
+interface Pt { x: number; y: number }
+
+/** Touch on the map: one finger drags it, two pinch to zoom, a tap picks or sends. */
+function attachRealmInput(canvas: HTMLCanvasElement, m: RealmGame): () => void {
+  const pts = new Map<number, Pt>();
+  let start: (Pt & { t: number; moved: boolean }) | null = null;
+  let pinch = 0, mid: Pt | null = null;
+  const at = (e: PointerEvent): Pt => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const down = (e: PointerEvent) => {
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    const p = at(e);
+    pts.set(e.pointerId, p);
+    if (pts.size === 1) start = { ...p, t: performance.now(), moved: false };
+    else {
+      if (start) start.moved = true;
+      const [a, b] = [...pts.values()] as [Pt, Pt];
+      pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+  };
+  const move = (e: PointerEvent) => {
+    const prev = pts.get(e.pointerId);
+    if (!prev) return;
+    const p = at(e);
+    pts.set(e.pointerId, p);
+    if (pts.size === 1 && start) {
+      if (!start.moved && Math.hypot(p.x - start.x, p.y - start.y) > 9) start.moved = true;
+      if (start.moved) m.panBy(p.x - prev.x, p.y - prev.y);
+    } else if (pts.size >= 2) {
+      const [a, b] = [...pts.values()] as [Pt, Pt];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (pinch > 0 && d > 0) m.zoomAt(c.x, c.y, d / pinch);
+      if (mid) m.panBy(c.x - mid.x, c.y - mid.y);
+      pinch = d;
+      mid = c;
+    }
+  };
+  const up = (e: PointerEvent) => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    if (pts.size === 1 && start && !start.moved && performance.now() - start.t < 650) {
+      const w = m.toWorld(p.x, p.y);
+      m.tap(w.x, w.y);
+    }
+    pts.delete(e.pointerId);
+    pinch = 0;
+    mid = null;
+    if (pts.size === 1) {
+      const [q] = [...pts.values()] as [Pt];
+      start = { ...q, t: 0, moved: true };
+    } else if (pts.size === 0) start = null;
+  };
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    m.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+  };
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  return () => {
+    canvas.removeEventListener('pointerdown', down);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', up);
+    canvas.removeEventListener('wheel', wheel);
+  };
+}
+
+// ---------------------------------------------------------------- small pictures for the panels
+
+const box = new ToyBox();
+const ICONS = new Map<string, string>();
+/** A creature's picture for a panel, in a side's colours. */
+export function creatureIcon(kind: number, owner: number): string {
+  const key = `${kind}:${owner}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    const [half, down] = creatureFrame(kind);
+    const c = box.picture(96, half, (p) => {
+      p.x.translate(kind === K.Dragon ? 0.1 : -0.06, down);
+      paintCreature(p, kind, bannerOf(owner), 0);
+    }, INK, 'top', 2.4);
+    url = c.toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
+export function Army({ army, owner, words }: { army: readonly Stack[]; owner: number; words?: boolean }) {
+  if (army.length === 0) return <span class="r-army empty">nobody</span>;
+  return (
+    <span class="r-army">
+      {army.map((s) => (
+        <span class="r-stack" key={s.kind} title={def(s.kind).plural}>
+          <img src={creatureIcon(s.kind, owner)} alt="" />
+          <b>{words ? `${howMany(s.n)} ${def(s.kind).plural}` : s.n}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const SITE_WORDS: Record<number, string> = {
+  [ST.Town]: 'A town',
+  [ST.Gold]: `A gold mine: ${REALM.goldMine} gold every morning to whoever's flag flies here`,
+  [ST.Crystal]: `A crystal mine: ${REALM.crystalMine} crystal every morning to whoever's flag flies here`,
+  [ST.Chest]: 'Gold, or experience for the hero who opens it',
+  [ST.Lookout]: 'A lookout: its flag shows you the country for a long way round',
+  [ST.Den]: 'Wild things hold the crossing. Nobody passes while they stand',
+};
+
+const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
+
+function SiteCard({ m, s }: { m: RealmGame; s: Site }) {
+  const h = m.hero();
+  const pv = h && h.gx === s.x && h.gy === s.y ? m.path() : null;
+  const owner = s.owner === m.me ? 'Yours' : s.owner >= 0 ? "The rival's" : '';
+  return (
+    <div class="r-card r-site" role="status">
+      <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
+      <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}</span>
+      {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
+      {pv?.fight && (
+        <span class={`r-verdict v${pv.fight.verdict}`}>
+          {VERDICT[pv.fight.verdict]}
+          {pv.fight.losses.length > 0 && pv.fight.verdict < 3 && <> · you would lose <Army army={pv.fight.losses} owner={m.me} /></>}
+        </span>
+      )}
+      {pv && <span class="r-eta">{pv.nights[pv.nights.length - 1] === 0 ? 'There today' : `There in ${pv.nights[pv.nights.length - 1]! + 1} days`}</span>}
+    </div>
+  );
+}
+
+function HeroCard({ m, h }: { m: RealmGame; h: Hero }) {
+  const on = m.sel.value === h.id;
+  const lastTap = useRef(0);
+  return (
+    <button
+      class={`r-hero ${on ? 'on' : ''} ${h.down ? 'down' : ''}`} aria-pressed={on} aria-label={`${m.name(h)}, level ${h.lvl}`}
+      onClick={() => {
+        const now = performance.now();
+        if (on || now - lastTap.current < 400) m.centreOn(h.x, h.y);
+        lastTap.current = now;
+        m.sel.value = h.id;
+        m.info.value = -1;
+        m.bump();
+      }}
+    >
+      <img class="r-face" src={creatureIcon(h.kind, h.owner)} alt="" />
+      <span class="r-who">
+        <b>{m.name(h)} <i>lvl {h.lvl}</i></b>
+        {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} />}
+        {!h.down && <span class="r-mp" aria-label="Movement left today"><i style={{ width: `${Math.round((h.mp * 100) / Math.max(1, mpOf(h)))}%` }} /></span>}
+      </span>
+    </button>
+  );
+}
+
+/** The hero that has something to choose this morning, and what: a skill at a new level, or what to take from a chest. */
+function Picks({ m }: { m: RealmGame }) {
+  const h = m.g.heroes.find((q) => q.owner === m.me && (q.chests.length > 0 || (picksWaiting(q) > 0 && q.down === 0)));
+  if (!h) return null;
+  if (h.chests.length > 0) {
+    const tier = h.chests[0]!;
+    return (
+      <div class="r-card r-pick" role="dialog" aria-label="A chest">
+        <b class="r-title">{m.name(h)} has opened a chest</b>
+        <div class="r-two">
+          <button class="r-btn" onClick={() => m.give({ t: 'chest', p: m.me, hero: h.id, pick: 0 })}><b>{Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure))) / 100)} gold</b><small>for your treasury</small></button>
+          <button class="r-btn" onClick={() => m.give({ t: 'chest', p: m.me, hero: h.id, pick: 1 })}><b>{Math.trunc((REALM.chestXp[tier]! * (100 + 25 * skillOf(h, SK.learning))) / 100)} experience</b><small>for {m.name(h)}</small></button>
+        </div>
+      </div>
+    );
+  }
+  const [a, b] = offer(h);
+  return (
+    <div class="r-card r-pick" role="dialog" aria-label="A new skill">
+      <b class="r-title">{m.name(h)} has a skill to learn</b>
+      <div class="r-two">
+        {[a, b].map((sk, i) => (
+          <button class="r-btn" key={sk} onClick={() => m.give({ t: 'skill', p: m.me, hero: h.id, pick: i })}><b>{SKILLS[sk]!.name}{skillOf(h, sk) > 0 ? ` ${skillOf(h, sk) + 1}` : ''}</b><small>{SKILL_SAYS[sk]}</small></button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** How a fight came out: who stood on each side, and who is left. */
+function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
+  const k: 0 | 1 = f.setup.seats[0].owner === m.me ? 0 : 1;
+  const me = f.setup.seats[k], foe = f.setup.seats[1 - k]!;
+  const won = f.winner === k, drawn = f.winner === -1;
+  const where = f.site >= 0 ? m.g.sites[f.site]!.name : 'the road';
+  const lost = (before: readonly Stack[], after: readonly Stack[]): Stack[] =>
+    before.map((s) => ({ kind: s.kind, n: s.n - (after.find((a) => a.kind === s.kind)?.n ?? 0) })).filter((s) => s.n > 0);
+  const mine = lost(me.army, f.after[k]!), theirs = lost(foe.army, f.after[1 - k]!);
+  return (
+    <div class="r-veil">
+      <div class={`r-card r-fight ${won ? 'won' : drawn ? '' : 'lost'}`} role="dialog" aria-label="A battle">
+        <b class="r-title">{won ? 'Victory' : drawn ? 'Nobody won' : f.fled ? 'Your army fell back' : 'Defeat'} at {where}</b>
+        <div class="r-sides">
+          <div><span class="r-lbl">You lost</span>{mine.length ? <Army army={mine} owner={m.me} /> : <span class="r-army empty">nobody</span>}</div>
+          <div><span class="r-lbl">They lost</span>{theirs.length ? <Army army={theirs} owner={foe.owner} /> : <span class="r-army empty">nobody</span>}</div>
+        </div>
+        {f.mended.length > 0 && won && <span class="r-sub">First aid: <Army army={f.mended} owner={m.me} /> got up again.</span>}
+        {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{m.name(m.g.heroes[me.hero]!)} learnt {f.xp[k]} experience.</span>}
+        <button class="r-btn r-next" onClick={() => m.resume()}>Go on</button>
+      </div>
+    </div>
+  );
+}
+
+function line(m: RealmGame, e: DayEvent): string | null {
+  const g = m.g, mine = (id: number) => g.heroes[id]?.owner === m.me;
+  switch (e.t) {
+    case 'flag': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} raised your flag over ${g.sites[e.site]!.name}.` : e.was === m.me ? `You lost ${g.sites[e.site]!.name}.` : null;
+    case 'chest': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} opened ${g.sites[e.site]!.name}.` : null;
+    case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
+    case 'level': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} reached level ${e.lvl}.` : null;
+    case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
+    case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;
+    case 'town': return e.owner === m.me ? `${g.sites[e.site]!.name} is yours.` : `${g.sites[e.site]!.name} has fallen to the rival.`;
+    case 'income': return e.p === m.me ? `The morning brings ${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}.` : null;
+    case 'week': return `Week ${e.week} begins: new creatures have come to the towns, and the wild things have grown.`;
+    case 'fight': {
+      const f = e.fight;
+      if (f.setup.seats[0].owner !== m.me && f.setup.seats[1].owner !== m.me) return null;
+      const k: 0 | 1 = f.setup.seats[0].owner === m.me ? 0 : 1;
+      const lost = f.setup.seats[k]!.army.reduce((s, st) => s + st.n, 0) - f.after[k]!.reduce((s, st) => s + st.n, 0);
+      const where = f.site >= 0 ? g.sites[f.site]!.name : 'the road';
+      return f.winner === k ? `A fight at ${where}: won${lost > 0 ? `, ${lost} lost` : ' without loss'}.` : f.winner === -1 ? `A fight at ${where} that nobody won.` : `A fight at ${where}: lost.`;
+    }
+    default: return null;
+  }
+}
+
+function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
+  // Reading these makes the panels draw again whenever the realm changes.
+  void m.rev.value;
+  const phase = m.phase.value, g = m.g, side = g.sides[m.me]!;
+  const [menu, setMenu] = useState(false);
+  const inc = income(g, m.me);
+  // While a day plays, the bar shows the day being played and what was in the chest that morning.
+  const day = phase === 'day' ? m.was.day : g.day, gold = phase === 'day' ? m.was.gold : side.gold, crystal = phase === 'day' ? m.was.crystal : side.crystal;
+  const week = Math.floor((day - 1) / REALM.week) + 1, dow = ((day - 1) % REALM.week) + 1;
+  const toast = m.toast.value;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setTick((n) => n + 1), 3200);
+    return () => clearTimeout(id);
+  }, [toast]);
+  const site = m.siteInfo();
+  const heroes = g.heroes.filter((h) => h.owner === m.me);
+  const report = m.report.value;
+  return (
+    <div class="r-hud">
+      <div class="r-top">
+        <span class="r-pill" aria-label={`Week ${week}, day ${dow}`}><b>Week {week}</b> · day {dow}</span>
+        <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" />{gold}<small>+{inc.gold}</small></span>
+        <span class="r-pill crystal" aria-label={`${crystal} crystal`}><i class="gem" />{crystal}{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
+        <span class="r-grow" />
+        <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
+      </div>
+      {toast && performance.now() - toast.at < 3200 && <div class="r-toast" role="status">{toast.text}</div>}
+      {phase === 'morning' && site && <SiteCard m={m} s={site} />}
+      {phase === 'morning' && <Picks m={m} />}
+      {m.battle.value && <FightCard m={m} f={m.battle.value} />}
+      <div class="r-heroes">
+        {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} />)}
+      </div>
+      {phase === 'morning' && (
+        <button class="r-btn r-go" onClick={() => m.endMorning()} aria-label="Begin the day">
+          <i class="sun" />Begin the day
+        </button>
+      )}
+      {phase === 'day' && (
+        <button class="r-btn r-speed" onClick={() => { m.speed.value = m.speed.value === 1 ? 3 : 1; }} aria-label={m.speed.value === 1 ? 'Hurry the day along' : 'Let the day take its time'}>
+          {m.speed.value === 1 ? 'Hurry ▸▸' : 'Slow ▸'}
+        </button>
+      )}
+      {(phase === 'dusk' || phase === 'over') && report && (
+        <div class="r-card r-dusk">
+          <b class="r-title">{phase === 'over' ? (g.winner === m.me ? 'The realm is yours' : 'Your last town has fallen') : `Dusk, day ${report.day}`}</b>
+          <ul>
+            {report.events.map((e) => line(m, e)).filter((s): s is string => !!s).map((s, i) => <li key={i}>{s}</li>)}
+            {report.events.every((e) => !line(m, e)) && <li>A quiet day.</li>}
+          </ul>
+          {phase === 'dusk'
+            ? <button class="r-btn r-next" onClick={() => m.morning()}>Next morning</button>
+            : <button class="r-btn r-next" onClick={onQuit}>Back to the menu</button>}
+        </div>
+      )}
+      {menu && (
+        <div class="r-veil" onClick={() => setMenu(false)}>
+          <div class="r-card r-sheet" onClick={(e) => e.stopPropagation()}>
+            <b class="r-title">{g.map.name}</b>
+            <button class="r-btn" onClick={() => setMenu(false)}>Back to the map</button>
+            <button class="r-btn" onClick={onQuit}>Leave for the menu</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RealmScreen({ seed, look, onQuit }: { seed: number; look?: boolean; onQuit: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [m] = useState(() => new RealmGame(seed, !!look));
+  useEffect(() => {
+    const c = canvas.current!;
+    const r = new RealmRenderer(c, m);
+    const detach = attachRealmInput(c, m);
+    m.onFrame = () => r.draw();
+    const resize = () => r.resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', resize);
+    (window as unknown as { __realm?: RealmGame }).__realm = m;
+    m.start();
+    return () => {
+      m.stop();
+      detach();
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('orientationchange', resize);
+    };
+  }, [m]);
+  return (
+    <div class="realm">
+      <canvas ref={canvas} class="field" />
+      <Hud m={m} onQuit={onQuit} />
+    </div>
+  );
+}

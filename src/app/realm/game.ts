@@ -1,0 +1,478 @@
+// The Realm on a phone: what is selected, where the camera is, and how a day that the rules have already
+// played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
+import { signal } from '@preact/signals';
+import { REALM, heroCard } from '../../realm/data';
+import { forecast, order, runDay, type Forecast } from '../../realm/day';
+import { findPath, type PathStep } from '../../realm/path';
+import { createRealm, heroAt, siteAt } from '../../realm/state';
+import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
+
+export interface Cam {
+  /** The tile at the middle of the screen, and screen pixels to a tile. */
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export type Phase = 'morning' | 'day' | 'dusk' | 'over';
+
+/** Where a hero is drawn just now, which may be between two tiles. */
+export interface Shown {
+  x: number;
+  y: number;
+  /** 1 facing right, -1 left. */
+  face: number;
+  moving: boolean;
+  /** How far it has walked, in tiles: its legs go by this. */
+  walked: number;
+  gone: boolean;
+}
+
+/** A step of the day's playback, worked out from the log before it starts. */
+interface Leg {
+  hero: number;
+  from: number;
+  to: number;
+  fx: number;
+  fy: number;
+  x: number;
+  y: number;
+}
+
+export interface PathView {
+  steps: PathStep[];
+  /** For each step, how many nights are spent before it is taken: 0 for today's march. */
+  nights: number[];
+  fight: Forecast | null;
+}
+
+const ZOOM_MIN = 18, ZOOM_MAX = 84;
+
+export class RealmGame {
+  g: Realm;
+  readonly me = 0;
+  cam: Cam = { x: 10, y: 19, zoom: 44 };
+  view = { w: 800, h: 360 };
+  readonly phase = signal<Phase>('morning');
+  /** The hero that is picked, or -1. */
+  readonly sel = signal(-1);
+  /** Goes up whenever the realm changes, so the panels draw themselves again. */
+  readonly rev = signal(0);
+  readonly toast = signal<{ text: string; at: number } | null>(null);
+  /** The place whose card is open, or -1; the town whose sheet is open, or -1. */
+  readonly info = signal(-1);
+  readonly town = signal(-1);
+  readonly report = signal<DayLog | null>(null);
+  /** The fight being watched, if one is. */
+  readonly battle = signal<FightReport | null>(null);
+  readonly speed = signal(1);
+  /** Looking only: no fog, no opponent, nothing to lose. */
+  look = false;
+  /** Fills in the other side's morning: set by whoever starts the game. */
+  rival: ((g: Realm) => void) | null = null;
+
+  /**
+   * The realm as the screen shows it. In the morning that is the realm itself. During a day the rules have
+   * already played the whole of it, so the screen keeps the morning's picture and changes it an event at a time.
+   */
+  readonly was = { day: 1, gold: 0, crystal: 0 };
+  owners: number[] = [];
+  gone: boolean[] = [];
+  guards: Stack[][] = [];
+  /** The camera goes with the picked hero through the day, until a finger moves the map. */
+  follow = true;
+
+  shown: Shown[] = [];
+  /** What the screen shows of the fog: the realm's own in the morning, lifting as heroes walk during the day. */
+  seen: Uint8Array;
+  vis: Uint8Array;
+  fogRev = 0;
+  /** The time of day, 0 dawn to 1 night: the light goes by it. */
+  sun = 0.16;
+  onFrame: (() => void) | null = null;
+
+  private raf = 0;
+  private last = 0;
+  private log: DayLog | null = null;
+  private legs: Leg[] = [];
+  private at = 0;
+  private next = 0;
+  private pathKey = '';
+  private pathView: PathView | null = null;
+  /** Fights of the day still to be shown, and whether playback is waiting on one. */
+  private held = false;
+
+  constructor(seed: number, look = false) {
+    this.g = createRealm(seed);
+    this.look = look;
+    const side = this.g.sides[this.me]!;
+    if (look) {
+      side.seen.fill(1);
+      side.vis.fill(1);
+    }
+    this.seen = side.seen.slice();
+    this.vis = side.vis.slice();
+    this.syncShown();
+    this.syncPlaces();
+    const h = this.g.heroes.find((q) => q.owner === this.me);
+    if (h) {
+      this.cam.x = h.x + 3;
+      this.cam.y = h.y;
+      this.sel.value = h.id;
+    }
+  }
+
+  // ---------------------------------------------------------------- camera
+
+  resize(w: number, h: number): void {
+    this.view = { w, h };
+    this.clamp();
+  }
+
+  clamp(): void {
+    const { w, h } = this.g.map;
+    // Never let the map shrink to less than the screen is wide.
+    const least = Math.max(ZOOM_MIN, this.view.w / (w + 4), this.view.h / (h + 4));
+    this.cam.zoom = Math.max(least, Math.min(ZOOM_MAX, this.cam.zoom));
+    const hw = this.view.w / 2 / this.cam.zoom, hh = this.view.h / 2 / this.cam.zoom;
+    this.cam.x = Math.max(Math.min(hw - 2, w / 2), Math.min(Math.max(w - hw + 2, w / 2), this.cam.x));
+    this.cam.y = Math.max(Math.min(hh - 2, h / 2), Math.min(Math.max(h - hh + 2, h / 2), this.cam.y));
+  }
+
+  toWorld(sx: number, sy: number): { x: number; y: number } {
+    return { x: this.cam.x + (sx - this.view.w / 2) / this.cam.zoom, y: this.cam.y + (sy - this.view.h / 2) / this.cam.zoom };
+  }
+
+  panBy(dx: number, dy: number): void {
+    this.follow = false;
+    this.cam.x -= dx / this.cam.zoom;
+    this.cam.y -= dy / this.cam.zoom;
+    this.clamp();
+  }
+
+  zoomAt(sx: number, sy: number, factor: number): void {
+    const before = this.toWorld(sx, sy);
+    this.cam.zoom *= factor;
+    this.clamp();
+    const after = this.toWorld(sx, sy);
+    this.cam.x += before.x - after.x;
+    this.cam.y += before.y - after.y;
+    this.clamp();
+  }
+
+  centreOn(x: number, y: number): void {
+    this.cam.x = x + 0.5;
+    this.cam.y = y + 0.5;
+    this.clamp();
+  }
+
+  // ---------------------------------------------------------------- the morning
+
+  say(text: string): void {
+    this.toast.value = { text, at: performance.now() };
+  }
+
+  hero(id = this.sel.value): Hero | undefined {
+    const h = this.g.heroes[id];
+    return h && h.owner === this.me ? h : undefined;
+  }
+
+  name(h: Hero): string {
+    return heroCard(this.g.sides[h.owner]!.people, h.owner, h.who).name;
+  }
+
+  give(o: Order): string {
+    const why = order(this.g, o);
+    if (why) this.say(why);
+    this.bump();
+    return why;
+  }
+
+  bump(): void {
+    this.pathKey = '';
+    if (this.phase.value !== 'day') this.syncPlaces();
+    this.rev.value++;
+  }
+
+  /** The place a tap means, if it lands on or beside one. */
+  private siteNear(wx: number, wy: number): Site | undefined {
+    let best: Site | undefined, bd = 0.9;
+    for (const s of this.g.sites) {
+      if (this.gone[s.id] || this.seen[s.y * this.g.map.w + s.x] === 0) continue;
+      // A town is a big picture: a tap anywhere on it counts.
+      const reach = s.kind === ST.Town ? 1.5 : 0.9;
+      const d = Math.hypot(wx - (s.x + 0.5), (wy - (s.y + 0.5)) * (s.kind === ST.Town && wy < s.y ? 0.6 : 1));
+      if (d < reach && d < bd + (reach - 0.9)) {
+        best = s;
+        bd = d;
+      }
+    }
+    return best;
+  }
+
+  tap(wx: number, wy: number): void {
+    if (this.phase.value !== 'morning') return;
+    const tx = Math.floor(wx), ty = Math.floor(wy);
+    const { w, h } = this.g.map;
+    if (tx < 0 || ty < 0 || tx >= w || ty >= h) return;
+    // One of your own heroes: pick it.
+    let mine: Hero | undefined;
+    for (const q of this.g.heroes) if (q.owner === this.me && q.down === 0 && Math.hypot(wx - (q.x + 0.5), wy - (q.y + 0.1)) < 0.85) mine = q;
+    const site = this.siteNear(wx, wy);
+    const sel = this.hero();
+    if (mine && (!sel || mine.id !== sel.id)) {
+      this.sel.value = mine.id;
+      this.info.value = -1;
+      this.bump();
+      return;
+    }
+    if (site && site.kind === ST.Town && site.owner === this.me && (!sel || (sel.x === site.x && sel.y === site.y))) {
+      this.town.value = site.id;
+      return;
+    }
+    if (!sel || sel.down) {
+      this.info.value = site ? site.id : -1;
+      return;
+    }
+    const gx = site ? site.x : tx, gy = site ? site.y : ty;
+    if (gx === sel.x && gy === sel.y) {
+      this.give({ t: 'halt', p: this.me, hero: sel.id });
+      return;
+    }
+    this.info.value = site ? site.id : -1;
+    this.give({ t: 'go', p: this.me, hero: sel.id, x: gx, y: gy });
+  }
+
+  /** The picked hero's road, a step at a time, with where each night falls and what waits at the end. */
+  path(): PathView | null {
+    const h = this.hero();
+    if (!h || h.down || h.gx < 0 || this.phase.value !== 'morning') return null;
+    const key = `${h.id}:${h.x},${h.y}:${h.gx},${h.gy}:${this.g.day}:${this.rev.value}`;
+    if (key === this.pathKey) return this.pathView;
+    this.pathKey = key;
+    const steps = findPath(this.g, this.me, h.x, h.y, h.gx, h.gy);
+    if (!steps) return (this.pathView = null);
+    const nights: number[] = [];
+    let left = h.mp, n = 0;
+    for (const s of steps) {
+      if (s.cost > left) {
+        n++;
+        left = h.mpMax;
+      }
+      left -= s.cost;
+      nights.push(n);
+    }
+    return (this.pathView = { steps, nights, fight: forecast(this.g, h, h.gx, h.gy) });
+  }
+
+  // ---------------------------------------------------------------- the day
+
+  /** Takes the screen's picture of the realm from the realm itself. */
+  private syncPlaces(): void {
+    const side = this.g.sides[this.me]!;
+    this.was.day = this.g.day;
+    this.was.gold = side.gold;
+    this.was.crystal = side.crystal;
+    this.owners = this.g.sites.map((s) => s.owner);
+    this.gone = this.g.sites.map((s) => s.gone);
+    this.guards = this.g.sites.map((s) => s.guards.map((st) => ({ ...st })));
+  }
+
+  private syncShown(): void {
+    this.shown = this.g.heroes.map((h, i) => ({ x: h.x, y: h.y, face: this.shown[i]?.face ?? (h.owner === 0 ? 1 : -1), moving: false, walked: this.shown[i]?.walked ?? 0, gone: h.down > 0 }));
+  }
+
+  /** Ends the morning: the other side gives its orders, the rules play the day, and the screen starts to show it. */
+  endMorning(): void {
+    if (this.phase.value !== 'morning' || this.g.winner !== -1) return;
+    this.rival?.(this.g);
+    this.town.value = -1;
+    this.info.value = -1;
+    this.syncShown();
+    this.syncPlaces();
+    this.follow = true;
+    const side = this.g.sides[this.me]!;
+    this.seen = side.seen.slice();
+    this.vis = side.vis.slice();
+    const log = runDay(this.g);
+    // Each step is walked over the ticks before it lands.
+    const lastAt = new Map<number, number>();
+    this.legs = [];
+    for (const e of log.events) {
+      if (e.t !== 'step') continue;
+      const prev = lastAt.get(e.hero) ?? 0;
+      this.legs.push({ hero: e.hero, from: Math.max(prev, e.tick - 12), to: e.tick, fx: e.fx, fy: e.fy, x: e.x, y: e.y });
+      lastAt.set(e.hero, e.tick);
+    }
+    this.log = log;
+    this.at = 0;
+    this.next = 0;
+    this.held = false;
+    this.phase.value = 'day';
+    this.bump();
+  }
+
+  /** The battle on the screen is over: go on with the day. */
+  resume(): void {
+    this.battle.value = null;
+    this.held = false;
+  }
+
+  private happen(e: DayEvent): void {
+    const mine = (id: number) => this.g.heroes[id]?.owner === this.me;
+    switch (e.t) {
+      case 'flag':
+        this.owners[e.site] = e.owner;
+        if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} raised your flag over ${this.g.sites[e.site]!.name}`);
+        break;
+      case 'chest':
+        this.gone[e.site] = true;
+        if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found ${this.g.sites[e.site]!.name}`);
+        break;
+      case 'clear':
+        this.gone[e.site] = true;
+        if (mine(e.hero)) this.say(`${this.g.sites[e.site]!.name} is open: ${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}`);
+        break;
+      case 'fight': {
+        const f = e.fight, seats = f.setup.seats;
+        // Wild things that fought are cut down to who is left of them.
+        if (f.site >= 0) for (let k = 0; k < 2; k++) if (seats[k]!.owner === -1) this.guards[f.site] = f.winner === 1 - k ? [] : f.after[k]!.map((st) => ({ ...st }));
+        const k = seats[0].owner === this.me ? 0 : seats[1].owner === this.me ? 1 : -1;
+        if (k >= 0) {
+          this.battle.value = f;
+          this.held = true;
+        }
+        break;
+      }
+      case 'fall':
+        if (this.shown[e.hero]) this.shown[e.hero]!.gone = true;
+        break;
+      case 'town':
+        this.owners[e.site] = e.owner;
+        this.say(e.owner === this.me ? `${this.g.sites[e.site]!.name} is yours` : `${this.g.sites[e.site]!.name} has fallen`);
+        break;
+      default:
+    }
+  }
+
+  /** Lifts the fog round your heroes where they are drawn, as they walk. */
+  private liftFog(): void {
+    const { w, h } = this.g.map, r = REALM.heroSight;
+    let changed = false;
+    this.g.heroes.forEach((hero, i) => {
+      const s = this.shown[i];
+      if (hero.owner !== this.me || !s || s.gone) return;
+      const cx = Math.round(s.x), cy = Math.round(s.y);
+      for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy > r * r + r) continue;
+        const k = y * w + x;
+        if (this.seen[k] === 0 || this.vis[k] === 0) changed = true;
+        this.seen[k] = 1;
+        this.vis[k] = 1;
+      }
+    });
+    if (changed) this.fogRev++;
+  }
+
+  private advance(dt: number): void {
+    const log = this.log;
+    if (!log) return;
+    if (!this.held) this.at += (dt / 1000) * 11 * this.speed.value;
+    const t = this.at;
+    for (const s of this.shown) s.moving = false;
+    for (const leg of this.legs) {
+      if (t < leg.from) continue;
+      const s = this.shown[leg.hero];
+      if (!s) continue;
+      const k = Math.min(1, (t - leg.from) / Math.max(1, leg.to - leg.from));
+      if (t < leg.to) {
+        s.moving = true;
+        s.walked += Math.hypot(leg.x - leg.fx, leg.y - leg.fy) * Math.min(1, ((dt / 1000) * 11 * this.speed.value) / Math.max(1, leg.to - leg.from));
+      }
+      s.x = leg.fx + (leg.x - leg.fx) * k;
+      s.y = leg.fy + (leg.y - leg.fy) * k;
+      if (leg.x !== leg.fx) s.face = leg.x > leg.fx ? 1 : -1;
+    }
+    this.legs = this.legs.filter((l) => t < l.to + 1);
+    while (!this.held && this.next < log.events.length && log.events[this.next]!.tick <= t) this.happen(log.events[this.next++]!);
+    if (!this.look) this.liftFog();
+    // The camera goes along with the picked hero, gently.
+    const lead = this.shown[this.sel.value];
+    if (this.follow && lead && !lead.gone && lead.moving) {
+      const k = Math.min(1, dt / 350);
+      this.cam.x += (lead.x + 0.5 - this.cam.x) * k;
+      this.cam.y += (lead.y + 0.3 - this.cam.y) * k;
+      this.clamp();
+    }
+    this.sun = 0.16 + 0.78 * Math.min(1, t / REALM.dayTicks);
+    const done = this.next >= log.events.length && this.legs.length === 0;
+    if (!this.held && (t >= REALM.dayTicks + 6 || (done && t >= 30))) this.dusk();
+  }
+
+  private dusk(): void {
+    const side = this.g.sides[this.me]!;
+    if (this.look) {
+      side.seen.fill(1);
+      side.vis.fill(1);
+    }
+    this.seen = side.seen.slice();
+    this.vis = side.vis.slice();
+    this.fogRev++;
+    this.syncShown();
+    this.syncPlaces();
+    this.report.value = this.log;
+    this.log = null;
+    this.phase.value = this.g.winner !== -1 ? 'over' : 'dusk';
+    this.bump();
+  }
+
+  /** From the dusk report to the next morning. */
+  morning(): void {
+    if (this.phase.value !== 'dusk') return;
+    this.report.value = null;
+    this.phase.value = 'morning';
+    const h = this.hero();
+    if (!h || h.down) {
+      const up = this.g.heroes.find((q) => q.owner === this.me && q.down === 0);
+      this.sel.value = up ? up.id : -1;
+    }
+    this.bump();
+  }
+
+  /** What stands at a tile for the info card. */
+  siteInfo(id = this.info.value): Site | undefined {
+    const s = this.g.sites[id];
+    return s && !s.gone ? s : undefined;
+  }
+
+  heroOn(x: number, y: number): Hero | undefined {
+    return heroAt(this.g, x, y);
+  }
+
+  siteOn(x: number, y: number): Site | undefined {
+    return siteAt(this.g, x, y);
+  }
+
+  // ---------------------------------------------------------------- frames
+
+  start(): void {
+    const frame = (now: number) => {
+      const dt = Math.min(100, now - (this.last || now));
+      this.last = now;
+      if (this.phase.value === 'day') this.advance(dt);
+      else {
+        // The light settles: night at dusk, morning light in the morning.
+        const want = this.phase.value === 'morning' ? 0.16 : 1;
+        this.sun += (want - this.sun) * Math.min(1, dt / 500);
+      }
+      this.onFrame?.();
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.raf = requestAnimationFrame(frame);
+  }
+
+  stop(): void {
+    cancelAnimationFrame(this.raf);
+  }
+}
