@@ -110,7 +110,7 @@ export function footprintTiles(g: Game, e: Entity): number[] {
   return out;
 }
 
-function newPlayer(id: number, tiles: number, faction: Faction): Player {
+export function newPlayer(id: number, tiles: number, faction: Faction): Player {
   return {
     id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
     groups: Array.from({ length: RULES.groups }, () => ({ mode: O.Idle, x: 0, y: 0 })),

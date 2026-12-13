@@ -190,6 +190,24 @@ export const DEFS: Record<number, Def> = {
     ...base, kind: K.Dragon, name: 'Dragon', plural: 'Dragons', short: 'Dragon', cls: C.Air, hp: 330, cost: 275, gas: 250, time: 420, supply: 6,
     speed: 84, radius: t(0.6), sight: 10, range: t(2.2), dmg: 18, cooldown: 10, vs: [100, 90, 80, 70], splash: t(0.8), air: true, madeAt: K.Lair,
   },
+  // ---------------------------------------------------------------- The Realm's wild things (M7)
+  // Nobody trains these: `cost` is only what one is worth in a fight, for forecasts, experience and the opponent's sums.
+  [K.Goblin]: {
+    ...base, kind: K.Goblin, name: 'Goblin', plural: 'Goblins', short: 'Goblin', cls: C.Light, hp: 45, cost: 30, time: 0, supply: 1,
+    speed: 66, radius: t(0.26), sight: 8, range: t(0.5), dmg: 5, cooldown: 8, vs: [100, 60, 0, 60], melee: true, charge: 20,
+  },
+  [K.Wolf]: {
+    ...base, kind: K.Wolf, name: 'Wolf', plural: 'Wolves', short: 'Wolf', cls: C.Light, hp: 60, cost: 45, time: 0, supply: 1,
+    speed: 96, radius: t(0.3), sight: 9, range: t(0.55), dmg: 7, cooldown: 7, vs: [110, 60, 0, 50], melee: true, charge: 50,
+  },
+  [K.Brigand]: {
+    ...base, kind: K.Brigand, name: 'Brigand', plural: 'Brigands', short: 'Brigand', cls: C.Light, hp: 40, cost: 50, time: 0, supply: 1,
+    speed: 60, radius: t(0.3), sight: 9, range: t(5.5), dmg: 6, cooldown: 8, vs: [100, 50, 80, 50],
+  },
+  [K.Ogre]: {
+    ...base, kind: K.Ogre, name: 'Ogre', plural: 'Ogres', short: 'Ogre', cls: C.Armoured, hp: 420, cost: 300, time: 0, supply: 4,
+    speed: 54, radius: t(0.5), sight: 8, range: t(0.8), dmg: 30, cooldown: 14, vs: [110, 100, 0, 150], splash: t(0.6), melee: true, charge: 20,
+  },
   // ---------------------------------------------------------------- Castle Knights buildings
   // A Castle has arrow slits: it shoots for itself, nearly as hard as a Bastion, so a base is never undefended.
   [K.Castle]: {
@@ -639,6 +657,9 @@ export const RULES = {
   /** The Reserve answers an attack on its side's buildings or Workers within this distance, for this long after the last blow. */
   guardReach: t(45),
   alarmTicks: 60,
+  /** A battle (M7): a side with towers stays by them until an enemy is within this of one (each way), or it was hurt this lately. */
+  wallWatch: t(9),
+  wallStir: 30,
   /** Research: damage gained and damage shed per level of Weapons and Armour in percent, and what each further level adds to the price. */
   weaponStep: 15,
   armourStep: 10,

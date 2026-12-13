@@ -15,6 +15,8 @@ export const K = {
   // The Castle Knights (M6 build 4): a medieval play set. Peasants build as Workers do; a Castle shoots for itself.
   Peasant: 60, Swordsman: 61, Archer: 62, Pikeman: 63, Knight: 64, Catapult: 65, Dragon: 66,
   Castle: 70, Mill: 71, Garrison: 72, Stable: 73, Workshop: 74, Smithy: 75, Lair: 76, Bastion: 77,
+  /** The Realm's wild things (M7): nobody's people. They stand guard over what is worth having and fight whoever comes for it. */
+  Goblin: 80, Wolf: 81, Brigand: 82, Ogre: 83,
   /** Neutral things on the map: Blocks, a battery pack, a watchtower. */
   Pile: 40, Cell: 41, Tower: 42,
   /** Classic's camps: tin guards that stand over a toy chest and shoot what comes near. They belong to nobody. */
@@ -58,9 +60,10 @@ export type Faction = 'green' | 'dino' | 'knight';
 
 /**
  * The two ways to play. Classic: two sides, Workers, buildings, the long game. Frenzy: four corners, bases
- * that make their own units, a hero each, every side for itself.
+ * that make their own units, a hero each, every side for itself. Battle (M7): no bases at all; two armies on a
+ * field, each going for the other until one is gone. The Realm stages one whenever armies meet (`battle.ts`).
  */
-export type Mode = 'classic' | 'frenzy';
+export type Mode = 'classic' | 'frenzy' | 'battle';
 
 /** Armour class. Counters work by class, so they hold across factions. */
 export const C = { Light: 0, Armoured: 1, Air: 2, Structure: 3 } as const;

@@ -22,6 +22,15 @@ function disc(r: number): Int8Array {
 
 export function updateFog(g: Game): void {
   const { w, h, high } = g.map;
+  // A battlefield is small and open: each army sees all of it.
+  if (g.mode === 'battle') {
+    for (const pl of g.players) {
+      pl.vis.fill(1);
+      pl.visAir.fill(1);
+      pl.explored.fill(1);
+    }
+    return;
+  }
   for (const pl of g.players) {
     pl.vis.fill(0);
     pl.visAir.fill(0);

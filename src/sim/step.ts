@@ -513,8 +513,9 @@ function heroesReturn(g: Game): void {
 function muster(g: Game): void {
   const L = scratch(g).leaders;
   L.fill(undefined);
-  if (g.mode !== 'classic') return;
-  heroesReturn(g);
+  if (g.mode === 'frenzy') return;
+  // (A battle has heroes that lead, as Classic has, but nobody comes back in the middle of one.)
+  if (g.mode === 'classic') heroesReturn(g);
   for (const pl of g.players) pl.march.fill(0);
   for (const e of g.ents) if (e.lead > 0 && e.hp > 0 && e.owner >= 0) {
     L[e.owner * RULES.groups + e.lead - 1] = e;
@@ -1847,6 +1848,35 @@ function mend(g: Game): void {
   }
 }
 
+/**
+ * A battle fights itself: every so often, whoever has nothing to do is sent at the middle of what is left of the
+ * other army. A side with towers standing waits by them until the enemy comes near or starts to hurt it: the
+ * walls are worth nothing to an army that runs out from behind them.
+ */
+function seek(g: Game): void {
+  if (g.tick % 10 !== 1) return;
+  for (const pl of g.players) {
+    const foes = g.ents.filter((e) => e.owner >= 0 && e.owner !== pl.id && e.hp > 0 && isFighter(e));
+    if (foes.length === 0) continue;
+    const towers = g.ents.filter((e) => e.owner === pl.id && e.hp > 0 && DEFS[e.kind]!.building);
+    if (towers.length > 0) {
+      const near = RULES.wallWatch;
+      const pressed = foes.some((f) => towers.some((t) => Math.abs(f.x - t.x) <= near && Math.abs(f.y - t.y) <= near))
+        || g.ents.some((e) => e.owner === pl.id && e.hp > 0 && g.tick - e.hurt < RULES.wallStir && e.hurt > 0);
+      if (!pressed) continue;
+    }
+    const at = centroid(foes, g.map);
+    for (const e of g.ents) {
+      if (e.owner !== pl.id || e.hp <= 0 || !isFighter(e) || e.tgt !== 0 || !e.arrived) continue;
+      e.mode = O.Attack;
+      e.dx = at.x;
+      e.dy = at.y;
+      e.arrived = false;
+      e.timer = 0;
+    }
+  }
+}
+
 function accounts(g: Game): void {
   for (const pl of g.players) {
     pl.supply = countSupply(g, pl.id);
@@ -1857,6 +1887,15 @@ function accounts(g: Game): void {
     const left = g.players.filter((pl) => !pl.out);
     if (left.length === 1) g.winner = left[0]!.id;
     else if (left.length === 0) g.winner = -2;
+    return;
+  }
+  if (g.mode === 'battle') {
+    // A battle is over when one army has nobody left to fight with. Towers hold nothing by themselves.
+    const left = [0, 0];
+    for (const e of g.ents) if (isFighter(e) && e.hp > 0) left[e.owner]!++;
+    if (left[0] === 0 && left[1] === 0) g.winner = -2;
+    else if (left[0] === 0) g.winner = 1;
+    else if (left[1] === 0) g.winner = 0;
     return;
   }
   const hq = [0, 0];
@@ -1880,6 +1919,7 @@ export function step(g: Game): void {
   muster(g);
   s.all.fill(g.ents, (e) => (e.owner >= 0 || e.camp > 0) && e.hp > 0);
   workers(g);
+  if (g.mode === 'battle') seek(g);
   units(g, s.all);
   separate(g, s.mobile);
   shooting(g, s.all);

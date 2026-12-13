@@ -1,0 +1,158 @@
+// The Realm's numbers: every balance figure of the slow game lives here, as src/sim/data.ts holds the battlefield's.
+import { K, type Faction, type Kind } from '../sim/types';
+import { GR, type Stack } from './types';
+
+export const REALM = {
+  /** A day is played out in this many ticks: heroes with more movement take more steps in the same day. */
+  dayTicks: 120,
+  /** Movement a hero has each day: ten tiles of open ground, fifteen of road. */
+  mp: 1500,
+  /** What a week is. Creatures grow on the first morning of each. */
+  week: 7,
+  /** How far a hero, a town, a flagged mine and a flagged lookout see, in tiles. */
+  heroSight: 5,
+  townSight: 7,
+  mineSight: 3,
+  lookoutSight: 11,
+  startGold: 1500,
+  startCrystal: 0,
+  /** What a flagged mine pays each morning. */
+  goldMine: 250,
+  crystalMine: 1,
+  /** A chest by tier: gold, or experience. */
+  chestGold: [400, 800, 1500] as readonly number[],
+  chestXp: [300, 600, 1200] as readonly number[],
+  /** A den cleared, by tier: gold and crystal. */
+  denGold: [300, 600, 1200] as readonly number[],
+  denCrystal: [0, 2, 4] as readonly number[],
+  /** Wild things grow by this many percent every week (and by one at least, a stack). */
+  guardGrowth: 12,
+  /** Experience to go from level n to n + 1 is this times n; a hero's top level. */
+  levelXp: 500,
+  levelMax: 12,
+  /** A beaten hero is back at its town this many days later. */
+  heroBack: 2,
+  heroMax: 3,
+  /** What the second and third hero cost. */
+  heroPrice: [0, 1000, 2000] as readonly number[],
+  /** Logistics: percent more movement a pick. */
+  logistics: 10,
+  /** A battle is called off, with nobody the winner, after this many ticks. */
+  fightTicks: 1800,
+} as const;
+
+/** What a step onto each kind of ground costs; 0 where nothing walks. A step corner to corner costs 41% more. */
+export const STEP: readonly number[] = [150, 100, 225, 200, 0, 0, 100];
+export const DIAG = (c: number): number => Math.trunc((c * 141) / 100);
+export const passable = (g: number): boolean => g !== GR.Mountain && g !== GR.Water;
+
+/** A building in a town's list. */
+export interface TownBuilding {
+  key: string;
+  name: string;
+  /** One line for the list. */
+  says: string;
+  /** Gold and crystal for each level, first level first. Its length is how many levels there are. */
+  gold: readonly number[];
+  crystal: readonly number[];
+  /** What must stand first: [building index, level]. */
+  needs: readonly (readonly [number, number])[];
+  /** The creature it is the dwelling of (an index into the people's creatures), or -1. */
+  dwelling: number;
+}
+
+/** A creature a people can recruit. */
+export interface Creature {
+  kind: Kind;
+  gold: number;
+  crystal: number;
+  /** How many grow each week once its dwelling stands. */
+  growth: number;
+}
+
+export interface People {
+  name: string;
+  /** What its towns are called on the map, and its hero kind on a battlefield. */
+  town: string;
+  hero: Kind;
+  creatures: readonly Creature[];
+  buildings: readonly TownBuilding[];
+  /** Which buildings a new town has, and at what level. */
+  start: readonly (readonly [number, number])[];
+  /** A new hero's army. */
+  retinue: readonly Stack[];
+}
+
+/** Indexes into the humans' building list, by name, for the rules that read particular ones. */
+export const TB = { hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, workshop: 5, lair: 6, walls: 7, tavern: 8, smithy: 9 } as const;
+
+/** Gold a town's hall pays each morning, by its level. */
+export const HALL_PAY: readonly number[] = [0, 500, 1000, 1500];
+
+const CASTLE: People = {
+  name: 'the Castle',
+  town: 'Castle',
+  hero: K.Champion,
+  creatures: [
+    { kind: K.Swordsman, gold: 60, crystal: 0, growth: 8 },
+    { kind: K.Archer, gold: 70, crystal: 0, growth: 6 },
+    { kind: K.Pikeman, gold: 90, crystal: 0, growth: 5 },
+    { kind: K.Knight, gold: 280, crystal: 0, growth: 3 },
+    { kind: K.Catapult, gold: 320, crystal: 1, growth: 2 },
+    { kind: K.Dragon, gold: 900, crystal: 3, growth: 1 },
+  ],
+  buildings: [
+    { key: 'hall', name: 'Town Hall', says: 'More gold every morning', gold: [0, 1500, 3500], crystal: [0, 0, 4], needs: [[TB.tavern, 1]], dwelling: -1 },
+    { key: 'barracks', name: 'Barracks', says: 'Swordsmen: sturdy, and they hold a line', gold: [400], crystal: [0], needs: [], dwelling: 0 },
+    { key: 'range', name: 'Archery Range', says: 'Archers: long reach, and they shoot at flyers', gold: [600], crystal: [0], needs: [], dwelling: 1 },
+    { key: 'pikeyard', name: 'Pike Yard', says: 'Pikemen: they break armour and riders', gold: [900], crystal: [0], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'stable', name: 'Stable', says: 'Knights: armoured, fast, and they trample', gold: [1800], crystal: [2], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'workshop', name: 'Workshop', says: 'Catapults: they outrange everything and flatten crowds', gold: [1600], crystal: [3], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'lair', name: "Dragon's Lair", says: 'Dragons: they fly, and they burn what is under them', gold: [4000], crystal: [8], needs: [[TB.stable, 1], [TB.hall, 2]], dwelling: 5 },
+    { key: 'walls', name: 'Walls', says: 'Arrow towers stand with whoever defends the town', gold: [800, 1800], crystal: [0, 2], needs: [], dwelling: -1 },
+    { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [500], crystal: [0], needs: [], dwelling: -1 },
+    { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [800, 1600, 3000], crystal: [0, 2, 5], needs: [], dwelling: -1 },
+  ],
+  start: [[TB.hall, 1], [TB.barracks, 1]],
+  retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
+};
+
+export const PEOPLES: Partial<Record<Faction, People>> = { knight: CASTLE };
+export const people = (f: Faction): People => PEOPLES[f] ?? CASTLE;
+
+/** A people's heroes, in the order they are hired. Their classes come into their own with the third gate. */
+export interface HeroCard {
+  name: string;
+  title: string;
+}
+export const HEROES: Partial<Record<Faction, readonly HeroCard[]>> = {
+  knight: [
+    { name: 'Sir Aldric', title: 'Knight of the Vale' },
+    { name: 'Maren', title: 'Ranger of the Greywood' },
+    { name: 'Brother Osric', title: 'Healer of Aldermere' },
+  ],
+};
+/** The far side's heroes have names of their own, so a report never has two Aldrics in it. */
+export const RIVALS: readonly HeroCard[] = [
+  { name: 'Lady Isolde', title: 'Warden of Thornwall' },
+  { name: 'Corwin', title: 'Huntsman of the Marches' },
+  { name: 'Sister Edda', title: 'Healer of Thornwall' },
+];
+export const heroCard = (people: Faction, owner: number, who: number): HeroCard =>
+  owner === 0 ? (HEROES[people] ?? HEROES.knight!)[who % 3]! : RIVALS[who % 3]!;
+
+/** Wild things that stand guard, by table: what a place's `guard` picks. Each is a week-one strength; they grow. */
+export const GUARDS: readonly (readonly Stack[])[] = [
+  /* 0 */ [{ kind: K.Goblin, n: 8 }],
+  /* 1 */ [{ kind: K.Wolf, n: 6 }],
+  /* 2 */ [{ kind: K.Goblin, n: 10 }, { kind: K.Wolf, n: 5 }],
+  /* 3 */ [{ kind: K.Brigand, n: 8 }, { kind: K.Goblin, n: 8 }],
+  /* 4 */ [{ kind: K.Wolf, n: 10 }, { kind: K.Brigand, n: 8 }],
+  /* 5 */ [{ kind: K.Ogre, n: 2 }, { kind: K.Goblin, n: 14 }],
+  /* 6 */ [{ kind: K.Ogre, n: 4 }, { kind: K.Brigand, n: 12 }, { kind: K.Wolf, n: 8 }],
+];
+
+/** How many, in a word: what a scout would say from a distance. */
+export function howMany(n: number): string {
+  return n < 5 ? 'a few' : n < 10 ? 'several' : n < 20 ? 'a pack of' : n < 50 ? 'lots of' : 'a horde of';
+}
