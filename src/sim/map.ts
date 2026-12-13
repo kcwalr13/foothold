@@ -178,8 +178,9 @@ export function threeRoads(): GameMap {
     { text: 'Watchtower', x: 71.4, y: 58.4, rot: 0.03, small: true },
   ];
   // Camps: a small one between the two bases of the north road, one by each Watchtower, a big one on the south road.
-  // A small camp on the north edge of the middle road, clear of both gaps and of the Natural; a big one down the bottom road.
-  const camps = campsOf(w, h, [[54, 27, 0], [75, 18, 1], [44, 68, 2]]);
+  // (All three already stood more than 18 tiles from every base site, so none moved on Dec 12: moving the small
+  // one to the middle road took the Dino Pack from 53% to 61% here.)
+  const camps = campsOf(w, h, [[36, 3, 0], [75, 18, 1], [44, 68, 2]]);
   return { name: 'Three Roads', seats: 2, w, h, rock, high, bases, towers: tower(71, 16), camps, posts: [], roads, labels };
 }
 
@@ -226,9 +227,9 @@ export function crossroads(): GameMap {
     { text: 'Watchtower', x: 72.4, y: 56.2, rot: 0.03, small: true },
   ];
   // Camps: a small one south of each natural, one by each Watchtower, a big one in each far corner.
-  // A small camp in the open west of the middle, a big one along the bottom edge, and the Watchtower's camp on
-  // the side of it away from the Rich base across the road: none beside a base.
-  const camps = campsOf(w, h, [[46, 38, 0], [66, 16, 1], [34, 68, 2]]);
+  // A small camp in the open west of the middle, and the Watchtower's camp on the side of it away from the Rich
+  // base across the road: neither beside a base now. (The big one along the bottom edge never was, and stays.)
+  const camps = campsOf(w, h, [[46, 38, 0], [66, 16, 1], [28, 66, 2]]);
   return { name: 'Crossroads', seats: 2, w, h, rock, high, bases, towers: tower(71, 14), camps, posts: [], roads, labels };
 }
 
