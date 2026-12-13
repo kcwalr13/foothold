@@ -109,6 +109,15 @@ export interface Hero {
   /** Where it has been told to go, or -1: it keeps walking there, day after day, until it arrives. */
   gx: number;
   gy: number;
+  /**
+   * Whether that place had never been seen when it was named. A hero sent into the fog does not start a fight
+   * it was not sent to: if a fight turns out to wait there, it draws up beside the place instead.
+   */
+  fog: boolean;
+  /** Where it goes after that, in order: a road may have several stops, and a hero with movement left goes on to the next the same day. */
+  then: { x: number; y: number; fog: boolean }[];
+  /** The hero it travels with, or -1: it makes for that hero, moves when it moves, and fights beside it. */
+  with: number;
   /** 0 fights to the end; 1 falls back when a fight is going badly. */
   stance: number;
   /** 0 while it is on the map; otherwise the day it comes back to its town. */
@@ -146,14 +155,24 @@ export interface Realm {
 
 /** What a side tells its realm in a morning. Every field is checked: an order may one day come from another phone. */
 export type Order =
+  /** Go there. The place need not have been seen: the hero makes for it and finds its way as the fog lifts. */
   | { t: 'go'; p: number; hero: number; x: number; y: number }
+  /** And after that, go there: another stop on the hero's road. */
+  | { t: 'then'; p: number; hero: number; x: number; y: number }
+  /** Take the last stop off the hero's road. */
+  | { t: 'undo'; p: number; hero: number }
   | { t: 'halt'; p: number; hero: number }
+  /** Travel with another of your heroes (`other`), or alone again (-1). */
+  | { t: 'with'; p: number; hero: number; other: number }
   | { t: 'stance'; p: number; hero: number; s: number }
   | { t: 'build'; p: number; town: number; b: number }
   /** Recruit `n` of the town's creature `slot`, into the hero standing in the town (`to` 1) or its garrison (0). */
-  | { t: 'recruit'; p: number; town: number; slot: number; n: number; to: number }
-  /** Move `n` of a kind between the town's garrison and the hero standing in it: `to` 1 for into the hero's army. */
-  | { t: 'shift'; p: number; town: number; kind: number; n: number; to: number }
+  | { t: 'recruit'; p: number; town: number; slot: number; n: number; to: number; hero?: number }
+  /**
+   * Move `n` of a kind between the town's garrison and a hero standing in it: `to` 1 for into the hero's army.
+   * `hero` says which, when more than one of yours is in town (the first of them otherwise).
+   */
+  | { t: 'shift'; p: number; town: number; kind: number; n: number; to: number; hero?: number }
   | { t: 'hire'; p: number; town: number }
   /** The hero takes the first (0) or second (1) of the two skills its next pick offers. */
   | { t: 'skill'; p: number; hero: number; pick: number }
@@ -177,15 +196,27 @@ export type DayEvent =
   | { t: 'back'; tick: number; hero: number }
   | { t: 'out'; tick: number; p: number };
 
+/** One company in a fight: a hero and the army under its banner, or soldiers nobody leads (a garrison, wild things). */
+export interface FightPart {
+  /** The hero's id, or -1. */
+  hero: number;
+  /** The hero as the battlefield knows it. */
+  lead?: { kind: Kind; lvl: number; skills: number[] };
+  army: Stack[];
+}
+
 /** One side of a fight as it goes in: a seat on the battlefield (seat 0 stands on the left). */
 export interface FightSeat {
   /** The side it belongs to, or -1 for wild things. */
   owner: number;
-  /** The hero that leads it, or -1. */
+  /** The first of its heroes, or -1 if nobody leads it. */
   hero: number;
   people: Faction;
+  /** Everyone on this side, whoever leads them: what the reports count. */
   army: Stack[];
-  /** Its hero as the battlefield knows it. */
+  /** The same people by company: heroes that stand together fight together, each leading its own. */
+  parts: FightPart[];
+  /** Its first hero as the battlefield knows it. */
   lead?: { kind: Kind; lvl: number; skills: number[] };
   /** Blades and mail, and a town's towers standing with it. */
   arms: number;
@@ -214,8 +245,10 @@ export interface FightReport {
   fled: boolean;
   /** Who was left of each seat when it ended, and who of the winner's fallen got up again after (First aid). */
   after: [Stack[], Stack[]];
+  /** The same by company, in the order of each seat's `parts`. */
+  parts: [Stack[][], Stack[][]];
   mended: Stack[];
-  /** What each seat's hero learnt from it. */
+  /** What each of a seat's heroes learnt from it. */
   xp: [number, number];
 }
 

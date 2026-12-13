@@ -8,8 +8,8 @@ import { REALM } from './data';
 import { forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, income, picksWaiting, townsOf } from './state';
-import { GR, ST, type Realm } from './types';
+import { createRealm, hashRealm, heroesOf, income, picksWaiting, townsOf } from './state';
+import { GR, ST, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
 
@@ -75,10 +75,138 @@ describe('a morning and a day', () => {
     expect(g.heroes[0]!.gx).toBe(-1);
     expect(g.heroes[0]!.mp).toBe(g.heroes[0]!.mpMax);
   });
-  it('refuses a journey into country nobody has seen', () => {
-    const g = createRealm(7);
-    expect(order(g, { t: 'go', p: 0, hero: 0, x: 50, y: 19 })).not.toBe('');
-    expect(order(g, { t: 'go', p: 1, hero: 0, x: 10, y: 19 })).not.toBe('');
+  it('sends a hero into country nobody has seen: it finds its way as the fog lifts, and starts no fight it was not sent to', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    const chest = g.sites.find((s) => s.kind === ST.Chest && s.x === 19 && s.y === 13)!;
+    expect(chest.guards.length).toBeGreaterThan(0);
+    expect(g.sides[0]!.seen[chest.y * g.map.w + chest.x]).toBe(0);
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: chest.x, y: chest.y })).toBe('');
+    expect(h.fog).toBe(true);
+    const logs = [runDay(g)];
+    // A whole day's march on the first day, though the road was not known when it set out.
+    expect(logs[0]!.events.filter((e) => e.t === 'step').length).toBeGreaterThan(7);
+    for (let d = 0; d < 4 && h.gx >= 0; d++) logs.push(runDay(g));
+    // It draws up beside what it finds there, and the fight is left to its ruler.
+    expect(logs.some((l) => l.events.some((e) => e.t === 'fight'))).toBe(false);
+    expect(chest.gone).toBe(false);
+    expect(Math.max(Math.abs(h.x - chest.x), Math.abs(h.y - chest.y))).toBe(1);
+    // Sent again, now that the place has been seen, it fights for it.
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: chest.x, y: chest.y })).toBe('');
+    expect(h.fog).toBe(false);
+    expect(runDay(g).events.some((e) => e.t === 'fight')).toBe(true);
+  });
+  it('a hero sent somewhere that turns out to be a lake goes as near as it can, and only what is known to be out of reach is refused', () => {
+    const g = createRealm(7), h = g.heroes[0]!, { w, ground } = g.map;
+    expect(ground[7 * w + 14]).toBe(GR.Water);
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: 14, y: 7 })).toBe('');
+    for (let d = 0; d < 6 && h.gx >= 0; d++) runDay(g);
+    expect(h.gx).toBe(-1);
+    expect(h.down).toBe(0);
+    expect(Math.max(Math.abs(h.x - 14), Math.abs(h.y - 7))).toBeLessThanOrEqual(2);
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: 14, y: 7 })).not.toBe('');
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: -1, y: 7 })).not.toBe('');
+  });
+  it('walks a road with several stops as far as the day goes, and keeps the rest of it for tomorrow', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    const chest = g.sites.find((s) => s.kind === ST.Chest && s.guards.length === 0 && s.turn === 0)!;
+    const mine = g.sites.find((s) => s.kind === ST.Gold && s.guards.length === 0 && s.turn === 0)!;
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: chest.x, y: chest.y })).toBe('');
+    expect(order(g, { t: 'then', p: 0, hero: 0, x: h.x, y: h.y })).toBe('');
+    expect(order(g, { t: 'then', p: 0, hero: 0, x: h.x, y: h.y })).not.toBe('');
+    expect(order(g, { t: 'then', p: 0, hero: 0, x: mine.x, y: mine.y })).toBe('');
+    expect(order(g, { t: 'undo', p: 0, hero: 0 })).toBe('');
+    expect(h.then).toEqual([{ x: 8, y: 19, fog: false }]);
+    expect(order(g, { t: 'then', p: 0, hero: 0, x: mine.x, y: mine.y })).toBe('');
+    const log = runDay(g);
+    // The chest is in the saddlebag before noon, and the hero walks on with what is left of the day.
+    const got = log.events.findIndex((e) => e.t === 'chest');
+    expect(got).toBeGreaterThan(-1);
+    expect(log.events.slice(got).filter((e) => e.t === 'step').length).toBeGreaterThan(2);
+    expect(h.mp).toBe(h.mpMax);
+    for (let d = 0; d < 3 && h.gx >= 0; d++) runDay(g);
+    expect(mine.owner).toBe(0);
+    expect(h.then).toEqual([]);
+    expect({ x: h.x, y: h.y }).toEqual({ x: mine.x, y: mine.y });
+  });
+  it('lets heroes of one side share a town and pass on a road, travel as one, and fight side by side', () => {
+    const g = createRealm(7), t = townsOf(g, 0)[0]!;
+    g.sides[0]!.gold = 9000;
+    expect(order(g, { t: 'build', p: 0, town: t.site, b: 8 })).toBe('');
+    // A second hero is hired with the first still in town, and either can be given the recruits.
+    expect(order(g, { t: 'hire', p: 0, town: t.site })).toBe('');
+    const [a, b] = heroesOf(g, 0) as [Hero, Hero];
+    expect({ x: b.x, y: b.y }).toEqual({ x: a.x, y: a.y });
+    const count = (army: readonly { n: number }[]) => army.reduce((n, st) => n + st.n, 0);
+    const before = count(b.army);
+    expect(order(g, { t: 'recruit', p: 0, town: t.site, slot: 0, n: 5, to: 1, hero: b.id })).toBe('');
+    expect(count(b.army)).toBe(before + 5);
+    expect(count(a.army)).toBe(13);
+    expect(order(g, { t: 'shift', p: 0, town: t.site, kind: K.Swordsman, n: 2, to: 0, hero: b.id })).toBe('');
+    expect(count(b.army)).toBe(before + 3);
+    expect(order(g, { t: 'shift', p: 0, town: t.site, kind: K.Swordsman, n: 2, to: 1, hero: a.id })).toBe('');
+    expect(count(a.army)).toBe(15);
+    // One stands up the road and comes home while the other goes out: they walk past each other.
+    b.x = 14;
+    expect(order(g, { t: 'go', p: 0, hero: a.id, x: 14, y: 19 })).toBe('');
+    expect(order(g, { t: 'go', p: 0, hero: b.id, x: 8, y: 19 })).toBe('');
+    runDay(g);
+    expect({ x: a.x, y: a.y }).toEqual({ x: 14, y: 19 });
+    expect({ x: b.x, y: b.y }).toEqual({ x: 8, y: 19 });
+    // Told to travel with the other, it catches it up, and from then on they keep together.
+    expect(order(g, { t: 'with', p: 0, hero: b.id, other: a.id })).toBe('');
+    runDay(g);
+    expect({ x: b.x, y: b.y }).toEqual({ x: a.x, y: a.y });
+    g.sides[0]!.seen.fill(1);
+    const chest = g.sites.find((s) => s.kind === ST.Chest && s.x === 19 && s.y === 13)!;
+    const fc = forecast(g, a, chest.x, chest.y)!;
+    expect(order(g, { t: 'go', p: 0, hero: a.id, x: chest.x, y: chest.y })).toBe('');
+    const had = count(a.army) + count(b.army);
+    let fight;
+    for (let d = 0; d < 4 && !fight; d++) fight = runDay(g).events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight').toBe(true);
+    if (!fight || fight.t !== 'fight') return;
+    const f = fight.fight, k = f.setup.seats[0]!.owner === 0 ? 0 : 1;
+    // Both were in it, each leading its own; what each has left is its own, and together what the report says.
+    expect(f.setup.seats[k]!.parts.map((pt) => pt.hero)).toEqual([a.id, b.id]);
+    expect(f.winner).toBe(k);
+    expect(count(a.army)).toBe(count(f.parts[k]![0]!));
+    expect(count(b.army)).toBe(count(f.parts[k]![1]!));
+    expect(count(a.army) + count(b.army)).toBe(count(f.after[k]!));
+    // The scout's word was for the two of them together.
+    expect(had - count(f.after[k]!)).toBe(count(fc.losses));
+    expect(a.xp).toBeGreaterThan(0);
+    expect(b.xp).toBe(a.xp);
+    expect({ x: b.x, y: b.y }).toEqual({ x: chest.x, y: chest.y });
+    expect({ x: a.x, y: a.y }).toEqual({ x: chest.x, y: chest.y });
+    // Told to go its own way again, it does.
+    expect(order(g, { t: 'go', p: 0, hero: b.id, x: 14, y: 19 })).toBe('');
+    expect(b.with).toBe(-1);
+  });
+  it('everyone in a town defends it together, heroes and garrison, and each gets its own back', () => {
+    const g = createRealm(7), t = townsOf(g, 0)[0]!;
+    g.sides[0]!.gold = 9000;
+    order(g, { t: 'build', p: 0, town: t.site, b: 8 });
+    order(g, { t: 'hire', p: 0, town: t.site });
+    expect(order(g, { t: 'recruit', p: 0, town: t.site, slot: 0, n: 8, to: 0 })).toBe('');
+    const [a, b] = heroesOf(g, 0) as [Hero, Hero];
+    const count = (army: readonly { n: number }[]) => army.reduce((n, st) => n + st.n, 0);
+    const rival = g.heroes.find((h) => h.owner === 1)!;
+    g.sides[1]!.seen.fill(1);
+    rival.x = 11;
+    rival.y = 19;
+    expect(order(g, { t: 'go', p: 1, hero: rival.id, x: 8, y: 19 })).toBe('');
+    const log = runDay(g);
+    const fight = log.events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight').toBe(true);
+    if (!fight || fight.t !== 'fight') return;
+    const f = fight.fight, k = f.setup.seats[0]!.owner === 0 ? 0 : 1;
+    expect(f.setup.seats[k]!.parts.map((pt) => pt.hero)).toEqual([a.id, b.id, -1]);
+    expect(f.winner).toBe(k);
+    expect(g.sites[t.site]!.owner).toBe(0);
+    expect(rival.down).toBeGreaterThan(0);
+    expect(count(a.army) + count(b.army) + count(t.garrison)).toBe(count(f.after[k]!));
+    expect(count(t.garrison)).toBe(count(f.parts[k]![2]!));
+    expect(count(t.garrison)).toBeLessThanOrEqual(8);
   });
   it('fights wild things for what they guard, by the battlefield rules, and the forecast says how it will go', () => {
     const g = createRealm(7);
@@ -192,6 +320,27 @@ describe('fights and the rival', () => {
     expect(h.down).toBe(0);
     expect({ x: h.x, y: h.y }).toEqual({ x: 8, y: 19 });
     expect(h.army.reduce((s, st) => s + st.n, 0)).toBeGreaterThan(0);
+    expect(bridge.gone).toBe(false);
+  });
+  it('two heroes that reach for the same place on the same tick fight each other for it, and neither gets there first', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    g.sides[1]!.seen.fill(1);
+    const bridge = g.sites.find((s) => s.kind === ST.Den && s.tier === 2)!;
+    const [a, b] = g.heroes as [Hero, Hero];
+    a.x = bridge.x - 2;
+    b.x = bridge.x + 2;
+    a.y = b.y = bridge.y;
+    order(g, { t: 'go', p: 0, hero: a.id, x: bridge.x, y: bridge.y });
+    order(g, { t: 'go', p: 1, hero: b.id, x: bridge.x, y: bridge.y });
+    const fights = runDay(g).events.filter((e) => e.t === 'fight');
+    // The first fight of the day is between the two of them, not between whichever the rules looked at first
+    // and the wild things; and with armies alike, what befell one befell the other.
+    expect(fights.length).toBeGreaterThan(0);
+    const first = fights[0]!;
+    expect(first.t === 'fight' && first.fight.setup.seats.map((s) => s.owner)).toEqual([0, 1]);
+    expect(b.down > 0).toBe(a.down > 0);
+    expect(b.army).toEqual(a.army);
     expect(bridge.gone).toBe(false);
   });
   it('a town with nobody home is taken by walking in, and a side with no town has lost', () => {

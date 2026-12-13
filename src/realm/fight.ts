@@ -1,7 +1,7 @@
 // Where the slow game meets the battlefield: a fight between armies is staged on the rules engine
 // (src/sim/battle.ts), played to its end, and read back as who is left.
 import { SK, worth } from '../sim/data';
-import { createBattle, survivors, type BattleSide } from '../sim/battle';
+import { createBattle, groupsOf, survivors, type BattleSide } from '../sim/battle';
 import type { Game } from '../sim/state';
 import { step } from '../sim/step';
 import { REALM } from './data';
@@ -9,11 +9,13 @@ import { copyArmy, worthOf } from './state';
 import type { FightSeat, FightSetup, Stack } from './types';
 
 function sideOf(s: FightSeat): BattleSide {
-  // On a battlefield a hero's Offence, Defence and Vitality count. The rest of what it knows is for the road.
-  const sk = s.lead ? [s.lead.skills[SK.offence] ?? 0, s.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, s.lead.skills[SK.vitality] ?? 0] : [];
   return {
-    faction: s.people, army: s.army, weapons: s.arms, armour: s.arms, towers: s.towers,
-    hero: s.lead ? { kind: s.lead.kind, lvl: s.lead.lvl, skills: sk } : undefined,
+    faction: s.people, weapons: s.arms, armour: s.arms, towers: s.towers,
+    // On a battlefield a hero's Offence, Defence and Vitality count. The rest of what it knows is for the road.
+    parts: s.parts.map((pt) => ({
+      army: pt.army,
+      hero: pt.lead ? { kind: pt.lead.kind, lvl: pt.lead.lvl, skills: [pt.lead.skills[SK.offence] ?? 0, pt.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, pt.lead.skills[SK.vitality] ?? 0] } : undefined,
+    })),
   };
 }
 
@@ -27,6 +29,8 @@ export interface Outcome {
   ticks: number;
   fled: boolean;
   after: [Stack[], Stack[]];
+  /** Who is left of each company, in the order of each seat's `parts`. */
+  parts: [Stack[][], Stack[][]];
 }
 
 /**
@@ -61,7 +65,24 @@ export function fought(setup: FightSetup): Outcome {
     step(g);
     end = ended(g, setup);
   }
-  return { winner: end.winner, ticks: g.tick, fled: end.fled, after: [copyArmy(survivors(g, 0)), copyArmy(survivors(g, 1))] };
+  const byPart = (k: number): Stack[][] => {
+    const parts = setup.seats[k]!.parts, groups = groupsOf(parts.map((pt) => ({ army: pt.army, hero: pt.lead })));
+    // Companies without a hero fought as one: what is left of them goes back to the first, in what it brought.
+    let loose: Stack[] | null = null;
+    return parts.map((pt, i) => {
+      if (groups[i]! < 3) return copyArmy(survivors(g, k, groups[i]!));
+      loose ??= copyArmy(survivors(g, k, 3));
+      const mine: Stack[] = [];
+      for (const st of pt.army) {
+        const had = loose.find((s) => s.kind === st.kind);
+        const n = Math.min(st.n, had?.n ?? 0);
+        if (had) had.n -= n;
+        if (n > 0) mine.push({ kind: st.kind, n });
+      }
+      return mine;
+    });
+  };
+  return { winner: end.winner, ticks: g.tick, fled: end.fled, after: [copyArmy(survivors(g, 0)), copyArmy(survivors(g, 1))], parts: [byPart(0), byPart(1)] };
 }
 
 /** What the fallen of an army were worth: what its foe's hero learns from. */

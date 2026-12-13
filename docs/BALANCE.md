@@ -1,3 +1,45 @@
+# Balance report: M7 · The Realm, after Kyle's first notes (Dec 13)
+
+Kyle passed gates 1 and 2 on Dec 13 with four notes: a hero should be able to use all of its movement every
+day, exploring round a corner in the fog included; two heroes should be able to stand in a town at once; could
+heroes be grouped; and two heroes sent past each other stuck. This build answers them (roads with stops, roads
+into the fog, heroes that share a tile, travel together and fight side by side), and the lab was run again on
+the same seeds.
+
+| 12 games each | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy | 12 | 0 | 0 | 30 | 12 to 0, 25 days |
+| Easy against Normal | 0 | 12 | 0 | 30 | 0 to 12, 26 days |
+| Normal against Normal | 5 | 6 | 1 | 47 | 8 to 4, 39 days |
+| Easy against Easy | 3 | 4 | 5 | 53 | 4 to 8, 41 days |
+
+- **Nothing about who beats whom has moved.** Normal still beats Easy every time from either end. Games run a
+  few days longer because a road is now planned as the side knows the country, the fog counted as passable
+  ground a little slower than a meadow, and a rival's hero sometimes tries a way that turns out to be shut.
+- **The rules are fairer between the two ends of the map than they were, and the lab found out why they
+  weren't.** Arrivals at a place used to be taken in the order the rules happened to look at the heroes. When
+  two rivals reached the Great Bridge on the same tick, the first fought the wild things alone and the second
+  then met it, tired, with a whole army: with the new roads that happened in every game between two Normals,
+  and side 1 won 12 of 12. Now ground that both sides reach for on the same tick is given to neither: they
+  fight each other for it first, and whoever is left goes on. Between Normals it is 5 to 6.
+- **Two Easy rivals now shadow each other.** Easy's own taste is faint, so two of them play almost the same
+  game from the two ends, meet in the middle with the same army, fight to nobody's win, and do it again: 5
+  games of 12 are unfinished at day 70. That is the mirror the report below already describes, no longer
+  hidden by the unfairness above. A person does not play Easy's game back at it, so it does not arise in play.
+- **The rival does not use the new roads yet.** It still names one place a hero a morning and leads one hero.
+  Two ways of having it walk on after an errand were tried in the lab: the wide one (on to the next best thing
+  that needs no fight) lost 11 of 12 to Easy, because a hero that walks on from its own town the day it gets
+  home is never there in the morning for the recruits; the narrow one (only what it could also reach that
+  day) never came up in 12 games. So a player who chains stops and walks the fog now gets more out of a day
+  than the rival does. That makes Normal a little easier than it was; a rival that plans whole roads belongs
+  to gate 4's "an opponent worth beating".
+- The toy box is untouched again: the 27 checksums of `lab/hashes.ts` are the same before and after (only the
+  battlefield's way of standing an army up changed, and only battles use it).
+- Checked: 175 unit tests (21 of them the Realm's, 6 of those new: a road into the fog that starts no fight; a
+  place that turns out to be a lake; a road with stops; two heroes sharing a town, passing on a road,
+  travelling as one and fighting side by side; a town defended by two heroes and its garrison; two rivals
+  reaching for one bridge), and the Realm's screens on three sizes of phone (8 tests each, 2 of them new).
+
 # Balance report: M7 · The Realm, gates 1 and 2 (Dec 13)
 
 Measured on Dec 13, 2026 with the Realm's own lab (`npx tsx lab/realm.ts`): the rival in both seats on

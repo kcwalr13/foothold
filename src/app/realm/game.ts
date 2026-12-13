@@ -3,9 +3,9 @@
 import { signal } from '@preact/signals';
 import { sfx } from '../sound';
 import { REALM, heroCard } from '../../realm/data';
-import { forecast, order, runDay, type Forecast } from '../../realm/day';
+import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
-import { createRealm, heroAt, siteAt } from '../../realm/state';
+import { createRealm, heroAt, heroesAt, siteAt } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
@@ -40,11 +40,27 @@ interface Leg {
   y: number;
 }
 
+/** A stop on a hero's road: where, the step of the road that lands on it, and what a scout says of a fight there. */
+export interface Stop {
+  x: number;
+  y: number;
+  at: number;
+  fight: Forecast | null;
+}
+
 export interface PathView {
+  /** Where the road starts: the hero, or the hero it travels with. */
+  x: number;
+  y: number;
   steps: PathStep[];
   /** For each step, how many nights are spent before it is taken: 0 for today's march. */
   nights: number[];
+  /** Its stops in order; the last is the journey's end. */
+  stops: Stop[];
+  /** The first fight on the road, if there is one. */
   fight: Forecast | null;
+  /** What is left of today's march when the road has been walked: 0 if the road is longer than the day. */
+  spare: number;
 }
 
 const ZOOM_MIN = 18, ZOOM_MAX = 84;
@@ -115,6 +131,8 @@ export class RealmGame {
   private pathView: PathView | null = null;
   /** Fights of the day still to be shown, and whether playback is waiting on one. */
   private held = false;
+  /** The heroes whose road was named this morning: while such a road leaves some of the day unused, a tap goes on from its end. */
+  private fresh = new Set<number>();
 
   /** How sharp the rival is, and its own taste. */
   level = 1;
@@ -218,7 +236,11 @@ export class RealmGame {
   bump(): void {
     this.touched = performance.now();
     this.pathKey = '';
-    if (this.phase.value !== 'day') this.syncPlaces();
+    if (this.phase.value !== 'day') {
+      this.syncPlaces();
+      // (A hero hired this morning is on the map this morning.)
+      if (this.shown.length !== this.g.heroes.length) this.syncShown();
+    }
     this.rev.value++;
   }
 
@@ -238,14 +260,41 @@ export class RealmGame {
     return best;
   }
 
+  /** How far to the side of its tile a hero is drawn, in tiles: heroes that stand together stand side by side. */
+  beside(id: number): number {
+    const s = this.shown[id];
+    if (!s || s.gone) return 0;
+    const w = this.g.map.w;
+    let n = 0, i = 0;
+    this.shown.forEach((o, k) => {
+      if (o.gone || Math.abs(o.x - s.x) > 0.02 || Math.abs(o.y - s.y) > 0.02) return;
+      // (The other side's count only where they are drawn at all.)
+      if (k !== id && this.g.heroes[k]!.owner !== this.me && this.vis[Math.round(o.y) * w + Math.round(o.x)] === 0) return;
+      if (k === id) i = n;
+      n++;
+    });
+    // A hero in a town stands beside its gate, not in it.
+    const h = this.g.heroes[id]!;
+    const gate = !s.moving && this.g.sites.some((q) => q.kind === ST.Town && q.x === h.x && q.y === h.y) ? 0.8 : 0;
+    return gate + (i - (n - 1) / 2) * 0.74;
+  }
+
   tap(wx: number, wy: number): void {
     if (this.phase.value !== 'morning') return;
     const tx = Math.floor(wx), ty = Math.floor(wy);
     const { w, h } = this.g.map;
     if (tx < 0 || ty < 0 || tx >= w || ty >= h) return;
-    // One of your own heroes: pick it.
-    let mine: Hero | undefined;
-    for (const q of this.g.heroes) if (q.owner === this.me && q.down === 0 && Math.hypot(wx - (q.x + 0.5), wy - (q.y + 0.1)) < 0.85) mine = q;
+    // One of your own heroes: pick it. Of several that stand together, the one under the finger.
+    let mine: Hero | undefined, md = 0.85;
+    for (const q of this.g.heroes) {
+      if (q.owner !== this.me || q.down !== 0) continue;
+      const d = Math.hypot(wx - (q.x + 0.5 + this.beside(q.id)), wy - (q.y + 0.1));
+      const d0 = Math.hypot(wx - (q.x + 0.5), wy - (q.y + 0.1));
+      if (Math.min(d, d0 + 0.3) < md) {
+        mine = q;
+        md = Math.min(d, d0 + 0.3);
+      }
+    }
     const site = this.siteNear(wx, wy);
     const sel = this.hero();
     if (mine && (!sel || mine.id !== sel.id)) {
@@ -263,12 +312,54 @@ export class RealmGame {
       return;
     }
     const gx = site ? site.x : tx, gy = site ? site.y : ty;
-    if (gx === sel.x && gy === sel.y) {
+    const here = gx === sel.x && gy === sel.y;
+    // A road named this morning goes on to the next place tapped, while it leaves some of the day unused or
+    // already has more stops than one. Any other road (yesterday's, or one far place named and thought better
+    // of) is an order that a tap puts a new one in place of.
+    const pv = sel.gx >= 0 && this.fresh.has(sel.id) ? this.path() : null;
+    if (pv && (pv.spare > 0 || sel.then.length > 0) && !here) {
+      this.info.value = site ? site.id : -1;
+      this.give({ t: 'then', p: this.me, hero: sel.id, x: gx, y: gy });
+      return;
+    }
+    if (here) {
       this.give({ t: 'halt', p: this.me, hero: sel.id });
       return;
     }
     this.info.value = site ? site.id : -1;
-    this.give({ t: 'go', p: this.me, hero: sel.id, x: gx, y: gy });
+    if (this.give({ t: 'go', p: this.me, hero: sel.id, x: gx, y: gy }) === '') this.fresh.add(sel.id);
+  }
+
+  /** Takes the last stop off the picked hero's road, or the road itself if it has only the one. */
+  undo(): void {
+    const h = this.hero();
+    if (!h) return;
+    this.info.value = -1;
+    this.give({ t: 'undo', p: this.me, hero: h.id });
+  }
+
+  /** Adds the way back to where it stands now to the picked hero's road. */
+  andBack(): void {
+    const h = this.hero();
+    if (h && h.gx >= 0) this.give({ t: 'then', p: this.me, hero: h.id, x: h.x, y: h.y });
+  }
+
+  /** Whether the picked hero's road could have the way back added: it has a road, and the road doesn't end where it stands. */
+  canGoBack(): boolean {
+    const h = this.hero();
+    if (!h || h.down || h.gx < 0) return false;
+    const last = h.then[h.then.length - 1] ?? { x: h.gx, y: h.gy };
+    return last.x !== h.x || last.y !== h.y;
+  }
+
+  /** The picked hero travels with the next of your other heroes in turn, and after the last of them alone again. */
+  nextCompany(): void {
+    const h = this.hero();
+    if (!h || h.down) return;
+    const others = this.g.heroes.filter((q) => q.owner === this.me && q.down === 0 && q.id !== h.id);
+    const i = others.findIndex((q) => q.id === h.with);
+    const next = others[i + 1];
+    if (this.give({ t: 'with', p: this.me, hero: h.id, other: next ? next.id : -1 }) === '' && next) this.say(`${this.name(h)} will travel with ${this.name(next)}: they march and fight together`);
   }
 
   private reachKey = '';
@@ -290,26 +381,46 @@ export class RealmGame {
     return (this.reachMap = out);
   }
 
-  /** The picked hero's road, a step at a time, with where each night falls and what waits at the end. */
+  /**
+   * The picked hero's road, a step at a time, with where each night falls and what waits at each stop. A hero
+   * that travels with another is shown the way to it, and once they stand together, the road they share.
+   */
   path(): PathView | null {
     const h = this.hero();
-    if (!h || h.down || h.gx < 0 || this.phase.value !== 'morning') return null;
-    const key = `${h.id}:${h.x},${h.y}:${h.gx},${h.gy}:${this.g.day}:${this.rev.value}`;
+    if (!h || h.down || this.phase.value !== 'morning') return null;
+    const g = this.g, lead = leaderOf(g, h);
+    const who = lead && lead.x === h.x && lead.y === h.y ? lead : h;
+    if (who.gx < 0 && !(lead && who === h)) return null;
+    const key = `${h.id}:${who.id}:${h.x},${h.y}:${who.gx},${who.gy}:${who.then.length}:${lead ? lead.x * 64 + lead.y : -1}:${g.day}:${this.rev.value}`;
     if (key === this.pathKey) return this.pathView;
     this.pathKey = key;
-    const steps = findPath(this.g, this.me, h.x, h.y, h.gx, h.gy);
-    if (!steps) return (this.pathView = null);
+    const steps: PathStep[] = [], stops: Stop[] = [];
+    let x = who.x, y = who.y;
+    const leg = (tx: number, ty: number, real: boolean): boolean => {
+      // From a stop that is a place, the road goes on as it will once the hero stands there.
+      const p = findPath(stops.length > 0 || !real ? from(g, real ? x : tx, real ? y : ty) : g, this.me, x, y, tx, ty);
+      if (!p) return false;
+      steps.push(...p);
+      stops.push({ x: tx, y: ty, at: steps.length - 1, fight: real ? forecast(g, who, tx, ty) : null });
+      x = tx;
+      y = ty;
+      return true;
+    };
+    if (lead && who === h) leg(lead.x, lead.y, false);
+    else for (const stop of [{ x: who.gx, y: who.gy }, ...who.then]) if (!leg(stop.x, stop.y, true)) break;
+    if (stops.length === 0) return (this.pathView = null);
     const nights: number[] = [];
-    let left = h.mp, n = 0;
+    let left = dayCap(g, who), n = 0;
     for (const s of steps) {
       if (s.cost > left) {
         n++;
-        left = h.mpMax;
+        left = who.mpMax;
       }
       left -= s.cost;
       nights.push(n);
     }
-    return (this.pathView = { steps, nights, fight: forecast(this.g, h, h.gx, h.gy) });
+    const fight = stops.find((st) => st.fight)?.fight ?? null;
+    return (this.pathView = { x: who.x, y: who.y, steps, nights, stops, fight, spare: n === 0 ? left : 0 });
   }
 
   // ---------------------------------------------------------------- the day
@@ -486,6 +597,7 @@ export class RealmGame {
     if (this.phase.value !== 'dusk') return;
     this.report.value = null;
     this.phase.value = 'morning';
+    this.fresh.clear();
     const h = this.hero();
     if (!h || h.down) {
       const up = this.g.heroes.find((q) => q.owner === this.me && q.down === 0);
@@ -502,6 +614,11 @@ export class RealmGame {
 
   heroOn(x: number, y: number): Hero | undefined {
     return heroAt(this.g, x, y);
+  }
+
+  /** Your heroes standing on a tile, in the order they were hired. */
+  mineOn(x: number, y: number): Hero[] {
+    return heroesAt(this.g, this.me, x, y);
   }
 
   siteOn(x: number, y: number): Site | undefined {

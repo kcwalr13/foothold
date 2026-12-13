@@ -14,6 +14,8 @@ export function roll(g: Realm, n: number): number {
 export const siteAt = (g: Realm, x: number, y: number): Site | undefined => g.sites.find((s) => !s.gone && s.x === x && s.y === y);
 export const townOf = (g: Realm, site: number): Town | undefined => g.towns.find((t) => t.site === site);
 export const heroAt = (g: Realm, x: number, y: number): Hero | undefined => g.heroes.find((h) => h.down === 0 && h.x === x && h.y === y);
+/** A side's heroes standing on a tile, in the order they were hired. Heroes of one side may share a tile, in town or on the road. */
+export const heroesAt = (g: Realm, owner: number, x: number, y: number): Hero[] => g.heroes.filter((h) => h.owner === owner && h.down === 0 && h.x === x && h.y === y);
 export const heroesOf = (g: Realm, p: number): Hero[] => g.heroes.filter((h) => h.owner === p);
 export const townsOf = (g: Realm, p: number): Town[] => g.towns.filter((t) => g.sites[t.site]!.owner === p);
 
@@ -101,7 +103,7 @@ export function reveal(g: Realm): void {
 function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y: number, army: readonly Stack[]): Hero {
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
-    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, stance: 0, down: 0, chests: [],
+    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [],
   };
   g.heroes.push(h);
   return h;
@@ -186,6 +188,8 @@ export function hashRealm(g: Realm): number {
     mix(hero.mp);
     mix(hero.lvl * 65536 + hero.xp);
     mix((hero.gx + 1) * 256 + hero.gy + 1);
+    mix(hero.with + 2 + hero.then.length * 16 + (hero.fog ? 256 : 0));
+    for (const t of hero.then) mix(t.x * 512 + t.y * 2 + (t.fog ? 1 : 0));
     mix(hero.down * 4 + hero.stance);
     for (const v of hero.skills) mix(v ?? 0);
     for (const c of hero.chests) mix(c + 7);

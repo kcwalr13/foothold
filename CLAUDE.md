@@ -33,22 +33,50 @@ stack up waiting for him.
   game is a seed and the orders of each morning. `types.ts` (the realm, orders, the day's events), `data.ts`
   (every number: `REALM`, a people's creatures and buildings, `GUARDS`, heroes' names), `map.ts`, `path.ts`,
   `state.ts`, `day.ts` (`order`, `runDay`, `forecast`), `fight.ts`.
-- **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `halt`, `stance`,
-  `build`, `recruit`, `shift`, `hire`, `skill`, `chest`. An order touches only its own side, so the two sides'
-  mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with somewhere to go steps
-  when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`), all judged by where
-  everyone stood when the tick began; then heroes of different sides that stand next to each other fight
-  (unless one is inside its own town); then arrivals at places; then dusk (income, a new week every seventh
-  day, heroes home, who is out). It returns the day's events in order: the screen plays them back.
+- **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `then`, `undo`,
+  `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`. An order touches only its own
+  side, so the two sides' mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with
+  somewhere to go steps when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`),
+  all judged by where everyone stood when the tick began; then heroes of different sides that stand next to
+  each other fight (unless one is inside its own town); then arrivals at places; then, if anything moved,
+  everyone plans its road again (`plan`); then dusk (income, a new week every seventh day, heroes home, who is
+  out). It returns the day's events in order: the screen plays them back.
+- **Roads** (Kyle, Dec 13: "I'd like to be able to use all of my heroes movement every turn. Right now
+  exploring fog of war around corners takes multiple days"). A road is a goal (`gx`, `gy`) and up to five more
+  stops (`then`, `STOPS`): a hero that reaches a stop with movement left goes on to the next the same day.
+  `go` may name ground nobody has seen; only a place known to be out of reach is refused. A hero sent into
+  the fog (`Hero.fog`, and `fog` on each stop) starts no fight it was not sent to: if a fight turns out to wait
+  where it was sent, it draws up beside the place (`plan`), and the fight is its ruler's to order. A stop that
+  turns out to be beyond reach becomes the nearest ground that is not (`nearestTo`).
+- **Heroes together** (Kyle asked whether two could be in town at once and whether heroes could be grouped;
+  and reported that two sent past each other stuck). Heroes of one side may stand on one tile, in town or
+  out, and walk through each other: only where a hero of the *other* side stood does nobody step. `with` has
+  a hero travel with another (`leaderOf`; a leader follows nobody): it makes for it, and once they stand
+  together they are a company (`band`) that steps as one, as far that day as its slowest can (`dayCap`), and
+  whoever is catching up steps first in a tick (or one step behind would be one step behind for ever).
+  Everyone of a side on a tile fights together, each hero leading its own army: a `FightSeat` has `parts`
+  (one for each hero, one for soldiers nobody leads), `FightReport.parts` says who is left of each, the
+  winners share what they learn, each hero's First aid is for its own, and the first hero's stance decides
+  whether they fall back. Heroes that reach a place on the same tick from the same tile take it on together.
+  `recruit` and `shift` take the `hero` they mean when several are in town; a hero is hired whoever is home.
+- **Ground that both sides reach for on the same tick is given to neither** (`claim`, `clash` in `runDay`):
+  the two fight each other for it from where they stand, a place and its guards included, and whoever is left
+  goes on. Found in the lab: with arrivals taken in the order the rules happened to look, two rivals reaching
+  the Great Bridge together meant the first fought the wild things alone and was then met, tired, by the
+  second, and the second side won 12 games of 12. A hero inside its own town claims nothing against one
+  outside.
 - **The map** is drawn twice over: every stroke is also made turned half a circle about the middle tile
   (`Draft.set`), so the two sides have the same country. Maps have odd sides, so there is a middle tile; a place
   on it is its own twin. `biome` (meadow, snow, heath) is looks only and is not mirrored. Roads are laid a tile
   at a time, never corner to corner. A place that still stands is never walked through, only arrived at: a den
   on a bridge closes the bridge. The tests check the map is its own half-turn, every place can be reached from
   its own town, and the halves are joined only by the three held bridges.
-- **Paths** (`flood`) go only over ground the side has seen, cheapest first, with ties settled in an order
-  turned for side 1, so the far side's road is the near side's turned. No step cuts a corner past water or
-  mountain.
+- **Paths** (`flood`) are found as the side knows the country, cheapest first, with ties settled in an order
+  turned for side 1, so the far side's road is the near side's turned. Ground nobody has seen counts as
+  passable, a little slower than a meadow (`REALM.fogStep`), with nothing standing on it, so known country is
+  preferred where it is no worse; `sure` keeps the flood to what has been seen (the rival reckons that way).
+  No step cuts a corner past water or mountain. `from(g, x, y)` is the realm as a road sees it from a stop
+  that is a place: ground like any other, since the hero will be standing on it.
 - **Fights are fought on the rules engine**: `src/sim/battle.ts` stages two armies on a small open field
   (`mode: 'battle'`), every soldier a unit, and `step` plays it. `seek` in `step.ts` sends whoever has nothing
   to do at the middle of what is left of the other army; a side with towers waits by them until pressed.
@@ -56,7 +84,10 @@ stack up waiting for him.
   commit) is the fight itself, fought ahead of time, and the screen's battle is the fight staged again and
   stepped to `FightReport.ticks`. Seat 0 stands on the left: side 0 always takes it, side 1 the other, and
   wild things whichever is free. A hero on the battlefield is a Classic hero (`lead`): its level and its
-  Offence, Defence and Vitality count there; the rest of its skills are for the road (`SKILL_SAYS`).
+  Offence, Defence and Vitality count there; the rest of its skills are for the road (`SKILL_SAYS`). A side
+  of a battle is `parts` (`BattlePart`): each led company is an army of its own (groups 0 to 2, so a hero's
+  aura is for its own soldiers) and everyone without a hero is group 3 (`groupsOf`); `survivors(g, p, group)`
+  reads a company back.
   The 27 checksums of `lab/hashes.ts` did not change when battle mode and the wild things went in, and must
   not: Classic and Frenzy play as they did.
 - Wild things (`K.Goblin`, `K.Wolf`, `K.Brigand`, `K.Ogre`) are units nobody trains; `cost` is their worth in a
@@ -69,7 +100,13 @@ stack up waiting for him.
   different whims are not mirror images. Levels are Easy and Normal (`BOT_LEVELS`). Two things learnt in the lab:
   an opponent that walks home whenever "enough waits there" walks home for its own home guard for ever
   (`waiting` leaves the guard out); and two mirror-image opponents cross by different bridges and trade towns
-  for ever, so the league is only meaningful between different levels or whims.
+  for ever, so the league is only meaningful between different levels or whims (since ground reached for by
+  both is given to neither, two Easy rivals shadow each other and five games of twelve never end: Easy's
+  taste is too faint to break the mirror). The rival gives one stop a hero and leads one hero: it does not
+  yet use stops or companies. A first try (walk on, after any errand without a fight, to the next best thing)
+  lost 11 games of 12 to Easy, because a hero that walks on from its own town the day it gets home is never
+  there in the morning for the recruits; a narrower one (only what else it could also reach that day) never
+  came up. It waits for gate 4's sharper rival.
 - **In the app** (`src/app/realm`): `game.ts` (`RealmGame`: selection, camera, and the playback of a day the
   rules have already played), `draw.ts` (the map), `paint.ts` (the ground, painted once), `art.ts` (every
   picture), `battleview.ts` (a battle, watched), `Realm.tsx` (the panels), `save.ts`, `realm.css`. To keep it so:
@@ -90,8 +127,20 @@ stack up waiting for him.
     it at full size every frame cost more than the rest of the frame together;
   - a realm is kept every morning and whenever the app is left in one (`save.ts`, whole, since it is plain
     numbers), never in the middle of a day;
-  - the card at the bottom says what a road ends at: `SiteCard` for a place, `FoeCard` for a rival hero in the
-    open, each with `FightLines` (who is there, if the side can see, and how the fight would go today);
+  - the card at the bottom says what a road stops at: `SiteCard` for a place, `FoeCard` for a rival hero in the
+    open, each with `FightLines` (who is there, if the side can see, and how the fight would go today, for the
+    company if the hero has one). `RealmGame.path()` is the picked hero's whole road (`PathView`: `stops`,
+    each with its own forecast, `nights`, and `spare`, what is left of today when the road has been walked);
+  - a tap names a road (`go`), and while that road was named this morning (`fresh`) and either leaves some of
+    the day unused or already has more stops than one, the next tap goes on from its end (`then`). Any other
+    road is an old order, and a tap puts a new one in its place. The chips over the hero cards (`.r-chips`,
+    two across, each 44 px) are the picked hero's standing orders: its stance, who it travels with
+    (`nextCompany`), Undo last stop or Call off the road, and "…and back here". The bar on a hero's card
+    shows in gold how much of today's march its road will use;
+  - heroes that stand together are drawn side by side (`RealmGame.beside`, which the tap uses too), and the
+    town sheet lists every hero of yours in town: recruits go to the one chosen, the picked hero to begin with;
+  - `shown` has an entry for every hero from the moment it is hired (`bump`): a hero hired with another in
+    town used not to be drawn until the day began;
   - the first mornings of a first realm carry one line of advice (`tip` in `Hud`, until `foothold.realm.known`
     is set after the first week); dusk adds a warning when a rival hero is in sight within 22 tiles of a town
     of yours; a seen rival hero's reach for the day is washed red on the ground (`RealmGame.reach`);
@@ -107,8 +156,8 @@ stack up waiting for him.
   game day by day, `--first=N` starts at another seed); `lab/_battle.ts` fights set battles; `lab/_realmmap.ts`
   prints the map as letters. Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
 - Not built yet (the later gates): spells, artifacts, shrines and dwellings on the map, hero classes and
-  portraits, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival, the
-  story, music. Known rough edges are listed at the end of the design doc's Realm tab.
+  portraits, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
+  rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## Rules of the codebase
 

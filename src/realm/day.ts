@@ -3,13 +3,16 @@
 import { SK } from '../sim/data';
 import { REALM, TB, people } from './data';
 import { fallenWorth, fought } from './fight';
-import { findPath, type PathStep } from './path';
+import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, give, heroAt, heroesOf, income, inOwnTown, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, take, townOf, townsOf, worthOf,
+  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, take, townOf, townsOf, worthOf,
 } from './state';
-import { ST, type DayEvent, type DayLog, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
+import { ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+
+/** How many stops a hero's road may have after the first. */
+export const STOPS = 5;
 
 /** Experience, and the levels it brings. */
 export function learn(g: Realm, h: Hero, xp: number, log?: DayEvent[], tick = 0): void {
@@ -36,6 +39,31 @@ export function buildBlock(g: Realm, t: Town, b: number): string {
   return '';
 }
 
+/** The hero that another travels with, if it still can: one of its own side, on the map, and not itself following anyone. */
+export function leaderOf(g: Realm, h: Hero): Hero | undefined {
+  const l = h.with >= 0 ? g.heroes[h.with] : undefined;
+  return l && l.id !== h.id && l.owner === h.owner && l.down === 0 && l.with < 0 ? l : undefined;
+}
+
+/** A hero and those who travel with it and stand where it stands: they move as one and fight as one. */
+export function band(g: Realm, h: Hero): Hero[] {
+  return [h, ...g.heroes.filter((o) => o.id !== h.id && o.down === 0 && o.owner === h.owner && o.with === h.id && o.x === h.x && o.y === h.y)];
+}
+
+/** The realm as a road sees it from a stop: a place a hero will be standing on by then is ground like any other. */
+export const from = (g: Realm, x: number, y: number): Realm => (siteAt(g, x, y) ? { ...g, sites: g.sites.map((s) => (s.x === x && s.y === y ? { ...s, gone: true } : s)) } : g);
+
+/** Why a town can't hire a hero this morning, or '' if it can. */
+export function hireBlock(g: Realm, t: Town): string {
+  const s = g.sites[t.site]!, side = g.sides[s.owner];
+  if (!side) return 'Not yours';
+  if ((t.built[TB.tavern] ?? 0) < 1) return 'Needs the Tavern';
+  const have = heroesOf(g, s.owner).length;
+  if (have >= REALM.heroMax) return 'Three heroes at most';
+  if (side.gold < REALM.heroPrice[have]!) return `Needs ${REALM.heroPrice[have]} gold`;
+  return '';
+}
+
 /** Gives an order. Returns '' if it was carried out, or why it was not. */
 export function order(g: Realm, o: Order): string {
   if (g.winner !== -1) return 'The game is over';
@@ -49,26 +77,75 @@ export function order(g: Realm, o: Order): string {
     const t = whole(site) ? townOf(g, site) : undefined;
     return t && g.sites[t.site]!.owner === o.p ? t : undefined;
   };
+  /** The hero an order about a town means: the one named if it stands there, or else the first of yours that does. */
+  const inTown = (t: Town, id: number | undefined): Hero | undefined => {
+    const s = g.sites[t.site]!, here = heroesAt(g, o.p, s.x, s.y);
+    return id === undefined ? here[0] : here.find((h) => h.id === id);
+  };
+  const { w, h: mh } = g.map;
+  const onMap = (x: unknown, y: unknown): boolean => whole(x) && whole(y) && x >= 0 && y >= 0 && x < w && y < mh;
   switch (o.t) {
     case 'go': {
       const h = heroOf(o.hero);
       if (!h || h.down) return 'No such hero';
-      const { w, h: hh } = g.map;
-      if (!whole(o.x) || !whole(o.y) || o.x < 0 || o.y < 0 || o.x >= w || o.y >= hh) return 'Off the map';
-      if (side.seen[o.y * w + o.x] === 0) return 'Nobody has been there yet';
-      if (o.x === h.x && o.y === h.y) {
+      if (!onMap(o.x, o.y)) return 'Off the map';
+      const here = o.x === h.x && o.y === h.y;
+      // The place need not have been seen: only somewhere known to be out of reach is refused.
+      if (!here && !findPath(g, o.p, h.x, h.y, o.x, o.y)) return 'No way there that you know of';
+      h.with = -1;
+      h.then = [];
+      h.gx = here ? -1 : o.x;
+      h.gy = here ? -1 : o.y;
+      h.fog = !here && side.seen[o.y * w + o.x] === 0;
+      return '';
+    }
+    case 'then': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      if (!onMap(o.x, o.y)) return 'Off the map';
+      if (h.gx < 0) return order(g, { t: 'go', p: o.p, hero: o.hero, x: o.x, y: o.y });
+      if (h.then.length >= STOPS) return 'Six stops at most';
+      const last = h.then[h.then.length - 1] ?? { x: h.gx, y: h.gy };
+      if (last.x === o.x && last.y === o.y) return 'It stops there already';
+      if (!findPath(from(g, last.x, last.y), o.p, last.x, last.y, o.x, o.y)) return 'No way there that you know of';
+      h.then.push({ x: o.x, y: o.y, fog: side.seen[o.y * w + o.x] === 0 });
+      return '';
+    }
+    case 'undo': {
+      const h = heroOf(o.hero);
+      if (!h) return 'No such hero';
+      if (h.then.length > 0) h.then.pop();
+      else {
         h.gx = h.gy = -1;
-        return '';
+        h.fog = false;
       }
-      if (!findPath(g, o.p, h.x, h.y, o.x, o.y)) return 'No way there that you know of';
-      h.gx = o.x;
-      h.gy = o.y;
       return '';
     }
     case 'halt': {
       const h = heroOf(o.hero);
       if (!h) return 'No such hero';
       h.gx = h.gy = -1;
+      h.fog = false;
+      h.then = [];
+      h.with = -1;
+      return '';
+    }
+    case 'with': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      if (o.other === -1) {
+        h.with = -1;
+        return '';
+      }
+      const l = heroOf(o.other);
+      if (!l || l.id === h.id || l.down) return 'No such hero';
+      // Whoever leads travels on its own account: it stops following, and nobody who followed this hero still does.
+      l.with = -1;
+      for (const q of g.heroes) if (q.owner === o.p && q.with === h.id) q.with = -1;
+      h.with = l.id;
+      h.gx = h.gy = -1;
+      h.fog = false;
+      h.then = [];
       return '';
     }
     case 'stance': {
@@ -99,9 +176,8 @@ export function order(g: Realm, o: Order): string {
       const n = Math.min(o.n, t.pool[o.slot] ?? 0);
       if (n <= 0) return 'None left this week';
       if (side.gold < c.gold * n || side.crystal < c.crystal * n) return 'Not enough gold';
-      const s = g.sites[t.site]!;
-      const h = o.to === 1 ? heroAt(g, s.x, s.y) : undefined;
-      if (o.to === 1 && (!h || h.owner !== o.p)) return 'No hero in town';
+      const h = o.to === 1 ? inTown(t, o.hero) : undefined;
+      if (o.to === 1 && !h) return 'No hero in town';
       side.gold -= c.gold * n;
       side.crystal -= c.crystal * n;
       t.pool[o.slot]! -= n;
@@ -111,10 +187,10 @@ export function order(g: Realm, o: Order): string {
     case 'shift': {
       const t = townOfMine(o.town);
       if (!t || !whole(o.kind) || !whole(o.n) || o.n <= 0) return 'No such town';
-      const s = g.sites[t.site]!, h = heroAt(g, s.x, s.y);
-      if (!h || h.owner !== o.p) return 'No hero in town';
-      const from = o.to === 1 ? t.garrison : h.army, to = o.to === 1 ? h.army : t.garrison;
-      const n = take(from, o.kind as never, o.n);
+      const h = inTown(t, o.hero);
+      if (!h) return 'No hero in town';
+      const src = o.to === 1 ? t.garrison : h.army, to = o.to === 1 ? h.army : t.garrison;
+      const n = take(src, o.kind as never, o.n);
       if (n === 0) return 'None to move';
       give(to, o.kind as never, n);
       return '';
@@ -154,44 +230,33 @@ export function order(g: Realm, o: Order): string {
   }
 }
 
-/** Why a town can't hire a hero this morning, or '' if it can. */
-export function hireBlock(g: Realm, t: Town): string {
-  const s = g.sites[t.site]!, side = g.sides[s.owner];
-  if (!side) return 'Not yours';
-  if ((t.built[TB.tavern] ?? 0) < 1) return 'Needs the Tavern';
-  const have = heroesOf(g, s.owner).length;
-  if (have >= REALM.heroMax) return 'Three heroes at most';
-  if (heroAt(g, s.x, s.y)) return 'A hero is in the way: send it out first';
-  if (side.gold < REALM.heroPrice[have]!) return `Needs ${REALM.heroPrice[have]} gold`;
-  return '';
-}
-
 // ---------------------------------------------------------------- fights
 
-const merged = (a: readonly Stack[], b: readonly Stack[]): Stack[] => {
-  const out = copyArmy(a);
-  for (const s of b) give(out, s.kind, s.n);
+const merged = (parts: readonly FightPart[]): Stack[] => {
+  const out: Stack[] = [];
+  for (const pt of parts) for (const s of pt.army) give(out, s.kind, s.n);
   return out;
 };
 
-function seatOfHero(g: Realm, h: Hero): FightSeat {
-  return {
-    owner: h.owner, hero: h.id, people: g.sides[h.owner]!.people, army: copyArmy(h.army), arms: arms(g, h.owner), towers: 0, stance: h.stance,
-    lead: { kind: h.kind, lvl: h.lvl, skills: [...h.skills] },
-  };
+const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: [...h.skills] }, army: copyArmy(h.army) });
+
+/** Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they fall back. */
+function seatOfHeroes(g: Realm, heroes: readonly Hero[]): FightSeat {
+  const first = heroes[0]!, parts = heroes.map(partOf);
+  return { owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts, arms: arms(g, first.owner), towers: 0, stance: first.stance, lead: parts[0]!.lead };
 }
 
-const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), arms: 0, towers: 0, stance: 0 });
+const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), parts: [{ hero: -1, army: copyArmy(s.guards) }], arms: 0, towers: 0, stance: 0 });
 
-/** Who defends a town: its garrison, the hero inside if there is one, and its walls. Null if nobody is home. */
+/** Who defends a town: every hero of its side inside it, its garrison, and its walls. Null if nobody is home. */
 function seatOfTown(g: Realm, s: Site): FightSeat | null {
-  const t = townOf(g, s.id)!, inside = heroAt(g, s.x, s.y);
-  const h = inside && inside.owner === s.owner ? inside : undefined;
-  const army = merged(t.garrison, h ? h.army : []);
-  if (army.length === 0 && !h) return null;
+  const t = townOf(g, s.id)!, inside = s.owner >= 0 ? heroesAt(g, s.owner, s.x, s.y) : [];
+  const parts = inside.map(partOf);
+  if (t.garrison.length > 0) parts.push({ hero: -1, army: copyArmy(t.garrison) });
+  if (parts.length === 0) return null;
   return {
-    owner: s.owner, hero: h ? h.id : -1, people: t.people, army, arms: t.built[TB.smithy] ?? 0, towers: (t.built[TB.walls] ?? 0) * 2, stance: 0,
-    lead: h ? { kind: h.kind, lvl: h.lvl, skills: [...h.skills] } : undefined,
+    owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, towers: (t.built[TB.walls] ?? 0) * 2, stance: 0,
+    lead: inside[0] ? parts[0]!.lead : undefined,
   };
 }
 
@@ -203,16 +268,20 @@ function fall(g: Realm, h: Hero, log: DayEvent[], tick: number, keep: Stack[] | 
   h.army = keep ?? [];
   h.down = g.day + (keep ? 1 : REALM.heroBack);
   h.gx = h.gy = -1;
+  h.fog = false;
+  h.then = [];
+  h.with = -1;
   log.push({ t: 'fall', tick, hero: h.id, back: h.down });
 }
 
 /**
- * Fights a staged battle and writes what came of it into the realm: armies cut down to who is left, heroes
- * taught or sent home, the winner's First aid. Returns the report; the caller sees to the place it was over.
+ * Fights a staged battle and writes what came of it into the realm: each hero's army cut down to who is left
+ * of it, heroes taught or sent home, the winners' First aid. Returns the report; the caller sees to the place
+ * it was over, and to anyone in it that no hero leads (a garrison, wild things).
  */
 function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number, log: DayEvent[], tick: number): FightReport {
   const out = fought(setup);
-  const report: FightReport = { x, y, site, setup, winner: out.winner, ticks: out.ticks, fled: out.fled, after: out.after, mended: [], xp: [0, 0] };
+  const report: FightReport = { x, y, site, setup, winner: out.winner, ticks: out.ticks, fled: out.fled, after: out.after, parts: out.parts, mended: [], xp: [0, 0] };
   for (let k = 0; k < 2; k++) {
     const seat = setup.seats[k]!, foe = setup.seats[1 - k]!;
     if (seat.owner >= 0) {
@@ -221,60 +290,61 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
       if (out.winner === k) st.won++;
       else if (out.winner === 1 - k) st.lost++;
     }
-    const h = seat.hero >= 0 ? g.heroes[seat.hero]! : undefined;
-    let left = out.after[k]!;
-    if (out.winner === k && h) {
-      // First aid: some of the winner's fallen get up again.
-      const aid = 12 * skillOf(h, SK.firstAid);
-      if (aid > 0) for (const b of seat.army) {
-        const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
-        if (back > 0) {
-          give(left, b.kind, back);
-          give(report.mended, b.kind, back);
+    const led = seat.parts.filter((pt) => pt.hero >= 0).length;
+    // What the winners learn: the worth of what fell, and something for every hero beaten, shared between them.
+    const xp = out.winner === k && led > 0 ? Math.trunc((fallenWorth(foe.army, out.after[1 - k]!) + foe.parts.reduce((s, pt) => s + (pt.lead ? 150 * pt.lead.lvl : 0), 0)) / led) : 0;
+    report.xp[k] = xp;
+    seat.parts.forEach((pt, i) => {
+      const h = pt.hero >= 0 ? g.heroes[pt.hero]! : undefined;
+      if (!h) return;
+      const left = out.parts[k]![i]!;
+      if (out.winner === k) {
+        // First aid: some of this hero's fallen get up again.
+        const aid = 12 * skillOf(h, SK.firstAid);
+        if (aid > 0) for (const b of pt.army) {
+          const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
+          if (back > 0) {
+            give(left, b.kind, back);
+            give(report.after[k]!, b.kind, back);
+            give(report.mended, b.kind, back);
+          }
         }
+        learn(g, h, xp, log, tick);
+        h.army = copyArmy(left);
+        return;
       }
-      const xp = fallenWorth(foe.army, out.after[1 - k]!) + (foe.lead ? 150 * foe.lead.lvl : 0);
-      learn(g, h, xp, log, tick);
-      report.xp[k] = xp;
-    }
-    report.after[k] = left;
-    if (!h || out.winner === k) continue;
-    // Not the winner. Beaten outright, it is off the map for a while; fallen back, it is home tomorrow with what
-    // it has left; and where nobody won, it stays where it is if anyone still stands with it.
-    if (out.winner === 1 - k) fall(g, h, log, tick, out.fled ? left : null);
-    else if (out.fled) fall(g, h, log, tick, left);
-    else if (left.length === 0) fall(g, h, log, tick, null);
+      // Not the winner. Beaten outright, it is off the map for a while; fallen back, it is home tomorrow with
+      // what it has left; and where nobody won, it stays where it is if anyone still stands on its side.
+      if (out.winner === 1 - k) fall(g, h, log, tick, out.fled ? left : null);
+      else if (out.fled) fall(g, h, log, tick, left);
+      else if (out.after[k]!.length === 0) fall(g, h, log, tick, null);
+      else h.army = copyArmy(left);
+    });
   }
   log.push({ t: 'fight', tick, fight: report });
   return report;
 }
 
-/** Hands a seat's survivors back: to its hero first, up to what each stack of its had, and the rest to the garrison. */
-function handBack(h: Hero | undefined, garrison: Stack[] | undefined, left: readonly Stack[]): void {
-  const pool = copyArmy(left);
-  if (h && h.down === 0) {
-    const had = copyArmy(h.army);
-    h.army = [];
-    for (const s of had) give(h.army, s.kind, take(pool, s.kind, s.n));
-    if (!garrison) for (const s of pool) give(h.army, s.kind, s.n);
-  }
-  if (garrison) {
-    garrison.length = 0;
-    for (const s of pool) give(garrison, s.kind, s.n);
-  }
-}
+/** What is left of a seat's soldiers that no hero leads: a garrison's, or wild things'. */
+const loose = (r: FightReport, k: number): Stack[] => {
+  const out: Stack[] = [];
+  r.setup.seats[k]!.parts.forEach((pt, i) => {
+    if (pt.hero < 0) for (const s of r.parts[k]![i]!) give(out, s.kind, s.n);
+  });
+  return out;
+};
 
 /** What stands in a hero's way at a tile, as a fight: null if nothing would be fought there. */
 function fightAt(g: Realm, h: Hero, x: number, y: number): { setup: FightSetup; site: number; foe: FightSeat } | null {
   const s = siteAt(g, x, y);
-  const mine = seatOfHero(g, h);
+  const mine = seatOfHeroes(g, band(g, leaderOf(g, h) ?? h));
   let foe: FightSeat | null = null;
   if (s && s.kind === ST.Town) {
     if (s.owner !== h.owner) foe = seatOfTown(g, s);
   } else if (s && s.guards.length > 0) foe = seatOfGuards(s);
   else {
     const o = heroAt(g, x, y);
-    if (o && o.owner !== h.owner) foe = seatOfHero(g, o);
+    if (o && o.owner !== h.owner) foe = seatOfHeroes(g, heroesAt(g, o.owner, x, y));
   }
   if (!foe) return null;
   return { setup: { seed: g.rng, seats: seated(mine, foe) }, site: s ? s.id : -1, foe };
@@ -289,27 +359,31 @@ export interface Forecast {
   lead: number;
   /** 0 easy, 1 a fair fight, 2 costly, 3 deadly, 4 too close to call. */
   verdict: number;
-  /** What the hero would lose, if it fought now with what it has. */
+  /** What the hero and those with it would lose, if they fought now with what they have. */
   losses: Stack[];
   /** False when the side can't see who is there just now, and the rest is what it last knew or nothing. */
   known: boolean;
 }
 
-/** How a fight at a tile would go for a hero if it were fought this minute: what a scout would tell you. */
+/** How a fight at a tile would go for a hero (and those with it) if it were fought this minute: what a scout would tell you. */
 export function forecast(g: Realm, h: Hero, x: number, y: number): Forecast | null {
+  const side = g.sides[h.owner]!;
+  // Nothing can be said of a place nobody has seen.
+  if (side.seen[y * g.map.w + x] === 0) return null;
   const f = fightAt(g, h, x, y);
   if (!f) return null;
-  const side = g.sides[h.owner]!, s = f.site >= 0 ? g.sites[f.site]! : undefined;
+  const s = f.site >= 0 ? g.sites[f.site]! : undefined;
   const what = s ? (s.kind === ST.Town ? 'town' : 'guards') : 'hero';
   // Wild things are plain to see from anywhere once found; a town's defenders and a hero only while in sight.
   const known = what === 'guards' || side.vis[y * g.map.w + x] === 1;
   if (!known) return { what, foe: [], towers: 0, lead: 0, verdict: 4, losses: [], known };
   const out = fought(f.setup);
-  const k = f.setup.seats[0]!.hero === h.id ? 0 : 1;
-  const had = worthOf(h.army), left = worthOf(out.after[k]!);
+  const k = f.setup.seats[0]!.owner === h.owner ? 0 : 1;
+  const mine = f.setup.seats[k]!.army;
+  const had = worthOf(mine), left = worthOf(out.after[k]!);
   const lost = had === 0 ? 100 : Math.trunc(((had - left) * 100) / had);
   const losses: Stack[] = [];
-  for (const st of h.army) {
+  for (const st of mine) {
     const n = st.n - (out.after[k]!.find((a) => a.kind === st.kind)?.n ?? 0);
     if (n > 0) losses.push({ kind: st.kind, n });
   }
@@ -319,131 +393,214 @@ export function forecast(g: Realm, h: Hero, x: number, y: number): Forecast | nu
 
 // ---------------------------------------------------------------- the day
 
+/** The most a hero may spend today: its own movement, or the least of the company it sets out in, so they keep together. */
+export function dayCap(g: Realm, h: Hero): number {
+  const b = band(g, leaderOf(g, h) ?? h);
+  return b.includes(h) ? Math.min(...b.map((q) => q.mp)) : h.mp;
+}
+
 /** Plays a day out for every side at once, and leaves the realm at the next morning. */
 export function runDay(g: Realm): DayLog {
   const log: DayEvent[] = [];
   const day = g.day;
   if (g.winner !== -1) return { day, events: log };
   const { w } = g.map;
-  // Roads are chosen at dawn, by what each side knew then.
   const paths = new Map<number, PathStep[]>();
   const spent = new Map<number, number>();
-  for (const h of g.heroes) {
-    if (h.down || h.gx < 0) continue;
-    const p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
-    if (p && p.length > 0) paths.set(h.id, p);
-    else h.gx = h.gy = -1;
-  }
-  const stepTo = (h: Hero, s: PathStep, tick: number) => {
+  const cap = new Map<number, number>();
+  let tick = 0;
+  const end = (h: Hero) => {
+    paths.delete(h.id);
+    h.gx = h.gy = -1;
+    h.fog = false;
+    h.then = [];
+  };
+  /**
+   * Works out a hero's road from where it stands, by what its side knows now. One that travels with another
+   * makes for it. One whose stop is reached goes on to its next; one whose stop turns out to be beyond its
+   * reach makes for the nearest ground to it that is not.
+   */
+  const plan = (h: Hero): void => {
+    paths.delete(h.id);
+    if (h.down) return;
+    if (h.with >= 0) {
+      const l = leaderOf(g, h);
+      if (!l) h.with = -1;
+      else {
+        if (l.x !== h.x || l.y !== h.y) {
+          const p = findPath(from(g, l.x, l.y), h.owner, h.x, h.y, l.x, l.y);
+          if (p && p.length > 0) paths.set(h.id, p);
+        }
+        return;
+      }
+    }
+    const seen = g.sides[h.owner]!.seen;
+    for (let guard = 0; guard < STOPS + 2 && h.gx >= 0; guard++) {
+      let p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
+      if (!p) {
+        const near = nearestTo(g, h.owner, h.x, h.y, h.gx, h.gy);
+        h.gx = near.x;
+        h.gy = near.y;
+        h.fog = false;
+        p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
+      }
+      // Sent into the fog, and a fight turns out to wait where it was sent: it draws up beside the place, and
+      // the fight is left for its ruler to order or not.
+      if (p && p.length > 0 && h.fog && seen[h.gy * w + h.gx] === 1 && fightAt(g, h, h.gx, h.gy)) {
+        p.pop();
+        const stop = p[p.length - 1] ?? h;
+        h.gx = stop.x;
+        h.gy = stop.y;
+        h.fog = false;
+      }
+      if (p && p.length > 0) {
+        paths.set(h.id, p);
+        return;
+      }
+      // There already: on to the next stop, or the journey is over.
+      const next = h.then.shift();
+      if (next) {
+        h.gx = next.x;
+        h.gy = next.y;
+        h.fog = next.fog;
+      } else {
+        h.gx = h.gy = -1;
+        h.fog = false;
+        if (tick > 0) log.push({ t: 'arrive', tick, hero: h.id });
+      }
+    }
+  };
+  for (const h of g.heroes) if (!h.down) cap.set(h.id, dayCap(g, h));
+  for (const h of g.heroes) plan(h);
+  /** Takes a step: the hero's own, or one taken beside the hero it travels with. */
+  const stepTo = (h: Hero, s: PathStep) => {
     log.push({ t: 'step', tick, hero: h.id, fx: h.x, fy: h.y, x: s.x, y: s.y });
     h.x = s.x;
     h.y = s.y;
     h.mp -= s.cost;
     spent.set(h.id, (spent.get(h.id) ?? 0) + s.cost);
-    paths.get(h.id)!.shift();
+    const path = paths.get(h.id);
+    if (path && path[0] && path[0].x === s.x && path[0].y === s.y) path.shift();
+  };
+  /** A hero steps, and those travelling with it who stand with it and can pay for the step go too. */
+  const march = (s: PathStep, who: readonly Hero[]) => {
+    for (const q of who) if (q.down === 0 && q.mp >= s.cost) stepTo(q, s);
+  };
+  const next = (h: Hero): PathStep | undefined => {
+    const s = h.down ? undefined : paths.get(h.id)?.[0];
+    const used = spent.get(h.id) ?? 0;
+    return !s || s.cost > h.mp || used + s.cost > (cap.get(h.id) ?? h.mp + used) ? undefined : s;
   };
   const drawn = new Set<number>();
-  const stop = (h: Hero) => {
-    paths.delete(h.id);
-    h.gx = h.gy = -1;
-  };
-  for (let tick = 1; tick <= REALM.dayTicks; tick++) {
+  for (tick = 1; tick <= REALM.dayTicks; tick++) {
     // Who is due a step this tick, judged by where everyone stood when it began.
-    const due: { h: Hero; s: PathStep }[] = [];
+    const now: { h: Hero; s: PathStep }[] = [];
+    let waiting = false;
     for (const h of g.heroes) {
-      const path = h.down ? undefined : paths.get(h.id);
-      const s = path?.[0];
-      if (!s || s.cost > h.mp) continue;
-      if (((spent.get(h.id) ?? 0) + s.cost) * REALM.dayTicks > h.mpMax * tick) continue;
-      due.push({ h, s });
+      const s = next(h);
+      if (!s) continue;
+      waiting = true;
+      if (((spent.get(h.id) ?? 0) + s.cost) * REALM.dayTicks <= h.mpMax * tick) now.push({ h, s });
     }
-    if (due.length === 0 && tick > 1) {
-      // Nothing can move any more today unless someone is only waiting for the clock: look ahead cheaply.
-      let waiting = false;
-      for (const h of g.heroes) {
-        const s = h.down ? undefined : paths.get(h.id)?.[0];
-        if (s && s.cost <= h.mp) waiting = true;
-      }
-      if (!waiting) break;
-      continue;
+    if (!waiting) break;
+    if (now.length === 0) continue;
+    // Whoever is catching another up steps first, so that one step behind is not one step behind for ever.
+    now.sort((a, b) => (b.h.with >= 0 ? 1 : 0) - (a.h.with >= 0 ? 1 : 0));
+    const stood = new Map<number, number>();
+    for (const h of g.heroes) if (!h.down) stood.set(h.y * w + h.x, (stood.get(h.y * w + h.x) ?? 0) | (1 << h.owner));
+    // Ground that both sides would step onto this tick is given to neither: they fight for it from where they
+    // stand, a place and its guards included, and whoever is left goes on. (Whoever came first by some order
+    // of the rules' own would otherwise fight the guards alone, and be met tired by the other.) A hero inside
+    // its own town claims nothing against one outside: it stays behind its walls.
+    const claim = new Map<number, number>();
+    for (const { h, s } of now) if (!inOwnTown(g, h)) claim.set(s.y * w + s.x, (claim.get(s.y * w + s.x) ?? 0) | (1 << h.owner));
+    const clash = new Set<number>();
+    for (const a of now) for (const b of now) {
+      if (a.h.id < b.h.id && a.h.owner !== b.h.owner && a.s.x === b.s.x && a.s.y === b.s.y && !inOwnTown(g, a.h) && !inOwnTown(g, b.h)) clash.add(a.h.id * 64 + b.h.id);
     }
-    const stood = new Set<number>();
-    for (const h of g.heroes) if (!h.down) stood.add(h.y * w + h.x);
-    const claimed = new Set<number>();
-    const arrivals: { h: Hero; s: PathStep; site: Site }[] = [];
-    let moved = false;
-    for (const { h, s } of due) {
-      const at = s.y * w + s.x;
+    const arrivals: { h: Hero; s: PathStep; site: Site; who: Hero[] }[] = [];
+    let changed = false;
+    for (const { h, s } of now) {
+      // (It may have gone along with the hero it travels with already this tick.)
+      if (paths.get(h.id)?.[0] !== s || h.mp < s.cost) continue;
+      if ((claim.get(s.y * w + s.x) ?? 0) & ~(1 << h.owner)) continue;
+      const who = band(g, h);
       const site = siteAt(g, s.x, s.y);
       if (site) {
-        arrivals.push({ h, s, site });
+        arrivals.push({ h, s, site, who });
         continue;
       }
-      // Two heroes never share a tile: whoever would step where another stands, or is stepping, waits a tick.
-      if (stood.has(at) || claimed.has(at)) continue;
-      claimed.add(at);
-      stepTo(h, s, tick);
-      moved = true;
+      // Heroes of one side walk past each other and stand together freely. Where one of the other side stood,
+      // nobody steps: the two are next to each other, and that is a fight.
+      if ((stood.get(s.y * w + s.x) ?? 0) & ~(1 << h.owner)) continue;
+      march(s, who);
+      changed = true;
     }
-    if (moved) reveal(g);
-    // Heroes of different sides that now stand next to each other fight, unless one is behind its own walls.
+    if (changed) reveal(g);
+    // Heroes of different sides that now stand next to each other, or reached for the same ground, fight, each
+    // with everyone of its side that stands where it stands, unless one is behind its own walls.
+    const done = new Set<number>();
     for (const a of g.heroes) for (const b of g.heroes) {
-      if (a.id >= b.id || a.owner === b.owner || a.down || b.down || drawn.has(a.id * 64 + b.id)) continue;
-      if (Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1 || inOwnTown(g, a) || inOwnTown(g, b)) continue;
-      const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(seatOfHero(g, a), seatOfHero(g, b)) };
-      const first = setup.seats[0]!.hero === a.id ? a : b;
+      if (a.id >= b.id || a.owner === b.owner || a.down || b.down || done.has(a.id) || done.has(b.id) || drawn.has(a.id * 64 + b.id)) continue;
+      if (((Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1) && !clash.has(a.id * 64 + b.id)) || inOwnTown(g, a) || inOwnTown(g, b)) continue;
+      const A = heroesAt(g, a.owner, a.x, a.y), B = heroesAt(g, b.owner, b.x, b.y);
+      const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(seatOfHeroes(g, A), seatOfHeroes(g, B)) };
+      const first = g.heroes[setup.seats[0]!.hero]!;
       const r = settle(g, setup, first.x, first.y, -1, log, tick);
       // Two that fought to no end leave each other be until tomorrow.
-      if (r.winner === -1) drawn.add(a.id * 64 + b.id);
-      for (let k = 0; k < 2; k++) {
-        const h = g.heroes[setup.seats[k]!.hero]!;
-        if (h.down === 0) handBack(h, undefined, r.after[k]!);
-        else stop(h);
+      for (const p of A) for (const q of B) {
+        if (r.winner === -1) drawn.add(Math.min(p.id, q.id) * 64 + Math.max(p.id, q.id));
+        done.add(p.id);
+        done.add(q.id);
       }
+      changed = true;
     }
-    // Arrivals at places.
-    for (const { h, s, site } of arrivals) {
-      if (h.down || site.gone) continue;
-      const other = heroAt(g, s.x, s.y);
+    // Arrivals at places. Heroes of a side that reach a place on the same tick, from the same tile, take it on together.
+    const seenTo = new Set<number>();
+    for (const { h, s, site, who } of arrivals) {
+      if (h.down || site.gone || seenTo.has(h.id) || h.mp < s.cost) continue;
+      const party = who.filter((q) => q.down === 0 && q.x === h.x && q.y === h.y);
+      for (const o of arrivals) if (o.h !== h && o.site === site && o.h.owner === h.owner && o.h.down === 0 && o.h.x === h.x && o.h.y === h.y) for (const q of o.who) if (q.down === 0 && q.x === h.x && q.y === h.y && !party.includes(q)) party.push(q);
+      for (const q of party) seenTo.add(q.id);
+      changed = true;
+      const stopAll = () => { for (const q of party) if (q.down === 0) end(q); };
       if (site.kind === ST.Town) {
         if (site.owner === h.owner) {
-          if (!other) stepTo(h, s, tick);
+          march(s, party);
           continue;
         }
         const was = site.owner, t = townOf(g, site.id)!;
         const foe = seatOfTown(g, site);
         if (foe) {
-          const mine = seatOfHero(g, h);
+          const mine = seatOfHeroes(g, party);
           const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, foe) };
           const k = setup.seats[0] === mine ? 0 : 1;
           const r = settle(g, setup, site.x, site.y, site.id, log, tick);
-          const inside = foe.hero >= 0 ? g.heroes[foe.hero]! : undefined;
-          if (h.down === 0) handBack(h, undefined, r.after[k]!);
           if (r.winner !== k) {
-            // The town held (or nobody won): its defenders go back to their posts, and the attacker's journey ends.
-            handBack(inside, t.garrison, r.after[1 - k]!);
-            stop(h);
+            // The town held (or nobody won): its garrison goes back to its posts, and the attackers' journey ends.
+            t.garrison = loose(r, 1 - k);
+            stopAll();
             continue;
           }
-          t.garrison.length = 0;
+          t.garrison = [];
         }
         site.owner = h.owner;
         g.sides[h.owner]!.stats.taken++;
         log.push({ t: 'town', tick, site: site.id, owner: h.owner, was });
-        if (!heroAt(g, s.x, s.y)) stepTo(h, s, tick);
+        march(s, party);
         reveal(g);
         continue;
       }
-      if (other && other.id !== h.id) continue;
+      // A place where one of the other side stands is not walked onto: they are next to each other, and fight.
+      if (g.heroes.some((o) => o.down === 0 && o.owner !== h.owner && o.x === s.x && o.y === s.y)) continue;
       if (site.guards.length > 0) {
-        const mine = seatOfHero(g, h);
+        const mine = seatOfHeroes(g, party);
         const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, seatOfGuards(site)) };
         const k = setup.seats[0] === mine ? 0 : 1;
         const r = settle(g, setup, site.x, site.y, site.id, log, tick);
-        site.guards = r.winner === k ? [] : copyArmy(r.after[1 - k]!);
-        if (h.down === 0) handBack(h, undefined, r.after[k]!);
+        site.guards = r.winner === k ? [] : loose(r, 1 - k);
         if (r.winner !== k) {
-          if (h.down === 0) stop(h);
+          stopAll();
           continue;
         }
       }
@@ -466,17 +623,11 @@ export function runDay(g: Realm): DayLog {
         site.owner = h.owner;
         log.push({ t: 'flag', tick, hero: h.id, site: site.id, owner: h.owner, was });
       }
-      stepTo(h, s, tick);
+      march(s, party);
       reveal(g);
     }
-    // Journeys' ends.
-    for (const h of g.heroes) {
-      const path = paths.get(h.id);
-      if (path && path.length === 0 && !h.down) {
-        stop(h);
-        log.push({ t: 'arrive', tick, hero: h.id });
-      }
-    }
+    // Everyone looks at the road again: the fog has lifted, the hero ahead has moved, a stop has been reached.
+    if (changed) for (const h of g.heroes) if (!h.down && (h.gx >= 0 || h.with >= 0)) plan(h);
   }
   dusk(g, log);
   return { day, events: log };
@@ -518,7 +669,8 @@ function dusk(g: Realm, log: DayEvent[]): void {
   }
   for (const h of g.heroes) {
     if (h.down > 0 && h.down <= g.day && !g.sides[h.owner]!.out) {
-      const home = townsOf(g, h.owner).find((t) => !heroAt(g, g.sites[t.site]!.x, g.sites[t.site]!.y));
+      // Home is the side's first town, whoever else is in it: a town has room for all its heroes.
+      const home = townsOf(g, h.owner)[0];
       if (home) {
         h.x = g.sites[home.site]!.x;
         h.y = g.sites[home.site]!.y;
@@ -526,6 +678,7 @@ function dusk(g: Realm, log: DayEvent[]): void {
         log.push({ t: 'back', tick, hero: h.id });
       }
     }
+    if (h.with >= 0 && !leaderOf(g, h)) h.with = -1;
     h.mpMax = mpOf(h);
     h.mp = h.mpMax;
   }
@@ -534,4 +687,3 @@ function dusk(g: Realm, log: DayEvent[]): void {
   if (left.length === 1) g.winner = left[0]!.id;
   else if (left.length === 0) g.winner = -2;
 }
-

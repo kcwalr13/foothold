@@ -225,7 +225,8 @@ export class RealmRenderer {
     if (!s || s.gone) return;
     // A hero in a town stands beside its gate, not in it.
     const inTown = !s.moving && this.m.g.sites.some((q) => q.kind === ST.Town && q.x === h.x && q.y === h.y);
-    const z = this.z, px = this.sx(s.x + 0.5 + (inTown ? 0.8 : 0)), py = this.sy(s.y + 0.86 + (inTown ? 0.12 : 0));
+    // Heroes that stand together stand side by side.
+    const z = this.z, px = this.sx(s.x + 0.5 + this.m.beside(i)), py = this.sy(s.y + 0.86 + (inTown ? 0.12 : 0));
     const team = bannerOf(h.owner);
     const pose = s.moving ? 1 + (Math.floor(s.walked * 3.2) % 2) : 0;
     const bob = s.moving ? Math.abs(Math.sin(s.walked * Math.PI * 3.2)) * 0.05 : 0;
@@ -344,13 +345,13 @@ export class RealmRenderer {
     x.lineCap = 'round';
     x.lineJoin = 'round';
     // The road as a dotted line: gold for today's march, paler for the days after.
-    let px = this.sx(h.x + 0.5), py = this.sy(h.y + 0.6);
+    let px = this.sx(pv.x + 0.5), py = this.sy(pv.y + 0.6);
     pv.steps.forEach((s, i) => {
       const nx = this.sx(s.x + 0.5), ny = this.sy(s.y + 0.6), today = pv.nights[i] === 0;
       for (let k = 1; k <= 2; k++) {
         const cx = px + ((nx - px) * k) / 2, cy = py + ((ny - py) * k) / 2;
-        const last = i === pv.steps.length - 1 && k === 2;
-        if (last) continue;
+        // (A stop has a mark of its own.)
+        if (k === 2 && pv.stops.some((st) => st.at === i)) continue;
         x.beginPath();
         x.arc(cx, cy, z * (k === 2 ? 0.1 : 0.065), 0, Math.PI * 2);
         x.fillStyle = today ? '#ffd65c' : '#fff8e2';
@@ -382,26 +383,22 @@ export class RealmRenderer {
       x.textBaseline = 'middle';
       x.fillText(String(next), cx, cy + z * 0.01);
     });
-    // The journey's end: a ring, or crossed swords where there will be a fight.
-    const end = pv.steps[pv.steps.length - 1];
-    if (end) {
-      const cx = this.sx(end.x + 0.5), cy = this.sy(end.y + 0.6), k = 0.5 + 0.5 * Math.sin(this.now / 260);
-      x.strokeStyle = pv.fight ? (pv.fight.verdict >= 3 ? '#e2463a' : '#ffd65c') : '#ffd65c';
-      x.lineWidth = z * 0.07;
-      if (pv.fight) {
+    // Each stop: a ring, or crossed swords where there will be a fight; the journey's end beats like a heart,
+    // and a road with more than one stop has them numbered.
+    pv.stops.forEach((st, n) => {
+      const last = n === pv.stops.length - 1;
+      const cx = this.sx(st.x + 0.5), cy = this.sy(st.y + 0.6), k = last ? 0.5 + 0.5 * Math.sin(this.now / 260) : 0.3;
+      if (st.fight) {
         const r = z * (0.26 + 0.03 * k);
-        x.strokeStyle = INK;
-        x.lineWidth = z * 0.13;
         for (const pass of [0, 1]) {
+          x.strokeStyle = pass === 0 ? INK : st.fight.verdict >= 3 ? '#ff6a5c' : st.fight.verdict === 2 ? '#ffb04a' : '#ffe27a';
+          x.lineWidth = z * (pass === 0 ? 0.13 : 0.07);
           x.beginPath();
           x.moveTo(cx - r, cy - r);
           x.lineTo(cx + r, cy + r);
           x.moveTo(cx + r, cy - r);
           x.lineTo(cx - r, cy + r);
           x.stroke();
-          x.strokeStyle = pv.fight.verdict >= 3 ? '#ff6a5c' : pv.fight.verdict === 2 ? '#ffb04a' : '#ffe27a';
-          x.lineWidth = z * 0.07;
-          void pass;
         }
       } else {
         x.beginPath();
@@ -413,7 +410,22 @@ export class RealmRenderer {
         x.lineWidth = z * 0.06;
         x.stroke();
       }
-    }
+      if (pv.stops.length > 1) {
+        const bx = cx + z * 0.36, by = cy - z * 0.3;
+        x.beginPath();
+        x.arc(bx, by, z * 0.17, 0, Math.PI * 2);
+        x.fillStyle = '#ffd65c';
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = Math.max(1, z * 0.035);
+        x.stroke();
+        x.fillStyle = INK;
+        x.font = `bold ${Math.round(z * 0.24)}px Georgia, serif`;
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.fillText(String(n + 1), bx, by + z * 0.01);
+      }
+    });
   }
 
   private drawNames(): void {

@@ -13,7 +13,7 @@ import { survivors } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { realmBot } from '../../ai/realm';
-import { RealmGame, type PathView } from './game';
+import { RealmGame, type PathView, type Stop } from './game';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
 
@@ -152,32 +152,37 @@ function FightLines({ m, f, foe }: { m: RealmGame; f: Forecast; foe: number }) {
   );
 }
 
-const eta = (pv: PathView): string => (pv.nights[pv.nights.length - 1] === 0 ? 'There today' : `There in ${pv.nights[pv.nights.length - 1]! + 1} days`);
+/** When a road reaches one of its stops, and whether the day has room for more after its last. */
+function eta(pv: PathView, stop: Stop): string {
+  const nights = pv.nights[stop.at] ?? 0, last = stop === pv.stops[pv.stops.length - 1];
+  if (nights > 0) return `There in ${nights + 1} days`;
+  return last && pv.spare >= 100 ? 'There today, with some of the day to spare: tap another place to go on from there' : 'There today';
+}
 
 function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
-  const h = m.hero();
-  const pv = h && h.gx === s.x && h.gy === s.y ? m.path() : null;
+  const pv = m.path();
+  const stop = pv?.stops.find((st) => st.x === s.x && st.y === s.y);
   const owner = s.owner === m.me ? 'Yours' : s.owner >= 0 ? "The rival's" : '';
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
       <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}</span>
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
-      {pv?.fight && <FightLines m={m} f={pv.fight} foe={s.owner} />}
-      {pv && <span class="r-eta">{eta(pv)}</span>}
+      {stop?.fight && <FightLines m={m} f={stop.fight} foe={s.owner} />}
+      {pv && stop && <span class="r-eta">{eta(pv, stop)}</span>}
     </div>
   );
 }
 
 /** The card for a road that ends at a rival hero in the open. */
 function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
-  const h = m.hero()!, o = m.heroOn(h.gx, h.gy);
+  const stop = pv.stops.find((st) => st.fight?.what === 'hero')!, o = m.heroOn(stop.x, stop.y);
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{o ? `${m.name(o)}, level ${o.lvl}` : "The rival's hero"}</b>
       <span>The rival's hero. It will have moved by the time you get there: heroes that meet on the road fight.</span>
-      <FightLines m={m} f={pv.fight!} foe={o ? o.owner : 1} />
-      <span class="r-eta">{eta(pv)}</span>
+      <FightLines m={m} f={stop.fight!} foe={o ? o.owner : 1} />
+      <span class="r-eta">{eta(pv, stop)}</span>
     </div>
   );
 }
@@ -185,6 +190,11 @@ function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
 function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const on = m.sel.value === h.id;
   const lastTap = useRef(0);
+  // How much of today's march the picked hero's road will use: the rest of the bar is a day not yet spent.
+  const pv = on && m.phase.value === 'morning' ? m.path() : null;
+  const full = Math.max(1, mpOf(h));
+  const planned = pv ? (pv.nights[pv.nights.length - 1]! > 0 ? h.mp : Math.max(0, h.mp - pv.spare)) : 0;
+  const lead = h.with >= 0 ? m.g.heroes[h.with] : undefined;
   return (
     <button
       class={`r-hero ${on ? 'on' : ''} ${h.down ? 'down' : ''}`} aria-pressed={on} aria-label={`${m.name(h)}, level ${h.lvl}`}
@@ -199,9 +209,14 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
     >
       <img class="r-face" src={creatureIcon(h.kind, h.owner)} alt="" />
       <span class="r-who">
-        <b>{m.name(h)} <i>lvl {h.lvl}</i></b>
+        <b>{m.name(h)} <i>lvl {h.lvl}{lead && !h.down ? ` · with ${m.name(lead).replace(/^(Sir|Lady|Brother|Sister) /, '')}` : ''}</i></b>
         {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} />}
-        {!h.down && <span class="r-mp" aria-label="Movement left today"><i style={{ width: `${Math.round((h.mp * 100) / Math.max(1, mpOf(h)))}%` }} /></span>}
+        {!h.down && (
+          <span class="r-mp" aria-label={pv ? `Today's march: ${Math.round((planned * 100) / full)}% of it is spoken for` : 'Movement left today'}>
+            <i style={{ width: `${Math.round((h.mp * 100) / full)}%` }} />
+            {planned > 0 && <em style={{ width: `${Math.round((planned * 100) / full)}%` }} />}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -255,11 +270,17 @@ function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
           <div><span class="r-lbl">They lost</span>{theirs.length ? <Army army={theirs} owner={foe.owner} /> : <span class="r-army empty">nobody</span>}</div>
         </div>
         {f.mended.length > 0 && won && <span class="r-sub">First aid: <Army army={f.mended} owner={m.me} /> got up again.</span>}
-        {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{m.name(m.g.heroes[me.hero]!)} learnt {f.xp[k]} experience.</span>}
+        {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{leaders(m, me)} {me.parts.filter((pt) => pt.hero >= 0).length > 1 ? 'each ' : ''}learnt {f.xp[k]} experience.</span>}
         <button class="r-btn r-next" onClick={() => m.resume()}>Go on</button>
       </div>
     </div>
   );
+}
+
+/** The heroes on one side of a fight, by name: "Sir Aldric", "Sir Aldric and Maren". */
+function leaders(m: RealmGame, seat: FightReport['setup']['seats'][number]): string {
+  const names = seat.parts.filter((pt) => pt.hero >= 0).map((pt) => m.name(m.g.heroes[pt.hero]!));
+  return names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /** Whether this is the player's first realm: the advice of the first mornings is for it alone. */
@@ -281,10 +302,12 @@ const ROMAN = ['', 'I', 'II', 'III'];
 /** A town from the inside: one thing to build this morning, creatures to recruit, and who stays home. */
 function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const g = m.g, t = g.towns.find((q) => q.site === site.id)!, P = people(t.people), side = g.sides[m.me]!;
-  const inside = m.heroOn(site.x, site.y);
-  const hero = inside && inside.owner === m.me ? inside : undefined;
-  // Recruits join the hero in town unless you say they should stay.
+  // Every hero of yours in town: recruits join the one you choose (the picked hero, to begin with) unless you
+  // say they should stay.
+  const inside = m.mineOn(site.x, site.y);
   const [stay, setStay] = useState(false);
+  const [whom, setWhom] = useState(-1);
+  const hero = inside.find((h) => h.id === whom) ?? inside.find((h) => h.id === m.sel.value) ?? inside[0];
   const to = hero && !stay ? 1 : 0;
   const builtToday = t.builtOn === g.day;
   const nextHero = heroCard(t.people, m.me, g.heroes.filter((h) => h.owner === m.me).length);
@@ -325,7 +348,11 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
             <span class="r-lbl">Recruit{hero ? '' : ': into the garrison'}</span>
             {hero && (
               <div class="r-seg" role="group" aria-label="Recruits join">
-                <button class={`r-btn ${to === 1 ? 'on' : ''}`} aria-pressed={to === 1} onClick={() => setStay(false)}>Join {m.name(hero)}</button>
+                {inside.map((h) => (
+                  <button key={h.id} class={`r-btn ${to === 1 && h === hero ? 'on' : ''}`} aria-pressed={to === 1 && h === hero} onClick={() => { setStay(false); setWhom(h.id); }}>
+                    {inside.length > 1 ? m.name(h) : `Join ${m.name(h)}`}
+                  </button>
+                ))}
                 <button class={`r-btn ${to === 0 ? 'on' : ''}`} aria-pressed={to === 0} onClick={() => setStay(true)}>Stay in town</button>
               </div>
             )}
@@ -340,8 +367,8 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                   <div class="r-rec" key={c.kind}>
                     <img src={creatureIcon(c.kind, m.me)} alt="" />
                     <span class="r-rname"><b>{def(c.kind).plural}</b><small>{have} waiting · {price} each · {c.growth} more a week</small></span>
-                    <button class="r-btn" disabled={afford < 1} aria-label={`Recruit one ${def(c.kind).name}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: 1, to })}>+1</button>
-                    <button class="r-btn" disabled={afford < 1} aria-label={`Recruit ${afford} ${def(c.kind).plural}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: afford, to })}>
+                    <button class="r-btn" disabled={afford < 1} aria-label={`Recruit one ${def(c.kind).name}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: 1, to, hero: hero?.id })}>+1</button>
+                    <button class="r-btn" disabled={afford < 1} aria-label={`Recruit ${afford} ${def(c.kind).plural}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: afford, to, hero: hero?.id })}>
                       {afford > 0 ? `All ${afford}` : 'All'}
                     </button>
                   </div>
@@ -350,15 +377,19 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
               <div class="r-home">
                 <span class="r-lbl">In the garrison</span>
                 <Army army={t.garrison} owner={m.me} />
-                {hero && t.garrison.length > 0 && <button class="r-btn" onClick={() => { for (const st of [...t.garrison]) m.give({ t: 'shift', p: m.me, town: site.id, kind: st.kind, n: st.n, to: 1 }); }}>Take them all</button>}
+                {hero && t.garrison.length > 0 && (
+                  <button class="r-btn" onClick={() => { for (const st of [...t.garrison]) m.give({ t: 'shift', p: m.me, town: site.id, kind: st.kind, n: st.n, to: 1, hero: hero.id }); }}>
+                    {inside.length > 1 ? `${m.name(hero)} takes them all` : 'Take them all'}
+                  </button>
+                )}
               </div>
-              {hero && (
-                <div class="r-home">
-                  <span class="r-lbl">With {m.name(hero)}</span>
-                  <Army army={hero.army} owner={m.me} />
-                  {hero.army.length > 0 && <button class="r-btn" onClick={() => { for (const st of [...hero.army]) m.give({ t: 'shift', p: m.me, town: site.id, kind: st.kind, n: st.n, to: 0 }); }}>Leave them all</button>}
+              {inside.map((h) => (
+                <div class="r-home" key={h.id}>
+                  <span class="r-lbl">With {m.name(h)}</span>
+                  <Army army={h.army} owner={m.me} />
+                  {h.army.length > 0 && <button class="r-btn" aria-label={inside.length > 1 ? `${m.name(h)} leaves them all` : undefined} onClick={() => { for (const st of [...h.army]) m.give({ t: 'shift', p: m.me, town: site.id, kind: st.kind, n: st.n, to: 0, hero: h.id }); }}>Leave them all</button>}
                 </div>
-              )}
+              ))}
               {canHire && (
                 <button class="r-btn r-hire" disabled={!!hireWhy} onClick={() => m.give({ t: 'hire', p: m.me, town: site.id })}>
                   Hire {nextHero.name}, {nextHero.title}: {REALM.heroPrice[g.heroes.filter((h) => h.owner === m.me).length]} gold{hireWhy && !hireWhy.startsWith('Needs') ? ` (${hireWhy.toLowerCase()})` : ''}
@@ -375,7 +406,7 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
 /** Who a seat in a fight is, in a few words. */
 function seatName(m: RealmGame, f: FightReport, k: number): string {
   const s = f.setup.seats[k]!;
-  if (s.hero >= 0) return m.name(m.g.heroes[s.hero]!);
+  if (s.hero >= 0) return leaders(m, s);
   if (s.owner === -1) return 'Wild things';
   return f.site >= 0 ? `The garrison of ${m.g.sites[f.site]!.name}` : 'The garrison';
 }
@@ -483,6 +514,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   if (phase === 'morning' && !m.look && firstRealm() && !m.battle.value && m.town.value < 0) {
     const lead = heroes[0], t0 = g.towns.find((t) => g.sites[t.site]!.owner === m.me);
     if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. The mine to the north-east is free for the taking.`;
+    else if (g.day === 1 && lead && lead.then.length === 0 && picked === lead && road && road.spare >= 100) tip = `${m.name(lead)} will be there with some of the day to spare. Tap another place, even one in the fog, and it goes on there today.`;
     else if (g.day === 1 && t0 && t0.builtOn !== 1) tip = 'Now open your Town: build one thing, and recruit. Then Begin the day.';
     else if (g.day === 1) tip = 'That is a morning. Begin the day, and watch.';
     else if (g.day === 2) tip = 'Every morning: one building, new orders if you like, then Begin the day. A hero keeps to its road until it arrives.';
@@ -506,19 +538,38 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         ? <div class="r-toast" role="status">{toast.text}</div>
         : tip && <div class="r-toast r-tip" role="note">{tip}</div>}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
-      {phase === 'morning' && !site && road?.fight?.what === 'hero' && <FoeCard m={m} pv={road} rev={rev} />}
+      {phase === 'morning' && !site && road?.stops.some((st) => st.fight?.what === 'hero') && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
       <div class="r-heroes">
         {phase === 'morning' && picked && !picked.down && (
-          <button
-            class="r-btn r-stance" aria-pressed={picked.stance === 1}
-            aria-label={picked.stance === 1 ? `${m.name(picked)} falls back when a fight goes badly: tap to fight to the end` : `${m.name(picked)} fights to the end: tap to fall back when a fight goes badly`}
-            onClick={() => m.give({ t: 'stance', p: m.me, hero: picked.id, s: picked.stance === 1 ? 0 : 1 })}
-          >
-            {picked.stance === 1 ? 'Falls back if losing' : 'Fights to the end'}
-          </button>
+          <div class="r-chips" role="group" aria-label={`Orders for ${m.name(picked)}`}>
+            <button
+              class="r-btn r-chip" aria-pressed={picked.stance === 1}
+              aria-label={picked.stance === 1 ? `${m.name(picked)} falls back when a fight goes badly: tap to fight to the end` : `${m.name(picked)} fights to the end: tap to fall back when a fight goes badly`}
+              onClick={() => m.give({ t: 'stance', p: m.me, hero: picked.id, s: picked.stance === 1 ? 0 : 1 })}
+            >
+              {picked.stance === 1 ? 'Falls back if losing' : 'Fights to the end'}
+            </button>
+            {heroes.filter((h) => !h.down).length > 1 && (
+              <button
+                class="r-btn r-chip" aria-pressed={picked.with >= 0}
+                aria-label={picked.with >= 0 ? `${m.name(picked)} travels with ${m.name(g.heroes[picked.with]!)}: tap to change` : `${m.name(picked)} travels alone: tap to have it travel with another hero`}
+                onClick={() => m.nextCompany()}
+              >
+                {picked.with >= 0 ? `Travels with ${m.name(g.heroes[picked.with]!)}` : 'Travels alone'}
+              </button>
+            )}
+            {picked.gx >= 0 && (
+              <button class="r-btn r-chip" aria-label={picked.then.length > 0 ? "Take the last stop off this hero's road" : "Call off this hero's road"} onClick={() => m.undo()}>
+                {picked.then.length > 0 ? 'Undo last stop' : 'Call off the road'}
+              </button>
+            )}
+            {m.canGoBack() && (
+              <button class="r-btn r-chip" aria-label={`And then back to where ${m.name(picked)} stands now`} onClick={() => m.andBack()}>…and back here</button>
+            )}
+          </div>
         )}
         {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} rev={rev} />)}
       </div>

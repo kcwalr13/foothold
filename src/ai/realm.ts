@@ -142,7 +142,8 @@ function choose(
   g: Realm, h: Hero, leader: boolean, L: BotLevel, known: (s: Site) => boolean, inSight: (x: number, y: number) => boolean, taken: ReadonlySet<number>, whim: number,
 ): { x: number; y: number } | null {
   const p = h.owner, { w, h: mh } = g.map, side = g.sides[p]!;
-  const f = flood(g, p, h.x, h.y);
+  // It reckons only with roads it knows for certain; the fog is for looking into, not for counting on.
+  const f = flood(g, p, h.x, h.y, 1 << 30, -1, true);
   const mp = mpOf(h);
   const days = (x: number, y: number): number => {
     const c = f.cost[y * w + x]!;

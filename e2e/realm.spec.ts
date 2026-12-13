@@ -98,6 +98,76 @@ test('the Realm: a fight is fought for what wild things guard, and a chest is go
   await expect(pick).toHaveCount(0);
 });
 
+test('the Realm: a road has stops and may run into the fog, and a hero walks its whole day along it', async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, '(m) => { m.cam.zoom = 30; m.centreOn(14, 19); }');
+  // The first tap names the road; while the day has room for more, the next taps go on from its end.
+  await tapTile(p, 12, 15);
+  await expect(p.locator('.r-site')).toContainText('some of the day to spare');
+  await tapTile(p, 11, 23);
+  expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 11, y: 23, fog: false }]);
+  await expect(p.locator('.r-site')).toContainText('a chest', { ignoreCase: true });
+  await noSmallButtons(p);
+  // A stop can be taken off again, and the way back added.
+  await p.getByRole('button', { name: 'Take the last stop off this hero\'s road' }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[0].then.length')).toBe(0);
+  await p.getByRole('button', { name: /^And then back to where/ }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 8, y: 19, fog: false }]);
+  await p.getByRole('button', { name: 'Take the last stop off this hero\'s road' }).tap();
+  // Country nobody has seen can be named too: the hero makes for it and finds its way.
+  expect(await ask(p, '(m) => m.g.sides[0].seen[19 * m.g.map.w + 19]')).toBe(0);
+  await tapTile(p, 19, 19);
+  expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 19, y: 19, fog: true }]);
+  await p.screenshot({ path: info.outputPath('realm-road.png') });
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  await expect(p.locator('.r-dusk')).toContainText('raised your flag over Hollow Hill Mine');
+  // The flag is up and the hero has gone on: none of the day was left unspent for want of somewhere to go.
+  const h = await ask<{ x: number; y: number; gx: number }>(p, '(m) => ({ x: m.g.heroes[0].x, y: m.g.heroes[0].y, gx: m.g.heroes[0].gx })');
+  expect(h.x === 12 && h.y === 15).toBe(false);
+  expect(h.gx).toBe(19);
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  // An old road is an old order: a tap the next morning is a new one in its place.
+  await ask(p, '(m) => { m.cam.zoom = 30; m.centreOn(m.g.heroes[0].x, m.g.heroes[0].y); }');
+  const to = await ask<{ x: number; y: number }>(p, '(m) => ({ x: m.g.heroes[0].x - 2, y: m.g.heroes[0].y })');
+  await tapTile(p, to.x, to.y);
+  expect(await ask(p, '(m) => [m.g.heroes[0].gx, m.g.heroes[0].gy, m.g.heroes[0].then.length]')).toEqual([to.x, to.y, 0]);
+});
+
+test('the Realm: two heroes share a town, either takes the recruits, and one can travel with the other', async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.give({ t: 'build', p: 0, town: 0, b: 8 }); m.give({ t: 'hire', p: 0, town: 0 }); }");
+  // The second hero was hired with the first still in town: both stand there, side by side.
+  await expect(p.locator('.r-hero')).toHaveCount(2);
+  expect(await ask(p, '(m) => [m.g.heroes[2].x, m.g.heroes[2].y, m.beside(0) !== m.beside(2)]')).toEqual([8, 19, true]);
+  await p.getByRole('button', { name: /^Maren, level 1/ }).tap();
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: /^Maren travels alone/ }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[2].with')).toBe(0);
+  await expect(p.getByRole('button', { name: /^Maren travels with Sir Aldric/ })).toBeVisible();
+  // In town, recruits go to whichever hero you choose: the picked one, to begin with.
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await expect(town.getByRole('button', { name: 'Maren', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await noSmallButtons(p);
+  const before = await ask<number>(p, '(m) => m.g.heroes[2].army.reduce((n, s) => n + s.n, 0)');
+  await town.getByRole('button', { name: 'Recruit 8 Swordsmen' }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[2].army.reduce((n, s) => n + s.n, 0)')).toBe(before + 8);
+  await town.getByRole('button', { name: 'Sir Aldric', exact: true }).tap();
+  await town.getByRole('button', { name: 'Recruit one Swordsman' }).count();
+  await p.screenshot({ path: info.outputPath('realm-two-heroes.png') });
+  await town.getByRole('button', { name: 'Back to the map' }).tap();
+  // The one that leads is sent to the mine, and the other goes with it.
+  await p.getByRole('button', { name: /^Sir Aldric, level 1/ }).tap();
+  await tapTile(p, 12, 15);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  expect(await ask(p, '(m) => [m.g.heroes[0].x, m.g.heroes[0].y, m.g.heroes[2].x, m.g.heroes[2].y]')).toEqual([12, 15, 12, 15]);
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  expect(await ask(p, '(m) => m.beside(0) !== m.beside(2)')).toBe(true);
+  await p.screenshot({ path: info.outputPath('realm-company.png') });
+});
+
 test('the Realm: the whole map can be looked over, drawn near and far with nothing going wrong', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

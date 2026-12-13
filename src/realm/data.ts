@@ -37,6 +37,8 @@ export const REALM = {
   heroPrice: [0, 1200, 2400] as readonly number[],
   /** Logistics: percent more movement a pick. */
   logistics: 10,
+  /** What a tile nobody has seen is taken to cost when a road is planned through it: slower than a meadow, so known country is preferred. */
+  fogStep: 200,
   /** A battle is called off, with nobody the winner, after this many ticks. */
   fightTicks: 1800,
 } as const;

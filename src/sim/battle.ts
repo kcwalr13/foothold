@@ -7,16 +7,31 @@ import { Nav } from './nav';
 import { maxHp, newPlayer, spawn, turned, type Game } from './state';
 import { K, TILE, type Entity, type Faction, type GameMap, type Kind } from './types';
 
-export interface BattleSide {
-  faction: Faction;
+/** One company on a side of a battle: a hero and the army under its banner, or soldiers with nobody leading them. */
+export interface BattlePart {
   army: readonly { kind: Kind; n: number }[];
   /** Who leads it, if anyone: its level and the skills it has picked (as a Classic hero's). */
   hero?: { kind: Kind; lvl: number; skills: readonly number[] };
+}
+
+export interface BattleSide {
+  faction: Faction;
+  /** Up to three companies with a hero each, and any number without (they fight as one). */
+  parts: readonly BattlePart[];
   /** Blades and mail: every soldier hits harder and takes less, a level. */
   weapons: number;
   armour: number;
   /** Arrow towers that stand with this side: a town's walls. 0, 2 or 4. */
   towers: number;
+}
+
+/**
+ * The army group each of a side's companies fights as: a led company is an army of its own (0 to 2), so its
+ * hero's aura is for its own soldiers; everyone without a hero is the fourth group, which no aura reaches.
+ */
+export function groupsOf(parts: readonly BattlePart[]): number[] {
+  let led = 0;
+  return parts.map((pt) => (pt.hero && led < 3 ? led++ : 3));
 }
 
 export const ARENA = { w: 45, h: 27 } as const;
@@ -57,24 +72,29 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     pl.blocks = 0;
     pl.weapons = Math.max(0, Math.min(3, Math.trunc(s.weapons)));
     pl.armour = Math.max(0, Math.min(3, Math.trunc(s.armour)));
-    // Every soldier in turn, front rank first; within a rank the armoured, then the sturdier.
-    const kinds: Kind[] = [];
-    for (const st of s.army) if (DEFS[st.kind] && !DEFS[st.kind]!.building) for (let i = 0; i < Math.max(0, Math.min(400, Math.trunc(st.n))); i++) kinds.push(st.kind);
-    kinds.sort((a, b) => rank(a) - rank(b) || def(b).cls - def(a).cls || def(b).hp - def(a).hp || a - b);
-    const places: { kind: Kind; ox: number; oy: number; hero: boolean }[] = [];
+    const groups = groupsOf(s.parts);
+    // Every soldier in turn, front rank first; within a rank the armoured, then the sturdier. Companies stand
+    // in one line of battle, each soldier knowing whose banner it is under.
+    const men: { kind: Kind; group: number }[] = [];
+    s.parts.forEach((pt, i) => {
+      for (const st of pt.army) if (DEFS[st.kind] && !DEFS[st.kind]!.building) for (let k = 0; k < Math.max(0, Math.min(400, Math.trunc(st.n))); k++) men.push({ kind: st.kind, group: groups[i]! });
+    });
+    men.sort((a, b) => rank(a.kind) - rank(b.kind) || def(b.kind).cls - def(a.kind).cls || def(b.kind).hp - def(a.kind).hp || a.kind - b.kind || a.group - b.group);
+    const places: { kind: Kind; group: number; ox: number; oy: number; hero: number }[] = [];
     const FILES = 9;
     let row = 0;
     for (let r = 0; r <= 2; r++) {
-      const of = kinds.filter((k) => rank(k) === r);
-      // The hero stands in a rank of its own between the front and the bows.
-      if (r === 1 && s.hero) {
-        places.push({ kind: s.hero.kind, ox: -(6 * TILE + 51 + row * 230), oy: 0, hero: true });
-        row++;
+      const of = men.filter((m) => rank(m.kind) === r);
+      // The heroes stand in a rank of their own between the front and the bows.
+      if (r === 1) {
+        const led = s.parts.map((pt, i) => ({ pt, i })).filter(({ pt, i }) => pt.hero && groups[i]! < 3);
+        led.forEach(({ pt, i }, j) => places.push({ kind: pt.hero!.kind, group: groups[i]!, ox: -(6 * TILE + 51 + row * 230), oy: (j - (led.length - 1) / 2) * 612, hero: i + 1 }));
+        if (led.length > 0) row++;
       }
       for (let i = 0; i < of.length; i += FILES) {
         const line = of.slice(i, i + FILES);
         // The middle of a line is filled first and it grows outward both ways, so a short line stands in the middle.
-        line.forEach((k, j) => places.push({ kind: k, ox: -(6 * TILE + 51 + row * 230), oy: (j - (line.length - 1) / 2) * 204, hero: false }));
+        line.forEach((m, j) => places.push({ kind: m.kind, group: m.group, ox: -(6 * TILE + 51 + row * 230), oy: (j - (line.length - 1) / 2) * 204, hero: 0 }));
         row++;
       }
     }
@@ -97,11 +117,11 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     if (!at) continue;
     const o = turned(g, p, at.ox, at.oy);
     const e: Entity = spawn(g, at.kind, p, cx + o.x, cy + Math.round(o.y));
-    e.group = 0;
-    if (at.hero) {
-      const h = sides[p]!.hero!;
+    e.group = at.group;
+    if (at.hero > 0) {
+      const h = sides[p]!.parts[at.hero - 1]!.hero!;
       e.lvl = Math.max(1, Math.trunc(h.lvl));
-      e.lead = 1;
+      e.lead = at.group + 1;
       e.skills = [...h.skills];
       e.hp = maxHp(e);
     }
@@ -112,11 +132,11 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
   return g;
 }
 
-/** Who is left of a side, by kind: its hero and its towers aside. */
-export function survivors(g: Game, p: number): { kind: Kind; n: number }[] {
+/** Who is left of a side, by kind: its heroes and its towers aside. With `group`, only that company's. */
+export function survivors(g: Game, p: number, group = -1): { kind: Kind; n: number }[] {
   const out: { kind: Kind; n: number }[] = [];
   for (const e of g.ents) {
-    if (e.owner !== p || e.hp <= 0 || e.lead > 0 || DEFS[e.kind]!.building) continue;
+    if (e.owner !== p || e.hp <= 0 || e.lead > 0 || DEFS[e.kind]!.building || (group >= 0 && e.group !== group)) continue;
     const had = out.find((s) => s.kind === e.kind);
     if (had) had.n++;
     else out.push({ kind: e.kind, n: 1 });
@@ -124,5 +144,5 @@ export function survivors(g: Game, p: number): { kind: Kind; n: number }[] {
   return out;
 }
 
-/** Whether a side's hero is still on its feet. */
+/** Whether any of a side's heroes is still on its feet. */
 export const heroStands = (g: Game, p: number): boolean => g.ents.some((e) => e.owner === p && e.lead > 0 && e.hp > 0);

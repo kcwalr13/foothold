@@ -61,7 +61,12 @@ export function wake(s: SavedRealm): Realm | null {
   const map = realmMap(s.realm.map);
   const n = map.w * map.h;
   if (map.id !== s.realm.map || s.realm.sites.length !== map.sites.length) return null;
-  return { ...s.realm, map, sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n) })) };
+  return {
+    ...s.realm, map,
+    // (A realm kept by a build from before roads had stops, or heroes company, has neither.)
+    heroes: s.realm.heroes.map((h) => ({ ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true })),
+    sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n) })),
+  };
 }
 
 export function clearRealm(): void {
