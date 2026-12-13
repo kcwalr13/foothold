@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { realmBot } from '../ai/realm';
 import { survivors } from '../sim/battle';
 import { step } from '../sim/step';
-import { ended, stage } from './fight';
+import { def } from '../sim/data';
+import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
-import { REALM } from './data';
+import { REALM, people } from './data';
 import { forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
 import { createRealm, hashRealm, heroesOf, income, picksWaiting, townsOf } from './state';
-import { GR, ST, type Hero, type Realm } from './types';
+import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
 
@@ -282,6 +283,52 @@ describe('a morning and a day', () => {
     expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).not.toBe('');
     // Logistics, the first of the second pair, lengthens the day's march.
     expect(h.mpMax).toBeGreaterThan(REALM.mp);
+  });
+});
+
+describe('who beats whom', () => {
+  // What How to play says of the creatures, held to at the Realm's own prices: so much gold of one against as
+  // much of the other, on an open field with nobody leading.
+  const P = people('knight');
+  const price = (kind: number) => P.creatures.find((c) => c.kind === kind)?.gold ?? def(kind as never).cost;
+  const host = (kind: number, gold: number): FightSeat => {
+    const army = [{ kind: kind as never, n: Math.max(1, Math.round(gold / price(kind))) }];
+    return { owner: -1, hero: -1, people: 'knight', army, parts: [{ hero: -1, army }], arms: 0, towers: 0, stance: 0 };
+  };
+  const meet = (a: number, b: number, gold = 3300) => {
+    const out = fought({ seed: 1, seats: [host(a, gold), host(b, gold)] });
+    return { winner: out.winner, left: out.after[out.winner]?.[0]?.n ?? 0, of: Math.max(1, Math.round(gold / price(out.winner === 0 ? a : b))) };
+  };
+  it('Pikemen break Knights, and Ogres worth as much as they are', () => {
+    expect(meet(K.Pikeman, K.Knight).winner).toBe(0);
+    expect(meet(K.Pikeman, K.Knight, 6600).winner).toBe(0);
+    // (Wild things have no price: an Ogre counts for what it is worth in a fight, which is four Pikemen's worth.)
+    const ogres = fought({ seed: 1, seats: [host(K.Pikeman, 40 * price(K.Pikeman)), host(K.Ogre, 10 * def(K.Ogre).cost)] });
+    expect(ogres.winner).toBe(0);
+  });
+  it('Knights trample foot soldiers', () => {
+    for (const foot of [K.Swordsman, K.Archer]) {
+      const r = meet(K.Knight, foot);
+      expect(r.winner).toBe(0);
+      expect(r.left).toBe(r.of);
+    }
+  });
+  it('a Dragon flies over everything but arrows', () => {
+    for (const ground of [K.Swordsman, K.Pikeman, K.Knight]) {
+      const r = meet(K.Dragon, ground);
+      expect(r.winner).toBe(0);
+      expect(r.left).toBe(r.of);
+    }
+    expect(meet(K.Archer, K.Dragon).winner).toBe(0);
+  });
+  it('Swordsmen hold a line against Pikemen and Archers, and Archers shoot Pikemen down', () => {
+    expect(meet(K.Swordsman, K.Pikeman).winner).toBe(0);
+    expect(meet(K.Swordsman, K.Archer).winner).toBe(0);
+    expect(meet(K.Archer, K.Pikeman).winner).toBe(0);
+  });
+  it('Catapults outrange Archers, and are overrun by whoever reaches them', () => {
+    expect(meet(K.Catapult, K.Archer).winner).toBe(0);
+    expect(meet(K.Catapult, K.Swordsman).winner).toBe(1);
   });
 });
 

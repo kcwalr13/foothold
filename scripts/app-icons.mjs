@@ -8,21 +8,36 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public/icons');
 mkdirSync(out, { recursive: true });
 
-/** A green toy soldier on its base, seen from above, on a scrap of paper map. `k` shrinks it for maskable icons. */
+/**
+ * A keep with blue roofs on a green hill, under a morning sun, on the parchment the map is drawn on: the town
+ * at the edge of the Realm. `k` shrinks it about the middle for maskable icons.
+ */
 function design(k = 1) {
-  const s = (v) => 256 + (v - 256) * k;
+  const INK = '#3a2a1c', STONE = '#ece3cf', SHADE = '#cfc3a6', ROOF = '#3f6fd1', ROOF2 = '#2c52a3';
+  const tower = (x, w, top, base) => `
+    <rect x="${x}" y="${top}" width="${w}" height="${base - top}" fill="${STONE}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
+    <rect x="${x + w * 0.62}" y="${top + 5}" width="${w * 0.38 - 5}" height="${base - top - 10}" fill="${SHADE}"/>
+    <path d="M${x - 14} ${top + 4} L${x + w / 2} ${top - w * 1.05} L${x + w + 14} ${top + 4} Z" fill="${ROOF}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M${x + w / 2} ${top - w * 1.05 + 14} L${x + w + 2} ${top - 2} L${x + w * 0.6} ${top - 2} Z" fill="${ROOF2}"/>
+    <rect x="${x + w / 2 - 7}" y="${top + 26}" width="14" height="30" rx="7" fill="${INK}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#f1e6c9"/>
-  <path d="M-20 150 Q 180 90 300 170 T 540 120" fill="none" stroke="rgba(74,58,40,.35)" stroke-width="7" stroke-dasharray="26 20" stroke-linecap="round"/>
-  <path d="M-20 420 Q 160 380 260 430 T 540 400" fill="none" stroke="rgba(74,58,40,.25)" stroke-width="7" stroke-dasharray="26 20" stroke-linecap="round"/>
-  <rect x="${s(60)}" y="${s(56)}" width="${70 * k}" height="${70 * k}" fill="#d9463d" stroke="#3a2d20" stroke-width="${6 * k}"/>
-  <rect x="${s(120)}" y="${s(84)}" width="${70 * k}" height="${70 * k}" fill="#3b78c9" stroke="#3a2d20" stroke-width="${6 * k}"/>
-  <ellipse cx="${s(266)}" cy="${s(300)}" rx="${168 * k}" ry="${160 * k}" fill="rgba(0,0,0,.2)"/>
-  <circle cx="${s(256)}" cy="${s(286)}" r="${164 * k}" fill="#2f6327"/>
-  <ellipse cx="${s(246)}" cy="${s(286)}" rx="${86 * k}" ry="${104 * k}" fill="#4f9440"/>
-  <path d="M${s(262)} ${s(346)} L${s(470)} ${s(318)}" stroke="#2b2b2b" stroke-width="${22 * k}" stroke-linecap="round"/>
-  <circle cx="${s(268)}" cy="${s(286)}" r="${58 * k}" fill="#86c672"/>
-  <circle cx="${s(250)}" cy="${s(268)}" r="${16 * k}" fill="rgba(255,255,255,.35)"/>
+  <rect width="512" height="512" fill="#f1e4c0"/>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <defs><radialGradient id="sky" cx="0.72" cy="0.2" r="0.9"><stop offset="0" stop-color="#fff3cf"/><stop offset="1" stop-color="#e6d3a2"/></radialGradient></defs>
+  <g transform="translate(256 256) scale(${k}) translate(-256 -256)">
+    <circle cx="384" cy="118" r="62" fill="#ffe9a0"/>
+    <circle cx="384" cy="118" r="42" fill="#f5c63c" stroke="${INK}" stroke-width="8"/>
+    <path d="M-40 470 Q 120 330 256 372 T 560 420 L560 560 L-40 560 Z" fill="#8cbf63" stroke="${INK}" stroke-width="9"/>
+    <path d="M30 520 Q 190 430 300 470 T 520 470" fill="none" stroke="#e8d5a0" stroke-width="20" stroke-linecap="round"/>
+    <rect x="150" y="318" width="212" height="92" fill="${STONE}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M150 318 h28 v-20 h26 v20 h26 v-20 h26 v20 h0 M256 318 h26 v-20 h26 v20 h26 v-20 h28 v20" fill="none" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M232 410 v-42 a24 24 0 0 1 48 0 v42 Z" fill="#6b4226" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
+    ${tower(112, 76, 262, 410)}
+    ${tower(324, 76, 262, 410)}
+    ${tower(210, 92, 206, 330)}
+    <path d="M256 110 v-74" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
+    <path d="M260 40 q 34 -12 62 4 q -28 14 -62 30 Z" fill="${ROOF}" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
+  </g>
 </svg>`;
 }
 

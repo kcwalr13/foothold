@@ -1,7 +1,7 @@
 {
   "name": "foothold",
   "version": "0.1.0",
-  "description": "Foothold: a phone real-time strategy game of toy soldiers on a paper map",
+  "description": "Foothold: a phone strategy game of mornings and days in a painted realm",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lab": "tsx lab/league.ts",
+    "lab": "tsx lab/realm.ts",
     "icons": "node scripts/app-icons.mjs"
   },
   "dependencies": {

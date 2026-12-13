@@ -207,7 +207,7 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   await expect(town).toHaveCount(0);
 });
 
-test('the menu leads to the Realm, a realm is kept every morning and picked up again, and the toy box still opens', async ({ page: p }) => {
+test('the menu leads to the Realm, and a realm is kept every morning and picked up again', async ({ page: p }) => {
   await p.goto('./?nosw');
   await expect(p.getByRole('heading', { name: 'FOOTHOLD' })).toBeVisible();
   await noSmallButtons(p);
@@ -240,12 +240,12 @@ test('the menu leads to the Realm, a realm is kept every morning and picked up a
   await p.getByRole('button', { name: /^Go on with your realm: week 1, day 3/ }).tap();
   await p.waitForFunction(() => !!(window as Any).__realm);
   expect(await ask(p, '(m) => [m.g.day, m.phase.value]')).toEqual([3, 'morning']);
-  // Leaving goes back to the menu, where the toy box holds the old games.
+  // Leaving goes back to the menu, where the realm waits to be gone on with. The toy box is gone.
   await p.getByRole('button', { name: 'Menu' }).tap();
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'Leave for the menu' }).tap();
-  await p.getByRole('button', { name: 'The toy box: Classic and Frenzy' }).tap();
-  await expect(p.getByRole('button', { name: 'Classic: one opponent, bases to build' })).toBeVisible();
-  await p.getByRole('button', { name: 'Back to the Realm' }).tap();
   await expect(p.getByRole('button', { name: 'A new realm: Normal' })).toBeVisible();
+  await expect(p.getByRole('button', { name: /^Go on with your realm: week 1, day 3/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /toy box/i })).toHaveCount(0);
+  await noSmallButtons(p);
 });
