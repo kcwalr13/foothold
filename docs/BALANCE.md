@@ -1,4 +1,21 @@
-# Balance report: M6 · The long game, fourth build: the Castle Knights, a first cut
+# Balance report: M6 · The long game, the controls Kyle asked for (Dec 12, evening)
+
+This build changes how a player commands, and nothing the lab measures. New units join Army 1, or the army
+chosen in Groups, and walk to its hero (a side that has sent a `rally` has its new units fall in; the opponent
+never sends one). All picks up every army, the Reserve and the heroes for one order. `lab/hashes.ts` prints the
+same 27 checksums as the fourth build, so every opponent-against-opponent match is the match it was, and every
+figure in the reports below stands as written. Checked here: 154 unit tests, with one for the new rule (a side
+that says where its new units go has them fall in; one that never says gathers them as before), and the browser
+suite on three screen sizes, with a test for All and one for the choice of army.
+
+Still being measured, and not in this build: fuller chests, and camps moved away from the base sites. With the
+camps moved, the Dino Pack takes 58% of the headline's 216 matches on Twin Ridges, up from 52% on the same seeds.
+The size of the chests makes no difference to that (58% with the old chests in the new places); letting new
+units fall in for the opponent too is worth about three points to the Green Army (61% without it); and an
+opponent that leaves far camps alone does worse still for the Green Army (64%). Why the old places suited the
+Green Army is not yet understood. It has to be understood and put right before those two changes ship.
+
+# M6 · The long game, fourth build: the Castle Knights, a first cut
 
 Measured on Dec 12, 2026 with the bot lab: the computer opponent in every seat, no screen attached. This build
 adds a third faction to Classic and changes nothing else. `lab/hashes.ts` prints the same twelve checksums for

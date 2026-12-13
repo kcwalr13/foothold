@@ -5,7 +5,7 @@ import { drawArmyBuilding, drawArmyFallen, drawArmyMarker, drawArmyUnit, drawGun
 import { drawDinoBuilding, drawDinoFallen, drawDinoHit, drawDinoMarker, drawDinoUnit, drawPtero, isDinoBuilding, isDinoUnit } from './dinos';
 import { drawKnightBuilding, drawKnightFallen, drawKnightMarker, drawKnightUnit, isKnightBuilding, isKnightUnit } from './knights';
 import { K, O, TILE, type Entity, type GameMap } from '../sim/types';
-import { INSET, type Fx, type Match } from './match';
+import { EVERYONE, INSET, type Fx, type Match } from './match';
 import { BLOCK_COLOURS, GOLD, IVORY, PENCIL, Pen, STEEL, TEAM, ToyBox, brush, fire, home, pop, presence, shadow, smoke, stamp, turn, type Anim, type BuildingLook, type Stage } from './toys';
 
 export { TEAM } from './toys';
@@ -401,10 +401,11 @@ export class Renderer {
       const wx = p ? p.x + (e.x - p.x) * m.alpha : e.x, wy = p ? p.y + (e.y - p.y) * m.alpha : e.y;
       return { x: sx(wx), y: sy(wy), wx: wx / TILE, wy: wy / TILE };
     };
-    if (sel >= 0) {
-      const us = groupUnits(g, me, sel);
+    // (With everyone selected, every army and the Reserve wear the ring.)
+    for (const one of sel === EVERYONE && !m.frenzy ? [0, 1, 2, 3] : sel >= 0 ? [sel] : []) {
+      const us = groupUnits(g, me, one);
       if (us.length > 0) {
-        const gs = g.players[me]!.groups[sel]!;
+        const gs = g.players[me]!.groups[one]!;
         if (us.some((u) => !u.arrived) && (gs.mode === O.Attack || gs.mode === O.Move)) {
           const c = centroid(us);
           x.strokeStyle = gs.mode === O.Move ? 'rgba(60,150,70,0.7)' : 'rgba(200,60,40,0.7)';

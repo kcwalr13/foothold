@@ -36,7 +36,7 @@ const HINTS: Hint[] = [
   },
   {
     id: 'groups', mode: 'classic', when: soldiers,
-    text: (m) => `New soldiers wait at home in the Reserve, on the right, and defend your base by themselves. To send them out, tap Army 1, then Reinforce: they walk to your ${m.heroName()} together.`,
+    text: (m) => `New soldiers join Army 1, on the right, and walk to your ${m.heroName()}. Groups lets you send them to another army, or keep them in the Reserve to guard home. All picks up everyone at once.`,
   },
   {
     id: 'march', mode: 'classic', when: (m) => (m.hud.value.groups[0]?.count ?? 0) >= 4,
@@ -44,7 +44,7 @@ const HINTS: Hint[] = [
   },
   {
     id: 'attacked', mode: 'classic', when: (m) => m.alerted('base') || m.alerted('workers'),
-    text: () => "You're under attack. Your Reserve goes to help by itself. To bring an army home as well, tap it, then Fall back. Double-tap an army to jump to it.",
+    text: () => "You're under attack. Tap an army, then Fall back, to bring it home; All, then Fall back, brings everyone. Whoever is in the Reserve goes to help by itself. Double-tap an army to jump to it.",
   },
   {
     id: 'camp', mode: 'classic', when: (m) => m.g.tick >= 1800 && (m.hud.value.groups[0]?.count ?? 0) >= 6 && m.g.camps.some((c) => c.taken === -1),

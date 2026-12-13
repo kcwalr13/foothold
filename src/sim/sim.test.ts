@@ -968,6 +968,50 @@ describe('heroes and armies', () => {
     for (const u of men) expect(Math.hypot(u.x - h.x, u.y - h.y)).toBeLessThan(RULES.joinReach + 2 * TILE);
   });
 
+  it('a side that says where its new units go has them join that army: each walks to its hero and falls in; one that never says gathers them as before', () => {
+    const g = createGame(1);
+    g.players[0]!.blocks = 5000;
+    g.players[1]!.blocks = 5000;
+    schedule(g, { t: 'build', p: 0, kind: K.Barracks, tx: 13, ty: 53 });
+    schedule(g, { t: 'build', p: 1, kind: K.Barracks, tx: g.map.w - 13 - def(K.Barracks).size, ty: g.map.h - 53 - def(K.Barracks).size });
+    // Player 0 says Army 1 (what the app says for a player on the first tick); player 1, like the opponent, says nothing.
+    schedule(g, { t: 'rally', p: 0, group: 0 });
+    run(g, def(K.Barracks).time + 80);
+    expect([g.players[0]!.fallIn, g.players[1]!.fallIn]).toEqual([true, false]);
+    // Both heroes are away at their Naturals.
+    const h = put(heroOf(g, 0), 46, 66);
+    put(heroOf(g, 1), g.map.w - 1 - 46, g.map.h - 1 - 66);
+    for (const p of [0, 1]) for (let i = 0; i < 2; i++) schedule(g, { t: 'train', p, kind: K.Trooper });
+    run(g, def(K.Trooper).time + 10);
+    const first = (p: number) => g.ents.filter((e) => e.owner === p && e.kind === K.Trooper);
+    expect(first(0).map((u) => [u.group, u.join])).toEqual([[0, 1]]);
+    expect(first(1).map((u) => [u.group, u.join])).toEqual([[0, 0]]);
+    run(g, def(K.Trooper).time + 700);
+    const men = first(0);
+    expect(men.length).toBe(2);
+    expect(men.every((u) => u.join === 0)).toBe(true);
+    for (const u of men) expect(Math.hypot(u.x - h.x, u.y - h.y)).toBeLessThan(RULES.joinReach + 2 * TILE);
+    // The side that never said: its soldiers gathered by their Barracks, a long way from their hero.
+    const h1 = heroOf(g, 1);
+    for (const u of first(1)) expect(Math.hypot(u.x - h1.x, u.y - h1.y)).toBeGreaterThan(20 * TILE);
+    // Sent to the Reserve, a new unit waits at home.
+    schedule(g, { t: 'rally', p: 0, group: RULES.reserve });
+    schedule(g, { t: 'train', p: 0, kind: K.Trooper });
+    run(g, def(K.Trooper).time + 60);
+    const kept = g.ents.find((e) => e.owner === 0 && e.kind === K.Trooper && e.group === RULES.reserve)!;
+    expect(kept.join).toBe(0);
+    expect(Math.hypot(kept.x - 15 * TILE, kept.y - 55 * TILE)).toBeLessThan(10 * TILE);
+    // Sent to an army whose hero has fallen, it gathers as it always did: nobody walks across the map to nobody.
+    schedule(g, { t: 'rally', p: 0, group: 0 });
+    h.hp = 0;
+    run(g, 2);
+    schedule(g, { t: 'train', p: 0, kind: K.Trooper });
+    run(g, def(K.Trooper).time + 10);
+    const late = g.ents.filter((e) => e.owner === 0 && e.kind === K.Trooper && e.group === 0 && !men.includes(e));
+    expect(late.length).toBe(1);
+    expect(late[0]!.join).toBe(0);
+  });
+
   it('the Reserve answers an attack on its side by itself and walks back after; units told to hold, and armies, stay put', () => {
     const g = createGame(1);
     const guards = Array.from({ length: 5 }, (_, i) => troop(g, 0, RULES.reserve, 13 + i * 0.7, 52));

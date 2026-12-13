@@ -172,7 +172,7 @@ test('place a building by dragging its outline, then cancel one under constructi
   expect(await state<number>(p, '(m) => m.g.players[0].blocks')).toBeGreaterThanOrEqual(560);
 });
 
-test('armies: new units wait in the Reserve, Reinforce sends them to the hero, a tap sends the army, the minimap goes to places, Fall back brings it home', async ({ page: p }, info) => {
+test('armies: new units join Army 1 or the group you choose, Reinforce sends the Reserve to the hero, a tap sends the army, the minimap goes to places, Fall back brings it home', async ({ page: p }, info) => {
   await start(p);
   await p.evaluate(() => {
     const m = (window as Any).__fh;
@@ -186,11 +186,26 @@ test('armies: new units wait in the Reserve, Reinforce sends them to the hero, a
     m.train(4);
   });
   await run(p, 800);
-  // The hero leads Army 1 alone; the five new soldiers are in the Reserve, at home.
+  // The five new soldiers have joined Army 1 and stand with its hero: that is where new units go unless told otherwise.
   const counts = () => state<number[]>(p, '(m) => m.hud.value.groups.map((g) => g.count)');
-  expect(await counts()).toEqual([0, 0, 0, 5]);
+  expect(await counts()).toEqual([5, 0, 0, 0]);
   const army = p.getByRole('button', { name: 'Army 1', exact: true }), reserve = p.getByRole('button', { name: 'Reserve', exact: true });
   await expect(army).toContainText('L1');
+  await expect(army).toContainText('+new');
+  await expect(reserve).toContainText('the home guard');
+  expect(await state<boolean>(p, '(m) => { const h = m.g.ents.find((e) => e.owner === 0 && e.lead === 1); return m.g.ents.filter((e) => e.owner === 0 && e.group === 0).every((e) => e.join === 0 && Math.hypot(e.x - h.x, e.y - h.y) < 6 * 256); }')).toBe(true);
+  // Groups says where new units go: send the next ones to the Reserve, and the choice is remembered.
+  await p.getByRole('button', { name: 'Groups', exact: true }).tap();
+  await expect(p.getByRole('button', { name: 'New units join Army 1' })).toHaveClass(/on/);
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: 'New units join the Reserve' }).tap();
+  await p.getByRole('button', { name: 'Done' }).tap();
+  await run(p, 2);
+  expect(await state<number>(p, '(m) => m.g.players[0].rally')).toBe(3);
+  expect(await p.evaluate(() => localStorage.getItem('foothold.join'))).toBe('3');
+  await p.evaluate(() => { const m = (window as Any).__fh; m.train(2); m.train(2); });
+  await run(p, 400);
+  expect(await counts()).toEqual([5, 0, 0, 2]);
   await expect(reserve).toContainText('+new');
   // Classic has no Attack and Move to switch between.
   await expect(p.getByRole('button', { name: 'Move', exact: true })).toHaveCount(0);
@@ -206,8 +221,8 @@ test('armies: new units wait in the Reserve, Reinforce sends them to the hero, a
   await more.tap();
   await expect(p.locator('.toast', { hasText: 'joining Army 1' })).toBeVisible();
   await run(p, 3);
-  expect(await counts()).toEqual([5, 0, 0, 0]);
-  expect(await state<boolean>(p, '(m) => m.g.ents.filter((e) => e.owner === 0 && e.group === 0 && !e.lead).every((e) => e.join === 1)')).toBe(true);
+  expect(await counts()).toEqual([7, 0, 0, 0]);
+  expect(await state<number>(p, '(m) => m.g.ents.filter((e) => e.owner === 0 && e.group === 0 && e.join === 1).length')).toBe(2);
   await expect(more).toBeDisabled();
   await run(p, 300);
   expect(await state<boolean>(p, '(m) => { const h = m.g.ents.find((e) => e.owner === 0 && e.lead === 1); return m.g.ents.filter((e) => e.owner === 0 && e.group === 0).every((e) => e.join === 0 && Math.hypot(e.x - h.x, e.y - h.y) < 6 * 256); }')).toBe(true);
@@ -238,6 +253,58 @@ test('armies: new units wait in the Reserve, Reinforce sends them to the hero, a
   await p.getByRole('button', { name: 'Hold', exact: true }).tap();
   await run(p, 2);
   expect(await state<{ mode: number }>(p, '(m) => m.g.players[0].groups[0]')).toMatchObject({ mode: 3 });
+});
+
+test('All picks up every army, the Reserve and the heroes: one tap sends everyone, and Fall back and Hold reach everyone', async ({ page: p }, info) => {
+  await start(p);
+  await p.evaluate(() => {
+    const m = (window as Any).__fh;
+    for (let i = 0; i < 6; i++) m.debugSpawn(2, 0, 15 + (i % 3), 40 + Math.floor(i / 3));
+    for (let i = 0; i < 3; i++) m.debugSpawn(4, 0, 15 + i, 43);
+    // Six Troopers in Army 1 with the hero, three Runners in the Reserve.
+    for (const e of m.g.ents) if (e.owner === 0 && e.kind === 2) e.group = 0;
+  });
+  await run(p, 3);
+  const counts = () => state<number[]>(p, '(m) => m.hud.value.groups.map((g) => g.count)');
+  expect(await counts()).toEqual([6, 0, 0, 3]);
+  const all = p.getByRole('button', { name: 'All', exact: true });
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+  await all.tap();
+  expect(await state<number>(p, '(m) => m.sel.value')).toBe(4);
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  // Every card with anyone in it is lit, and the hint says who a tap will send.
+  await expect(p.locator('[data-group="0"]')).toHaveClass(/\bon\b/);
+  await expect(p.locator('[data-group="3"]')).toHaveClass(/\bon\b/);
+  await expect(p.locator('[data-group="1"]')).not.toHaveClass(/\bon\b/);
+  await expect(p.locator('.hint')).toContainText('Everyone: tap the map or the minimap to send them');
+  await expect(p.getByRole('button', { name: 'Reinforce' })).toBeDisabled();
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('all.png') });
+  // One tap on the map: the army, its hero and the Reserve all march there.
+  const spot = await state<{ x: number; y: number }>(p, '(m) => { m.cam.x = 16 * 256; m.cam.y = 40 * 256; m.cam.zoom = 20; m.clampCam(); return m.toScreen(21 * 256, 36 * 256); }');
+  await p.touchscreen.tap(spot.x, spot.y);
+  await run(p, 2);
+  const orders = () => state<{ mode: number; x: number; y: number }[]>(p, '(m) => [0, 3].map((k) => m.g.players[0].groups[k])');
+  const sent = await orders();
+  expect(sent.map((o) => o.mode)).toEqual([1, 1]);
+  expect(sent[0]).toEqual(sent[1]);
+  expect(await state<number>(p, '(m) => m.sel.value')).toBe(4);
+  await run(p, 400);
+  expect(await state<boolean>(p, '(m) => m.g.ents.filter((e) => e.owner === 0 && e.group >= 0).every((e) => Math.abs(e.x - 21 * 256) < 4 * 256 && Math.abs(e.y - 36 * 256) < 4 * 256)')).toBe(true);
+  // The minimap answers for everyone too, and so do Fall back and Hold.
+  const mini = (await p.locator('.mini').boundingBox())!;
+  await p.touchscreen.tap(mini.x + mini.width * (46 / 144), mini.y + mini.height * (59 / 72));
+  await expect(p.locator('.toast', { hasText: 'heading for' })).toContainText('Everyone is heading for your natural base');
+  await p.getByRole('button', { name: 'Fall back' }).tap();
+  await expect(p.locator('.toast', { hasText: 'falling back' })).toContainText('Everyone is falling back to your Headquarters');
+  await run(p, 2);
+  expect((await orders()).map((o) => o.mode)).toEqual([2, 2]);
+  await p.getByRole('button', { name: 'Hold', exact: true }).tap();
+  await run(p, 2);
+  expect((await orders()).map((o) => o.mode)).toEqual([3, 3]);
+  // A second tap on All lets everyone go.
+  await all.tap();
+  expect(await state<number>(p, '(m) => m.sel.value')).toBe(-1);
 });
 
 test('a second hero is hired from the card of an army that has none, and leads it', async ({ page: p }) => {
@@ -355,17 +422,23 @@ test('make groups in the organiser: tap the units, then the group they should jo
   await run(p, 3);
   expect(await counts()).toEqual([2, 3, 5, 3]);
   expect(await kinds(3)).toEqual({ 2: 2, 5: 1 });
-  // A picked kind can be put back down by tapping it again. New units always wait in the Reserve.
+  // A picked kind can be put back down by tapping it again. New units join Army 1 unless another group is picked here.
   await p.getByRole('button', { name: '3 Runners in Army 2' }).tap();
   await p.getByRole('button', { name: '3 Runners in Army 2' }).tap();
   await expect(p.locator('.org [data-row="hint"]')).toBeVisible();
-  await expect(p.locator('.org')).toContainText('New units wait in the Reserve');
-  expect(await state<number>(p, '(m) => m.g.players[0].rally')).toBe(3);
+  await expect(p.locator('.org')).toContainText('New units join');
+  expect(await state<number>(p, '(m) => m.g.players[0].rally')).toBe(0);
+  await p.getByRole('button', { name: 'New units join Army 2' }).tap();
+  await run(p, 2);
+  expect(await state<number>(p, '(m) => m.g.players[0].rally')).toBe(1);
+  await expect(p.locator('[data-group="1"] .rally')).toBeVisible();
+  await p.getByRole('button', { name: 'New units join Army 1' }).tap();
+  await run(p, 2);
   await p.getByRole('button', { name: 'Done' }).tap();
   await expect(p.locator('.org')).toHaveCount(0);
   // The last group filled is the one selected, ready for an order.
   expect(await state<number>(p, '(m) => m.sel.value')).toBe(3);
-  await expect(p.locator('[data-group="3"] .rally')).toBeVisible();
+  await expect(p.locator('[data-group="0"] .rally')).toBeVisible();
   // Empty a group and tap it: the organiser opens, since an empty group has nothing to order about.
   await p.evaluate(() => { const m = (window as Any).__fh; m.assign(3, 0, 0, 0); });
   await run(p, 3);
@@ -698,8 +771,8 @@ test('the Castle Knights: a Peasant builds a Garrison, it trains the foot, the C
   await expect(p.locator('.toast.warn', { hasText: 'Stable' })).toContainText('Needs a Stable');
   await run(p, def(K.Swordsman).time + def(K.Archer).time + def(K.Pikeman).time + 5);
   expect(await state<number[]>(p, '(m) => [61, 62, 63].map((k) => m.g.ents.filter((e) => e.kind === k && e.owner === 0).length)')).toEqual([1, 1, 1]);
-  // New soldiers wait in the Reserve, as any faction's do.
-  await expect(p.locator('[data-group="3"] .mix .k')).toHaveCount(3);
+  // New soldiers join Army 1, as any faction's do.
+  await expect(p.locator('[data-group="0"] .mix .k')).toHaveCount(3);
   // The Castle's arrows: a Runner at the Peasants is shot at with no soldier near.
   await p.evaluate(() => {
     const m = (window as Any).__fh;

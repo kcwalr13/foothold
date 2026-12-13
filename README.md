@@ -4,9 +4,9 @@ A real-time strategy game for a phone held in landscape: toy soldiers on a paper
 place buildings, and command armies in groups against a computer opponent that plays by the same rules.
 
 This is milestone **M6 · The long game**, being built: Classic reshaped for strategy over steering. Its
-four builds are in. A hero leads each of up to three armies; new units wait at home as a Reserve that
-defends your bases by itself and joins an army as one body when you Reinforce; a tap sends an army to march and
-fight, with Fall back to bring it home. The map has camps of tin guards over toy chests, and Watchtowers that
+four builds are in. A hero leads each of up to three armies; new units join Army 1, or the army you choose,
+and walk to its hero, or wait at home in a Reserve that defends your bases by itself; a tap sends an army to
+march and fight, All picks up every army at once, and Fall back brings them home. The map has camps of tin guards over toy chests, and Watchtowers that
 fly the flag of the last army to stand by them and pay for it. A hero picks one of two skills at each level,
 and each side climbs three tiers of tech, studied at its Headquarters. The fourth build is a first cut of a third
 faction for Classic, the Castle Knights: Swordsmen, Archers and Pikemen in front of Knights, Catapults and a

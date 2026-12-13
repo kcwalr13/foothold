@@ -213,6 +213,17 @@ function rememberedFollow(): boolean {
   }
 }
 
+/** The group a Classic player's new units join: Army 1 unless they have chosen another, or the Reserve. */
+function rememberedJoin(): number {
+  try {
+    const v = localStorage.getItem('foothold.join');
+    const n = v === null ? 0 : Number(v);
+    return Number.isInteger(n) && n >= 0 && n < RULES.groups ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function rememberedSpeed(): number {
   try {
     const v = Number(localStorage.getItem('foothold.speed'));
@@ -223,6 +234,11 @@ function rememberedSpeed(): number {
 }
 
 const HERO = FRENZY.heroGroup;
+/**
+ * Classic: everyone at once, every army and the Reserve, heroes and all (Kyle, Dec 12). It is a selection, not a
+ * group: an order to it goes to each group that has anyone in it, on the same tick.
+ */
+export const EVERYONE = RULES.groups;
 
 export class Match {
   readonly g: Game;
@@ -383,9 +399,10 @@ export class Match {
   /** Advances the match by one tick. Also used by tests to run ahead. */
   tick(): void {
     const g = this.g;
-    // Classic: your new units wait at home as the Reserve. (Only a match played from its start says so; one
-    // being resumed has it among its saved orders.)
-    if (!this.frenzy && g.tick === 0) this.issue({ t: 'rally', p: this.me, group: RULES.reserve });
+    // Classic: your new units join Army 1 unless you have picked another army, or the Reserve, in Groups, and
+    // saying so is what makes them walk to its hero. (Only a match played from its start says so; one being
+    // resumed has it among its saved orders.)
+    if (!this.frenzy && g.tick === 0) this.issue({ t: 'rally', p: this.me, group: rememberedJoin() });
     this.prev.clear();
     for (const e of g.ents) if (e.owner >= 0 && !DEFS[e.kind]!.building) this.prev.set(e.id, { x: e.x, y: e.y });
     for (const bot of this.bots) for (const cmd of bot.think(makeView(g, bot.p))) schedule(g, cmd);
@@ -934,6 +951,7 @@ export class Match {
   private ordered(): number[] {
     const i = this.sel.value;
     if (i < 0) return [];
+    if (!this.frenzy && i === EVERYONE) return [0, 1, 2, 3].filter((k) => groupUnits(this.g, this.me, k).length > 0);
     if (!this.frenzy || i !== HERO || !this.follow.value) return [i];
     // While the hero is down the army still answers; and even with nobody in it yet, whatever the base
     // turns out next heads for where the group was last sent.
@@ -950,7 +968,7 @@ export class Match {
     if (i < 0) return false;
     const groups = this.ordered();
     const waits = this.frenzy && groups.includes(this.g.players[this.me]!.rally);
-    if (!waits && groupUnits(this.g, this.me, i).length === 0) return false;
+    if (!waits && (i === EVERYONE ? groups.length === 0 : groupUnits(this.g, this.me, i).length === 0)) return false;
     // Classic has no Attack and Move to choose between: an army sent somewhere fights what it meets on the way.
     const mode = this.frenzy && this.mode.value === O.Move ? O.Move : O.Attack;
     for (const k of groups) this.issue({ t: 'order', p: this.me, group: k, mode, x: Math.round(x), y: Math.round(y) });
@@ -958,10 +976,14 @@ export class Match {
     return true;
   }
 
-  /** Classic: the selected army (or the Reserve) goes back to your nearest Headquarters without stopping to fight. */
+  /**
+   * Classic: the selected army (or the Reserve) goes back to your nearest Headquarters without stopping to fight.
+   * With everyone selected, everyone goes to the one nearest the middle of them all.
+   */
   fallBack(): void {
     const i = this.sel.value;
-    const us = i >= 0 ? groupUnits(this.g, this.me, i) : [];
+    const ids = this.ordered();
+    const us = ids.flatMap((k) => groupUnits(this.g, this.me, k));
     if (us.length === 0) return;
     const c = centroid(us);
     let best: Entity | undefined, bestD = Infinity;
@@ -974,7 +996,7 @@ export class Match {
       }
     }
     if (!best) return;
-    this.issue({ t: 'order', p: this.me, group: i, mode: O.Move, x: best.x, y: best.y });
+    for (const k of ids) this.issue({ t: 'order', p: this.me, group: k, mode: O.Move, x: best.x, y: best.y });
     this.fx.push({ t: 'ripple', x1: best.x, y1: best.y, x2: 0, y2: 0, kind: 0, owner: this.me, born: performance.now(), life: 520, mode: O.Move });
     this.alert(`back${i}`, `${this.groupName(i, true)} is falling back to your ${def(best.kind).name}`, 'info', best.x, best.y, 0);
   }
@@ -990,6 +1012,7 @@ export class Match {
 
   /** What a group is called: Classic has three armies and the Reserve. */
   groupName(i: number, first = false): string {
+    if (!this.frenzy && i === EVERYONE) return first ? 'Everyone' : 'everyone';
     return this.frenzy ? `Group ${i + 1}` : i === RULES.reserve ? (first ? 'The Reserve' : 'the Reserve') : `Army ${i + 1}`;
   }
 
@@ -1027,8 +1050,15 @@ export class Match {
     for (const sh of shares) if (sh.n > 0) this.assign(from, to, sh.kind, sh.n >= sh.max ? 0 : sh.n);
   }
 
+  /** The group new units join from now on. In Classic the choice is remembered for the next match too. */
   setRally(i: number): void {
     this.issue({ t: 'rally', p: this.me, group: i });
+    if (this.frenzy) return;
+    try {
+      localStorage.setItem('foothold.join', String(i));
+    } catch {
+      // Private browsing: the choice lasts the match.
+    }
   }
 
   // ---------------------------------------------------------------- building placement

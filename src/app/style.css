@@ -132,6 +132,10 @@ button:disabled { opacity: 0.45; }
 
 .orders { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .orders button { height: 44px; font-size: 12.5px; font-weight: 800; }
+/* Classic has five orders: three across, Reinforce two wide. Each is still 44 px or more each way. */
+.orders.classic { grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.orders.classic button { font-size: 11px; padding: 0 1px; line-height: 1.05; white-space: normal; min-width: 44px; }
+.orders.classic button.wide { grid-column: span 2; }
 
 /* ---------- messages and bars over the battlefield ---------- */
 .toasts {

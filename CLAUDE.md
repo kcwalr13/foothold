@@ -147,17 +147,27 @@ most three taste questions.
     were counted, and counting them was worth eight points on the same seeds;
   - units assigned to an army whose hero stands get `e.join` and walk to the hero wherever it goes (`fallIn`),
     taking its order when within `joinReach`. That is the player's Reinforce (`Match.reinforce`: an `assign`
-    of the whole Reserve);
+    of the whole Reserve), and since Dec 12 it is also how a player's new unit joins: a side that has sent a
+    `rally` (`pl.fallIn`) has a unit that comes out into an army whose hero stands get `e.join` in `spawnUnit`
+    (with the hero down, or sent to the Reserve, it gathers at home as before). The opponent never sends a
+    `rally`, so it gathers its units as it always did, and `lab/hashes.ts` printed the same 27 checksums;
   - the Reserve is the home guard: a hurt building or Worker raises an alarm (`raiseAlarm` in `land`,
     `pl.alarms`), and an idle Reserve unit within `guardReach` goes there and walks back after (`guardDuty`,
-    `e.guard`, `e.gx`/`e.gy`). Units on Hold stay. The player's new units join the Reserve because the app
-    sends `rally` to group 3 on a Classic match's first tick; the sim's default rally is still group 0, which
-    the opponent uses as its army. `Bot` leads its ARMY with its starting hero and does not yet hire another
+    `e.guard`, `e.gx`/`e.gy`). Units on Hold stay. The player's new units join Army 1 unless they have chosen
+    another army, or the Reserve, in Groups: Kyle asked for that default and for the choice (Dec 12: "all of my
+    new units join a certain group (1 by default)"). The choice (`Match.setRally`, the +new mark on the card) is
+    remembered (`foothold.join`) and sent as a `rally` on a Classic match's first tick. The Reserve now holds
+    only what the player puts or sends there. The sim's default rally is group 0, which the opponent uses as
+    its army. `Bot` leads its ARMY with its starting hero and does not yet hire another
     or keep a Reserve;
   - in `spawnUnit` a hero is not a gathering place (members exclude it), and a group never sent anywhere has
     no destination to follow: before that fix the far side's units headed for the wrong corner;
   - a starting hero stands half a tile off its Headquarters' line: nothing may stand exactly on the line
     between two tiles (the buckets and the tile tests would favour one side);
+  - All (`EVERYONE` in `match.ts`, = `RULES.groups`) is a selection, not a group: `Match.ordered()` turns it into
+    every group with anyone in it, so a tap, Fall back (to the hall nearest the middle of them all) and Hold
+    reach every army, the Reserve and the heroes on one tick. Kyle asked for it (Dec 12): keep it one tap away.
+    Classic's five orders sit three across (`.orders.classic`), Reinforce two wide, each 44 px or more;
   - in the app: `GroupInfo.leader`, `Hud.hire` (the card of the first army without a hero hires one:
     `Match.hireHero`), `Match.groupName`, `Match.places()` and `placeNear` (a minimap tap within `SNAP`
     tiles of a base site or Watchtower goes to it). The lab's test fights use group 2, not the Reserve.
