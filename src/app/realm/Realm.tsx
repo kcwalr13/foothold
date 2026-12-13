@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
 import { REALM, SKILL_SAYS, TB, heroCard, howMany, people } from '../../realm/data';
-import { buildBlock, hireBlock } from '../../realm/day';
+import { buildBlock, hireBlock, type Forecast } from '../../realm/day';
 import { income, mpOf, offer, picksWaiting, skillOf } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
@@ -13,7 +13,7 @@ import { survivors } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { realmBot } from '../../ai/realm';
-import { RealmGame } from './game';
+import { RealmGame, type PathView } from './game';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
 
@@ -137,6 +137,23 @@ const SITE_WORDS: Record<number, string> = {
 
 const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
 
+/** What a scout says of a fight at the end of the picked hero's road: who is there, and how it would go today. */
+function FightLines({ m, f, foe }: { m: RealmGame; f: Forecast; foe: number }) {
+  return (
+    <>
+      {f.what !== 'guards' && (f.known
+        ? <span class="r-guard">{f.what === 'town' ? 'Defended by' : 'With'} <Army army={f.foe} owner={foe} />{f.lead > 0 && f.what === 'town' ? ' and a hero' : ''}{f.towers > 0 ? ` behind ${f.towers} arrow towers` : ''}</span>
+        : <span class="r-guard">You can't see who is there from here.</span>)}
+      <span class={`r-verdict v${f.verdict}`}>
+        {f.known ? VERDICT[f.verdict] : 'No telling how a fight would go'}
+        {f.known && f.losses.length > 0 && f.verdict < 3 && <> · you would lose <Army army={f.losses} owner={m.me} /></>}
+      </span>
+    </>
+  );
+}
+
+const eta = (pv: PathView): string => (pv.nights[pv.nights.length - 1] === 0 ? 'There today' : `There in ${pv.nights[pv.nights.length - 1]! + 1} days`);
+
 function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   const h = m.hero();
   const pv = h && h.gx === s.x && h.gy === s.y ? m.path() : null;
@@ -146,13 +163,21 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
       <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}</span>
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
-      {pv?.fight && (
-        <span class={`r-verdict v${pv.fight.verdict}`}>
-          {VERDICT[pv.fight.verdict]}
-          {pv.fight.losses.length > 0 && pv.fight.verdict < 3 && <> · you would lose <Army army={pv.fight.losses} owner={m.me} /></>}
-        </span>
-      )}
-      {pv && <span class="r-eta">{pv.nights[pv.nights.length - 1] === 0 ? 'There today' : `There in ${pv.nights[pv.nights.length - 1]! + 1} days`}</span>}
+      {pv?.fight && <FightLines m={m} f={pv.fight} foe={s.owner} />}
+      {pv && <span class="r-eta">{eta(pv)}</span>}
+    </div>
+  );
+}
+
+/** The card for a road that ends at a rival hero in the open. */
+function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
+  const h = m.hero()!, o = m.heroOn(h.gx, h.gy);
+  return (
+    <div class="r-card r-site" role="status">
+      <b class="r-title">{o ? `${m.name(o)}, level ${o.lvl}` : "The rival's hero"}</b>
+      <span>The rival's hero. It will have moved by the time you get there: heroes that meet on the road fight.</span>
+      <FightLines m={m} f={pv.fight!} foe={o ? o.owner : 1} />
+      <span class="r-eta">{eta(pv)}</span>
     </div>
   );
 }
@@ -445,6 +470,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const heroes = g.heroes.filter((h) => h.owner === m.me);
   const report = m.report.value;
   const picked = m.hero();
+  const road = phase === 'morning' ? m.path() : null;
   // A warning at dusk when a rival hero is in sight and within two days' march of a town of yours.
   let near = '';
   for (const o of g.heroes) {
@@ -480,6 +506,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         ? <div class="r-toast" role="status">{toast.text}</div>
         : tip && <div class="r-toast r-tip" role="note">{tip}</div>}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
+      {phase === 'morning' && !site && road?.fight?.what === 'hero' && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
