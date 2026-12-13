@@ -162,6 +162,14 @@ test('the menu leads to the Realm, a realm is kept every morning and picked up a
   await p.waitForFunction(() => !!(window as Any).__realm);
   expect(await ask(p, '(m) => ({ day: m.g.day, gold: m.g.sides[0].gold, rival: m.g.heroes[1].x * 100 + m.g.heroes[1].y })')).toEqual(was);
   expect(await ask(p, '(m) => m.g.sites.find((s) => s.name === "Hollow Hill Mine").owner')).toBe(0);
+  // A game left at the dusk report is picked up at the morning after: the day is not played twice.
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  await expect(p.locator('.r-dusk')).toBeVisible();
+  await p.reload();
+  await p.getByRole('button', { name: /^Go on with your realm: week 1, day 3/ }).tap();
+  await p.waitForFunction(() => !!(window as Any).__realm);
+  expect(await ask(p, '(m) => [m.g.day, m.phase.value]')).toEqual([3, 'morning']);
   // Leaving goes back to the menu, where the toy box holds the old games.
   await p.getByRole('button', { name: 'Menu' }).tap();
   await noSmallButtons(p);

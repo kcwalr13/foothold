@@ -587,10 +587,15 @@ export function RealmScreen({ seed, look, level, saved, onQuit }: { seed: number
     const detach = attachRealmInput(c, m);
     m.onFrame = () => r.draw();
     const resize = () => r.resize();
-    // Kept every morning, and whenever the app is left in one: a day half played is not a place to stop.
-    const keep = () => { if (!m.look && m.phase.value === 'morning') saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit); };
+    // Kept every morning and every dusk, and whenever the app is left at either. (At dusk the realm already
+    // stands at the next morning, so a game left at the dusk report is picked up there. A day half watched is
+    // not kept: picked up, it starts again from that morning.)
+    const keep = () => {
+      const ph = m.phase.value;
+      if (!m.look && (ph === 'morning' || ph === 'dusk')) saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit);
+    };
     const hide = () => { if (document.hidden) keep(); };
-    const unsub = m.phase.subscribe((ph) => { if (ph === 'morning') keep(); else if (ph === 'over') clearRealm(); });
+    const unsub = m.phase.subscribe((ph) => { if (ph === 'morning' || ph === 'dusk') keep(); else if (ph === 'over') clearRealm(); });
     window.addEventListener('resize', resize);
     window.addEventListener('orientationchange', resize);
     window.addEventListener('pagehide', keep);

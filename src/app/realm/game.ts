@@ -104,6 +104,9 @@ export class RealmGame {
 
   private raf = 0;
   private last = 0;
+  /** When a finger last moved the map or gave an order, and when the map was last drawn. */
+  private touched = 0;
+  private drawn = 0;
   private log: DayLog | null = null;
   private legs: Leg[] = [];
   private at = 0;
@@ -146,6 +149,7 @@ export class RealmGame {
   }
 
   clamp(): void {
+    this.touched = performance.now();
     const { w, h } = this.g.map;
     // Never let the map shrink to less than the screen is wide.
     const least = Math.max(ZOOM_MIN, this.view.w / (w + 4), this.view.h / (h + 4));
@@ -212,6 +216,7 @@ export class RealmGame {
   }
 
   bump(): void {
+    this.touched = performance.now();
     this.pathKey = '';
     if (this.phase.value !== 'day') this.syncPlaces();
     this.rev.value++;
@@ -515,7 +520,13 @@ export class RealmGame {
         const want = this.phase.value === 'morning' ? 0.16 : 1;
         this.sun += (want - this.sun) * Math.min(1, dt / 500);
       }
-      this.onFrame?.();
+      // A morning is mostly a still picture: unless a finger has just been on it, it is drawn twenty times a
+      // second, which is plenty for flags and smoke and easy on a battery. A day is drawn every frame.
+      const busy = this.phase.value === 'day' || now - this.touched < 1500;
+      if (busy || now - this.drawn >= 48) {
+        this.drawn = now;
+        this.onFrame?.();
+      }
       this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);
