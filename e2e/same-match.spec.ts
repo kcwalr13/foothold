@@ -29,7 +29,7 @@ for (const [name, sides] of MATCHES) {
     expect(node.ticks).toBeGreaterThanOrEqual(5400);
     expect(node.log.length).toBeGreaterThanOrEqual(400);
     expect(replay(seed, node.log, node.ticks, sides)).toBe(node.hash);
-    await p.goto('./?nosw');
+    await p.goto('./?nosw&toys');
     await p.waitForFunction(() => !!(window as unknown as { __fhLab?: Lab }).__fhLab);
     const replayed = await p.evaluate(({ seed, log, ticks, sides }) => (window as unknown as { __fhLab: Lab }).__fhLab.replay(seed, log, ticks, sides), { seed, log: node.log, ticks: node.ticks, sides });
     expect(replayed).toBe(node.hash);

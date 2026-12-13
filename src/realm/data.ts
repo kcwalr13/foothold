@@ -17,7 +17,7 @@ export const REALM = {
   startGold: 1500,
   startCrystal: 0,
   /** What a flagged mine pays each morning. */
-  goldMine: 250,
+  goldMine: 150,
   crystalMine: 1,
   /** A chest by tier: gold, or experience. */
   chestGold: [400, 800, 1500] as readonly number[],
@@ -34,7 +34,7 @@ export const REALM = {
   heroBack: 2,
   heroMax: 3,
   /** What the second and third hero cost. */
-  heroPrice: [0, 1000, 2000] as readonly number[],
+  heroPrice: [0, 1200, 2400] as readonly number[],
   /** Logistics: percent more movement a pick. */
   logistics: 10,
   /** A battle is called off, with nobody the winner, after this many ticks. */
@@ -87,31 +87,31 @@ export interface People {
 export const TB = { hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, workshop: 5, lair: 6, walls: 7, tavern: 8, smithy: 9 } as const;
 
 /** Gold a town's hall pays each morning, by its level. */
-export const HALL_PAY: readonly number[] = [0, 500, 1000, 1500];
+export const HALL_PAY: readonly number[] = [0, 300, 600, 900];
 
 const CASTLE: People = {
   name: 'the Castle',
   town: 'Castle',
   hero: K.Champion,
   creatures: [
-    { kind: K.Swordsman, gold: 60, crystal: 0, growth: 8 },
-    { kind: K.Archer, gold: 70, crystal: 0, growth: 6 },
-    { kind: K.Pikeman, gold: 90, crystal: 0, growth: 5 },
-    { kind: K.Knight, gold: 280, crystal: 0, growth: 3 },
-    { kind: K.Catapult, gold: 320, crystal: 1, growth: 2 },
-    { kind: K.Dragon, gold: 900, crystal: 3, growth: 1 },
+    { kind: K.Swordsman, gold: 70, crystal: 0, growth: 8 },
+    { kind: K.Archer, gold: 80, crystal: 0, growth: 6 },
+    { kind: K.Pikeman, gold: 110, crystal: 0, growth: 5 },
+    { kind: K.Knight, gold: 320, crystal: 0, growth: 3 },
+    { kind: K.Catapult, gold: 380, crystal: 1, growth: 2 },
+    { kind: K.Dragon, gold: 1100, crystal: 3, growth: 1 },
   ],
   buildings: [
-    { key: 'hall', name: 'Town Hall', says: 'More gold every morning', gold: [0, 1500, 3500], crystal: [0, 0, 4], needs: [[TB.tavern, 1]], dwelling: -1 },
+    { key: 'hall', name: 'Town Hall', says: 'More gold every morning', gold: [0, 2000, 4500], crystal: [0, 0, 4], needs: [[TB.tavern, 1]], dwelling: -1 },
     { key: 'barracks', name: 'Barracks', says: 'Swordsmen: sturdy, and they hold a line', gold: [400], crystal: [0], needs: [], dwelling: 0 },
-    { key: 'range', name: 'Archery Range', says: 'Archers: long reach, and they shoot at flyers', gold: [600], crystal: [0], needs: [], dwelling: 1 },
-    { key: 'pikeyard', name: 'Pike Yard', says: 'Pikemen: they break armour and riders', gold: [900], crystal: [0], needs: [[TB.barracks, 1]], dwelling: 2 },
-    { key: 'stable', name: 'Stable', says: 'Knights: armoured, fast, and they trample', gold: [1800], crystal: [2], needs: [[TB.smithy, 1]], dwelling: 3 },
-    { key: 'workshop', name: 'Workshop', says: 'Catapults: they outrange everything and flatten crowds', gold: [1600], crystal: [3], needs: [[TB.smithy, 1]], dwelling: 4 },
-    { key: 'lair', name: "Dragon's Lair", says: 'Dragons: they fly, and they burn what is under them', gold: [4000], crystal: [8], needs: [[TB.stable, 1], [TB.hall, 2]], dwelling: 5 },
-    { key: 'walls', name: 'Walls', says: 'Arrow towers stand with whoever defends the town', gold: [800, 1800], crystal: [0, 2], needs: [], dwelling: -1 },
-    { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [500], crystal: [0], needs: [], dwelling: -1 },
-    { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [800, 1600, 3000], crystal: [0, 2, 5], needs: [], dwelling: -1 },
+    { key: 'range', name: 'Archery Range', says: 'Archers: long reach, and they shoot at flyers', gold: [700], crystal: [0], needs: [], dwelling: 1 },
+    { key: 'pikeyard', name: 'Pike Yard', says: 'Pikemen: they break armour and riders', gold: [1100], crystal: [0], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'stable', name: 'Stable', says: 'Knights: armoured, fast, and they trample', gold: [2200], crystal: [2], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'workshop', name: 'Workshop', says: 'Catapults: they outrange everything and flatten crowds', gold: [2000], crystal: [3], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'lair', name: "Dragon's Lair", says: 'Dragons: they fly, and they burn what is under them', gold: [5000], crystal: [8], needs: [[TB.stable, 1], [TB.hall, 2]], dwelling: 5 },
+    { key: 'walls', name: 'Walls', says: 'Arrow towers stand with whoever defends the town', gold: [1000, 2200], crystal: [0, 2], needs: [], dwelling: -1 },
+    { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], needs: [], dwelling: -1 },
+    { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 2, 5], needs: [], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],

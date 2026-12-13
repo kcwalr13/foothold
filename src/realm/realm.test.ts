@@ -55,7 +55,7 @@ describe('a morning and a day', () => {
     expect(g.heroes.length).toBe(2);
     expect(townsOf(g, 0).length).toBe(1);
     expect(townsOf(g, 0)[0]!.pool[0]).toBe(8);
-    expect(income(g, 0).gold).toBe(500);
+    expect(income(g, 0).gold).toBe(300);
     // The far side's hero stands where this side's does, turned half a circle.
     expect({ x: g.heroes[1]!.x, y: g.heroes[1]!.y }).toEqual(twin(g, g.heroes[0]!.x, g.heroes[0]!.y));
   });
@@ -67,7 +67,7 @@ describe('a morning and a day', () => {
     expect(log.events.some((e) => e.t === 'flag' && e.site === mine.id)).toBe(true);
     expect(mine.owner).toBe(0);
     expect(g.day).toBe(2);
-    expect(income(g, 0).gold).toBe(500 + REALM.goldMine);
+    expect(income(g, 0).gold).toBe(300 + REALM.goldMine);
     expect(g.heroes[0]!.gx).toBe(-1);
     expect(g.heroes[0]!.mp).toBe(g.heroes[0]!.mpMax);
   });

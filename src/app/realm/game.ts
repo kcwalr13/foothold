@@ -48,6 +48,14 @@ export interface PathView {
 
 const ZOOM_MIN = 18, ZOOM_MAX = 84;
 
+function remembered(key: string, otherwise: string): string {
+  try {
+    return localStorage.getItem(key) ?? otherwise;
+  } catch {
+    return otherwise;
+  }
+}
+
 export class RealmGame {
   g: Realm;
   readonly me = 0;
@@ -66,6 +74,8 @@ export class RealmGame {
   /** The fight being watched, if one is. */
   readonly battle = signal<FightReport | null>(null);
   readonly speed = signal(1);
+  /** Whether battles are watched or go straight to their result: remembered. */
+  readonly watch = signal(remembered('foothold.realm.watch', '1') === '1');
   /** Looking only: no fog, no opponent, nothing to lose. */
   look = false;
   /** Fills in the other side's morning: set by whoever starts the game. */
@@ -102,9 +112,14 @@ export class RealmGame {
   /** Fights of the day still to be shown, and whether playback is waiting on one. */
   private held = false;
 
-  constructor(seed: number, look = false) {
-    this.g = createRealm(seed);
+  /** How sharp the rival is, and its own taste. */
+  level = 1;
+  whim = 0;
+
+  constructor(seed: number, look = false, from?: Realm) {
+    this.g = from ?? createRealm(seed);
     this.look = look;
+    this.whim = seed;
     const side = this.g.sides[this.me]!;
     if (look) {
       side.seen.fill(1);
@@ -170,6 +185,13 @@ export class RealmGame {
 
   say(text: string): void {
     this.toast.value = { text, at: performance.now() };
+  }
+
+  setWatch(on: boolean): void {
+    this.watch.value = on;
+    try {
+      localStorage.setItem('foothold.realm.watch', on ? '1' : '0');
+    } catch { /* private browsing: the choice lasts until the page closes */ }
   }
 
   hero(id = this.sel.value): Hero | undefined {

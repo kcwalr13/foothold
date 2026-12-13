@@ -1,0 +1,37 @@
+// The Realm's league: the opponent against itself, to see how long a game is and what happens in one.
+//   npx tsx lab/realm.ts [games] [levelA] [levelB] [--trace]
+import { realmBot } from '../src/ai/realm';
+import { runDay } from '../src/realm/day';
+import { createRealm, hashRealm, income, townsOf, worthOf } from '../src/realm/state';
+import { ST } from '../src/realm/types';
+
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const games = Number(args[0] ?? 8), la = Number(args[1] ?? 1), lb = Number(args[2] ?? 1);
+const trace = process.argv.includes('--trace');
+let wins = [0, 0, 0], days = 0, ms = 0;
+for (let i = 0; i < games; i++) {
+  const g = createRealm(100 + i);
+  const t0 = performance.now();
+  let fights = 0;
+  while (g.winner === -1 && g.day <= 70) {
+    realmBot(g, 0, la, 1000 + i);
+    realmBot(g, 1, lb, 2000 + i);
+    const log = runDay(g);
+    fights += log.events.filter((e) => e.t === 'fight').length;
+    if (trace && i === 0) {
+      const s = (p: number) => `${g.sides[p]!.gold}g ${g.sides[p]!.crystal}c +${income(g, p).gold} army ${g.heroes.filter((h) => h.owner === p).map((h) => (h.down ? 'down' : `${worthOf(h.army)}@${h.x},${h.y} L${h.lvl}`)).join('/')} town ${townsOf(g, p).map((t) => t.built.join('')).join(' ')}`;
+      console.log(`day ${g.day - 1}: A ${s(0)} | B ${s(1)}`);
+      for (const e of log.events) {
+        if (e.t === 'fight') console.log(`   fight at ${e.fight.site >= 0 ? g.sites[e.fight.site]!.name : 'the road'}: seats ${e.fight.setup.seats.map((q) => `${q.owner}:${worthOf(q.army)}`).join(' v ')} winner seat ${e.fight.winner} in ${e.fight.ticks}`);
+        if (e.t === 'town') console.log(`   town ${g.sites[e.site]!.name} to ${e.owner}`);
+        if (e.t === 'clear') console.log(`   cleared ${g.sites[e.site]!.name}`);
+      }
+    }
+  }
+  ms += performance.now() - t0;
+  wins[g.winner === 0 ? 0 : g.winner === 1 ? 1 : 2]!++;
+  days += g.day;
+  const mines = (p: number) => g.sites.filter((s) => (s.kind === ST.Gold || s.kind === ST.Crystal) && s.owner === p).length;
+  console.log(`game ${i}: winner ${g.winner} on day ${g.day}, ${fights} fights, mines ${mines(0)}/${mines(1)}, hash ${hashRealm(g)}`);
+}
+console.log(`A (level ${la}) ${wins[0]}, B (level ${lb}) ${wins[1]}, unfinished ${wins[2]}; ${Math.round(days / games)} days a game; ${Math.round(ms / games)} ms a game`);

@@ -36,7 +36,7 @@ test('a fight on screen is heard, and the sound switch turns it off and is remem
   expect(await p.evaluate(() => (window as Any).__fhSound.played)).toBe(before);
 
   // The menu's How to play has the same switch, and it remembers.
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: 'How to play' }).tap();
   await expect(p.getByRole('button', { name: /^Sound off/ })).toBeVisible();
   await noSmallButtons(p);

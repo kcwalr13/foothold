@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { type Any, noSmallButtons, run, start } from './helpers';
 
 test('a first match from the menu gives hints one at a time, each once, and they can be stopped and started again', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: 'Normal', exact: true }).tap();
   await p.waitForFunction(() => !!(window as Any).__fh);
   await p.evaluate(() => { (window as Any).__fh.paused.value = true; });
@@ -25,7 +25,7 @@ test('a first match from the menu gives hints one at a time, each once, and they
   await expect(hint).toHaveCount(0);
 
   // How to play turns them back on, from the start.
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: 'How to play' }).tap();
   await p.getByRole('button', { name: /^Hints off/ }).tap();
   await expect(p.getByRole('button', { name: /^Hints on/ })).toBeVisible();
@@ -33,7 +33,7 @@ test('a first match from the menu gives hints one at a time, each once, and they
 });
 
 test('the menu says how to install for offline play on an iPhone, and fits', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   if (info.project.name === 'iphone') await expect(p.getByText('Add to Home Screen')).toBeVisible();
   await noSmallButtons(p);
   const card = await p.locator('.menu .card').boundingBox();

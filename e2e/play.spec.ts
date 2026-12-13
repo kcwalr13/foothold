@@ -5,7 +5,7 @@ import { K } from '../src/sim/types';
 import { type Any, hold, noSmallButtons, run, start, state } from './helpers';
 
 test('menu to match, and every control is thumb-sized', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.getByRole('heading', { name: 'FOOTHOLD' })).toBeVisible();
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'How to play' }).tap();
@@ -712,7 +712,7 @@ test('the buttons show the toys themselves: every unit and building has its own 
 const DINO = 'play=1&seed=7&me=dino';
 
 test('choose a side on the menu: the Dino Pack plays, and the choice is remembered', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.getByRole('button', { name: 'Play the Green Army', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(p.getByRole('button', { name: 'Against any', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await p.getByRole('button', { name: 'Play the Dino Pack', exact: true }).tap();
@@ -736,7 +736,7 @@ test('choose a side on the menu: the Dino Pack plays, and the choice is remember
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dino-start.png') });
   // Back at the menu the same sides are still picked; against the Dino Pack it is a Dino mirror.
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.getByRole('button', { name: 'Play the Dino Pack', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(p.getByRole('button', { name: 'Against the Green Army', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await p.getByRole('button', { name: 'Against the Dino Pack', exact: true }).tap();
@@ -750,7 +750,7 @@ test('choose a side on the menu: the Dino Pack plays, and the choice is remember
 const KNIGHT = 'play=1&seed=7&me=knight';
 
 test('choose the Castle Knights on the menu: a Castle, Peasants and a Champion, for Classic only', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: 'Play the Castle Knights', exact: true }).tap();
   await p.getByRole('button', { name: 'Against the Dino Pack', exact: true }).tap();
   await noSmallButtons(p);
@@ -1046,7 +1046,7 @@ test('the pause sheet sets the speed, from half to double, and the choice is kep
 
 test('turning the phone upright asks you to turn it back', async ({ page: p }) => {
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.locator('.rotate')).toBeVisible();
   await expect(p.locator('.rotate')).toContainText('Turn your phone sideways');
 });

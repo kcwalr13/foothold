@@ -18,7 +18,7 @@ const level = (p: Parameters<typeof run>[0], n: number) => p.evaluate((lvl) => {
 }, n);
 
 test('Frenzy from the menu: four sides, a hero, and every control is thumb-sized', async ({ page: p }, info) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   const classic = p.getByRole('button', { name: /^Classic/ }), frenzy = p.getByRole('button', { name: /^Frenzy/ });
   await expect(classic).toHaveAttribute('aria-pressed', 'true');
   await frenzy.tap();
@@ -72,7 +72,7 @@ test('Frenzy from the menu: four sides, a hero, and every control is thumb-sized
   await expect(p.getByRole('heading', { name: 'Paused' })).toBeVisible();
   await noSmallButtons(p);
   // Back at the menu Frenzy is still picked, and the Dino Pack plays it too, against three of its own.
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.getByRole('button', { name: /^Frenzy/ })).toHaveAttribute('aria-pressed', 'true');
   await p.getByRole('button', { name: 'Play the Dino Pack', exact: true }).tap();
   await p.getByRole('button', { name: 'Against the Dino Pack', exact: true }).tap();
@@ -87,7 +87,7 @@ test('Frenzy from the menu: four sides, a hero, and every control is thumb-sized
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('frenzy-dino.png') });
   // Classic is still there, and still the game it was.
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: /^Classic/ }).tap();
   await p.getByRole('button', { name: 'Normal', exact: true }).tap();
   await p.waitForFunction(() => !!(window as Any).__fh);

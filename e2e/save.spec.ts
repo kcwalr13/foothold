@@ -30,7 +30,7 @@ for (const [name, query] of [['Twin Ridges', 'play=1&seed=11&me=green&foe=dino']
     expect(before.tick).toBeGreaterThan(1000);
     expect(await p.evaluate(() => localStorage.getItem('foothold.match') !== null)).toBe(true);
 
-    await p.goto('./?nosw');
+    await p.goto('./?nosw&toys');
     const resume = p.getByRole('button', { name: /^Resume your match/ });
     await expect(resume).toBeVisible();
     await expect(resume).toContainText(name);
@@ -53,7 +53,7 @@ test('quitting a match forgets it, and a match from another version is let go wi
   expect(await p.evaluate(() => localStorage.getItem('foothold.match') !== null)).toBe(true);
   // A match whose orders no longer lead where they did is not picked up. (Leaving the match keeps it again, so
   // it is altered from the menu.)
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('foothold.match')!);
     s.hash = (s.hash + 1) >>> 0;
@@ -78,12 +78,12 @@ test('quitting a match forgets it, and a match from another version is let go wi
 });
 
 test('the map chosen on the menu is the one played, and the menu remembers it', async ({ page: p }) => {
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await p.getByRole('button', { name: 'Map: Three Roads' }).tap();
   await p.getByRole('button', { name: 'Normal', exact: true }).tap();
   await p.waitForFunction(() => !!(window as Any).__fh);
   expect(await state<string>(p, '(m) => m.g.map.name')).toBe('Three Roads');
-  await p.goto('./?nosw');
+  await p.goto('./?nosw&toys');
   await expect(p.getByRole('button', { name: 'Map: Three Roads' })).toHaveAttribute('aria-pressed', 'true');
   // Frenzy has its own map, so the choice is not offered there.
   await p.getByRole('button', { name: /^Frenzy/ }).tap();

@@ -1,0 +1,246 @@
+// The Realm's opponent. Each morning it does what the player does: builds one thing, recruits, and tells its
+// heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
+// player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
+import { SK } from '../sim/data';
+import { TB, people } from '../realm/data';
+import { buildBlock, forecast, hireBlock, order } from '../realm/day';
+import { speck } from '../realm/map';
+import { flood } from '../realm/path';
+import { heroAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
+import { ST, type Hero, type Realm, type Site, type Town } from '../realm/types';
+
+/** What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can. */
+const BUILD: readonly (readonly [number, number])[] = [
+  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.pikeyard, 1], [TB.smithy, 1], [TB.walls, 1], [TB.stable, 1], [TB.workshop, 1],
+  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3],
+];
+
+/** The skill it takes at each pick: the first of each pair, but Learning early and Vitality late. */
+const TAKE: readonly number[] = [SK.offence, SK.logistics, SK.firstAid, SK.defence, SK.treasure, SK.logistics, SK.offence];
+
+/** What an Easy opponent builds: walls and a pike yard before it thinks of its income. */
+const BUILD_EASY: readonly (readonly [number, number])[] = [
+  [TB.walls, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
+  [TB.walls, 2], [TB.smithy, 2], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3],
+];
+
+export interface BotLevel {
+  /** It leaves a fight alone unless the forecast is at least this good: 0 easy, 1 a fair fight, 2 costly. */
+  dare: number;
+  /** It builds only on days that are a multiple of this (1 for every day). */
+  buildEvery: number;
+  /** Its heroes take no new orders on days that are a multiple of this (0 for never): a ruler with other things on its mind. */
+  rest: number;
+  /** The day from which its leader makes for the other town, unasked. */
+  campaign: number;
+  build: readonly (readonly [number, number])[];
+  /** It hires a second hero from this day on (0 for never). */
+  second: number;
+}
+export const BOT_LEVELS: readonly BotLevel[] = [
+  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0 },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0 },
+];
+
+/**
+ * Gives side `p` its orders for the morning. `whim` is this opponent's own taste (0 for none): it leans a
+ * little toward one errand or another by it, so that two games are not the same game, and two opponents with
+ * different whims are not each other's mirror image.
+ */
+export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
+  const side = g.sides[p];
+  if (!side || side.out || g.winner !== -1) return;
+  const L = BOT_LEVELS[Math.max(0, Math.min(BOT_LEVELS.length - 1, level))]!;
+  const { w } = g.map;
+  const known = (s: Site) => side.seen[s.y * w + s.x] === 1;
+  const inSight = (x: number, y: number) => side.vis[y * w + x] === 1;
+
+  // What its heroes have waiting.
+  for (const h of heroesOf(g, p)) {
+    for (let i = 0; i < 4 && h.chests.length > 0; i++) order(g, { t: 'chest', p, hero: h.id, pick: g.day <= 10 ? 0 : 1 });
+    for (let i = 0; i < 12 && picksWaiting(h) > 0; i++) {
+      const [a, b] = offer(h), want = TAKE[(h.skills.reduce((s, v) => s + v, 0)) % TAKE.length]!;
+      order(g, { t: 'skill', p, hero: h.id, pick: b === want && a !== want ? 1 : 0 });
+    }
+  }
+
+  // The towns: one building, then recruits.
+  for (const t of townsOf(g, p)) {
+    if (g.day % L.buildEvery === 0 || g.day === 1) {
+      const next = L.build.find(([b, lvl]) => (t.built[b] ?? 0) < lvl);
+      if (next && buildBlock(g, t, next[0]) === '') order(g, { t: 'build', p, town: t.site, b: next[0] });
+    }
+    if (L.second > 0 && g.day >= L.second && heroesOf(g, p).length < 2 && hireBlock(g, t) === '') order(g, { t: 'hire', p, town: t.site });
+    recruit(g, p, t);
+  }
+
+  if (L.rest > 0 && g.day % L.rest === 0) return;
+  const heroes = heroesOf(g, p).filter((h) => h.down === 0);
+  // The strongest leads; any other gathers what is free for the taking.
+  heroes.sort((a, b) => worthOf(b.army) - worthOf(a.army) || a.id - b.id);
+  const taken = new Set<number>();
+  heroes.forEach((h, i) => {
+    const town = townsOf(g, p).find((t) => g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y);
+    // The leader, in town, takes the garrison with it: all of it in the first week, and after that all but a
+    // home guard, so that a town is never an open door.
+    if (town && i === 0) {
+      let keep = g.day < 8 ? 0 : homeGuard(h);
+      for (const st of [...town.garrison]) {
+        const each = worthOf([{ kind: st.kind, n: 1 }]);
+        const stay = Math.min(st.n, Math.ceil(Math.max(0, keep) / each));
+        keep -= stay * each;
+        if (st.n - stay > 0) order(g, { t: 'shift', p, town: town.site, kind: st.kind, n: st.n - stay, to: 1 });
+      }
+    }
+    const goal = choose(g, h, i === 0, L, known, inSight, taken, whim);
+    if (goal) {
+      taken.add(goal.y * w + goal.x);
+      if (h.gx !== goal.x || h.gy !== goal.y) order(g, { t: 'go', p, hero: h.id, x: goal.x, y: goal.y });
+    } else if (h.gx >= 0) order(g, { t: 'halt', p, hero: h.id });
+  });
+}
+
+/** What it leaves at home when its leader marches: worth a sixth of the leader's army, and something besides. */
+const homeGuard = (h: Hero): number => 250 + Math.trunc(worthOf(h.army) / 6);
+
+/**
+ * Buys what the town has waiting, the dearest first, for the hero standing in it or else for the garrison.
+ * After the first week the garrison is brought up to a home guard before the hero gets anyone.
+ */
+function recruit(g: Realm, p: number, t: Town): void {
+  const s = g.sites[t.site]!, side = g.sides[p]!, P = people(t.people);
+  const h = heroAt(g, s.x, s.y);
+  const mine = h && h.owner === p ? h : undefined;
+  let short = mine && g.day >= 8 ? homeGuard(mine) - worthOf(t.garrison) : 0;
+  for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
+    const c = P.creatures[slot]!, have = t.pool[slot] ?? 0;
+    const n = Math.min(have, Math.floor(side.gold / c.gold), c.crystal > 0 ? Math.floor(side.crystal / c.crystal) : have);
+    if (n <= 0) continue;
+    const each = worthOf([{ kind: c.kind, n: 1 }]);
+    // Foot soldiers and bows make the guard; knights and engines go with the army.
+    const home = mine ? (slot <= 2 ? Math.min(n, Math.ceil(Math.max(0, short) / each)) : 0) : n;
+    short -= home * each;
+    if (home > 0) order(g, { t: 'recruit', p, town: t.site, slot, n: home, to: 0 });
+    if (n - home > 0) order(g, { t: 'recruit', p, town: t.site, slot, n: n - home, to: 1 });
+  }
+}
+
+/** What waits in a town for a hero to collect: the garrison, and what it could recruit this morning. */
+function waiting(g: Realm, p: number, t: Town): number {
+  const P = people(t.people), side = g.sides[p]!;
+  let gold = side.gold, worth = worthOf(t.garrison);
+  for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
+    const c = P.creatures[slot]!, n = Math.min(t.pool[slot] ?? 0, Math.floor(gold / c.gold));
+    gold -= n * c.gold;
+    worth += worthOf([{ kind: c.kind, n }]);
+  }
+  return worth;
+}
+
+/** Where a hero should be going: the place worth the most for the days it takes, among those it can take. */
+function choose(
+  g: Realm, h: Hero, leader: boolean, L: BotLevel, known: (s: Site) => boolean, inSight: (x: number, y: number) => boolean, taken: ReadonlySet<number>, whim: number,
+): { x: number; y: number } | null {
+  const p = h.owner, { w, h: mh } = g.map, side = g.sides[p]!;
+  const f = flood(g, p, h.x, h.y);
+  const mp = mpOf(h);
+  const days = (x: number, y: number): number => {
+    const c = f.cost[y * w + x]!;
+    return c < 0 ? -1 : Math.max(0, Math.ceil((c - h.mp) / mp)) + 1;
+  };
+  const mine = worthOf(h.army);
+  // (A side knows when it has beaten a hero: it was there.)
+  const foeDown = g.heroes.some((o) => o.owner !== p) && g.heroes.every((o) => o.owner === p || o.down > 0);
+  let best: { x: number; y: number } | null = null, bestScore = 0;
+  const offerUp = (x: number, y: number, value: number, fight: boolean) => {
+    const d = days(x, y);
+    if (d < 0 || value <= 0 || taken.has(y * w + x)) return;
+    let v = value;
+    if (fight) {
+      const fc = forecast(g, h, x, y);
+      if (fc) {
+        if (!fc.known) {
+          // A town it can't see into: it goes only when it is far stronger than a town is likely to be by now,
+          // or when it has just beaten the hero that would have defended it.
+          if (mine < (foeDown ? 300 + 40 * g.day : 600 + 120 * g.day)) return;
+        } else if (fc.verdict > L.dare) return;
+        else v = Math.trunc((v * (fc.verdict === 0 ? 100 : fc.verdict === 1 ? 70 : 35)) / 100);
+      }
+    }
+    // Keep to what it is already doing unless something is clearly better; and a little by its own taste.
+    const taste = whim === 0 ? 100 : 90 + (speck(x, y, whim) % 21);
+    const score = Math.trunc(((x === h.gx && y === h.gy ? 130 : 100) * v * taste) / (d * 100));
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x, y };
+    }
+  };
+  for (const s of g.sites) {
+    if (s.gone || !known(s) || (s.x === h.x && s.y === h.y)) continue;
+    const guarded = s.guards.length > 0;
+    // Wild things far beyond it are not worth working out a battle for.
+    if (guarded && worthOf(s.guards) > mine * 2) continue;
+    switch (s.kind) {
+      case ST.Gold: if (s.owner !== p) offerUp(s.x, s.y, 900, guarded); break;
+      // Crystal opens the stable, the workshop and everything after: it is worth going a long way for.
+      case ST.Crystal: if (s.owner !== p) offerUp(s.x, s.y, 2400, guarded); break;
+      case ST.Chest: offerUp(s.x, s.y, 350 + 350 * s.tier, guarded); break;
+      case ST.Lookout: if (s.owner !== p) offerUp(s.x, s.y, 200, guarded); break;
+      // A crossing is worth opening once there is little left to take at home, and only for the leader.
+      case ST.Den: if (leader) offerUp(s.x, s.y, 250 + 250 * s.tier + (g.day > 10 ? 600 : 0), true); break;
+      case ST.Town:
+        if (s.owner !== p && leader) offerUp(s.x, s.y, 6000, true);
+        else if (s.owner === p && leader) {
+          // Home, when enough waits there to be worth the walk.
+          const t = g.towns.find((q) => q.site === s.id)!;
+          const there = waiting(g, p, t);
+          if (there >= Math.max(300, mine / 4)) offerUp(s.x, s.y, there * 2, false);
+        }
+        break;
+      default:
+    }
+  }
+  // A hero of the other side in plain sight: fought if the fight looks good.
+  if (leader) for (const o of g.heroes) {
+    if (o.owner === p || o.down || !inSight(o.x, o.y)) continue;
+    offerUp(o.x, o.y, 1200 + worthOf(o.army), true);
+  }
+  // The other town is across the river, where this side's own would be if the map were turned round. Once the
+  // early pickings are in, or the hero that guards it has been beaten, the leader makes for it: by the road if
+  // it knows one, and otherwise toward the edge of what it knows that lies nearest it.
+  const home = townsOf(g, p)[0];
+  const campaign = leader && home !== undefined && (g.day >= L.campaign || foeDown);
+  const fx = home ? w - 1 - g.sites[home.site]!.x : 0, fy = home ? mh - 1 - g.sites[home.site]!.y : 0;
+  const n = w * mh;
+  if (campaign && side.seen[fy * w + fx] === 0) {
+    let toward: { x: number; y: number } | null = null, least = 1 << 30;
+    for (let k = 0; k < n; k++) {
+      const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1 || f.cost[i]! <= 0) continue;
+      if (side.seen[i + 1] === 1 && side.seen[i - 1] === 1 && side.seen[i + w] === 1 && side.seen[i - w] === 1) continue;
+      const d = (x - fx) * (x - fx) + (y - fy) * (y - fy);
+      if (d < least) {
+        least = d;
+        toward = { x, y };
+      }
+    }
+    // Worth more than most errands, and more still with the way open.
+    if (toward) offerUp(toward.x, toward.y, foeDown ? 5000 : 1500, false);
+  }
+  if (best) return best;
+  // Nothing to take: look for the nearest edge of the map it knows.
+  // (Looked for from its own end of the map, so the far side's choice is the near side's turned.)
+  let edge: { x: number; y: number } | null = null, edgeCost = 1 << 30;
+  for (let k = 0; k < n; k++) {
+    const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
+    if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1) continue;
+    const c = f.cost[i]!;
+    if (c <= 0 || c >= edgeCost || taken.has(i)) continue;
+    if (side.seen[i + 1] === 0 || side.seen[i - 1] === 0 || side.seen[i + w] === 0 || side.seen[i - w] === 0) {
+      edge = { x, y };
+      edgeCost = c;
+    }
+  }
+  return edge;
+}
+

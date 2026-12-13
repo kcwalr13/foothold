@@ -8,6 +8,7 @@ import { UnitGuide } from './Guide';
 import { attachInput } from './input';
 import { Match } from './match';
 import { RealmScreen } from './realm/Realm';
+import { clearRealm, loadRealm, wake, type SavedRealm } from './realm/save';
 import { Renderer, drawMini } from './render';
 import { clearSaved, loadSaved, saveMatch, type Saved } from './save';
 import { hash, schedule } from '../sim/state';
@@ -165,7 +166,71 @@ function Battle({ level, seed, sides, choice, resumed, hints, onQuit, onAgain }:
   );
 }
 
-function Menu({ onPlay, onRealm, saved, onResume, note }: { onPlay: (level: number, choice: Choice) => void; onRealm: (look: boolean) => void; saved: Saved | null; onResume: () => void; note: string }) {
+const REALM_LEVELS = ['Easy', 'Normal'];
+
+/**
+ * The menu (M7): the Realm is the game. The toy-soldier games it grew out of, Classic and Frenzy, wait in the
+ * toy box until the Realm has passed its second gate.
+ */
+function RealmMenu({ onNew, onLook, onToys, saved, onResume, note }: {
+  onNew: (level: number) => void; onLook: () => void; onToys: () => void; saved: SavedRealm | null; onResume: () => void; note: string;
+}) {
+  const [help, setHelp] = useState(false);
+  const update = updateReady.value;
+  return (
+    <div class="menu realm-menu">
+      <div class="card">
+        <h1>FOOTHOLD</h1>
+        <p class="tag">A town at the edge of a realm, and a rival across the river. Decide in the morning, with no clock running; then watch the day play out.</p>
+        {!help ? (
+          <>
+            {note && <p class="note">{note}</p>}
+            {saved && (
+              <button class="chip wide resume" onClick={onResume}>
+                Go on with your realm: week {Math.floor((saved.realm.day - 1) / 7) + 1}, day {((saved.realm.day - 1) % 7) + 1}, against {REALM_LEVELS[saved.level] === 'Easy' ? 'an Easy' : 'a Normal'} rival
+              </button>
+            )}
+            <div class="levels" role="group" aria-label="A new realm">
+              {REALM_LEVELS.map((name, i) => <button key={name} class="chip big" aria-label={`A new realm: ${name}`} onClick={() => onNew(i)}>New realm: {name}</button>)}
+            </div>
+            <p class="lvlnote">The same rules for both sides. An Easy rival builds more slowly and picks only fights it is sure of.</p>
+            <div class="pair">
+              <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
+              <button class="chip wide" onClick={onLook}>Look over the whole map</button>
+            </div>
+            <button class="chip wide" onClick={onToys}>The toy box: Classic and Frenzy</button>
+            {update && <button class="chip wide" onClick={update}>New version ready: tap to load it</button>}
+            {!installed() && installOffer.value && (
+              <button class="chip wide" onClick={() => { void installOffer.value?.prompt(); installOffer.value = null; }}>Install, to play offline from your home screen</button>
+            )}
+            {!installed() && ios && <p class="lvlnote">To play on a flight, add Foothold to your home screen first: Share, then Add to Home Screen. It then runs with no connection.</p>}
+          </>
+        ) : (
+          <>
+            <ul class="how">
+              <li><b>The morning.</b> No clock runs. Tap a hero, then a place: its road is drawn, with a number where each night falls. Town opens your town. When you have decided, Begin the day.</li>
+              <li><b>The day.</b> Both rulers' orders play out at the same moment, and nobody can touch them. A hero keeps to its road on the days after until it arrives. Dusk tells you what happened.</li>
+              <li><b>Fights.</b> Send a hero at wild things, a town or another hero and the card says how the fight would go if it were fought now, and what you would lose. The battle then fights itself: watch it, hurry it, or skip to the end. Losses don't come back.</li>
+              <li><b>Gold and crystal.</b> Your town pays every morning, and a mine pays whoever's flag flies on it. Crystal comes from crystal mines and from clearing a bridge; the best buildings and creatures need it.</li>
+              <li><b>The town.</b> One building a morning. A dwelling brings its creatures at once and more every week (seven days): recruit them into a hero standing in town, or leave them as a garrison. Walls put arrow towers beside whoever defends. The Smithy makes every soldier hit harder and take less.</li>
+              <li><b>Heroes.</b> A hero learns from every fight it wins and picks one of two skills at each level. A beaten hero is back in your town two days later with nobody under its banner. The Tavern hires a second and a third.</li>
+              <li><b>The map.</b> Parchment covers what nobody has seen. Three bridges cross the Greywater and wild things hold each; they grow stronger every week. Take the rival's town to win. Lose your last town and you have lost.</li>
+              <li><b>Who beats whom.</b> Swordsmen hold a line. Archers shoot over them, and at flyers. Pikemen break Knights and Ogres. Knights trample foot soldiers. Catapults flatten crowds from far off. A Dragon flies over everything but arrows.</li>
+              <li><b>Map.</b> Drag to pan, pinch to zoom. Tap a hero's card twice to jump to it. A realm is kept every morning: leave whenever you like.</li>
+            </ul>
+            <div class="pair">
+              <button class="chip wide" onClick={() => setHelp(false)}>Back</button>
+              <SoundSwitch />
+            </div>
+          </>
+        )}
+        <p class="build">M7 · The Realm · {__BUILD__.commit} · {__BUILD__.date}</p>
+      </div>
+    </div>
+  );
+}
+
+function Menu({ onPlay, onBack, saved, onResume, note }: { onPlay: (level: number, choice: Choice) => void; onBack: () => void; saved: Saved | null; onResume: () => void; note: string }) {
   const [help, setHelp] = useState(false);
   const [units, setUnits] = useState(false);
   const [sides, setSides] = useState(remembered);
@@ -190,13 +255,7 @@ function Menu({ onPlay, onRealm, saved, onResume, note }: { onPlay: (level: numb
         {!help ? (
           <>
             {note && <p class="note">{note}</p>}
-            <div class="realm-entry">
-              <p><b>New: the Realm.</b> The slow game, in its first look. You decide in the morning; the day plays itself.</p>
-              <div class="pair">
-                <button class="chip wide" onClick={() => onRealm(false)}>Enter the Realm</button>
-                <button class="chip wide" onClick={() => onRealm(true)}>Look over the whole map</button>
-              </div>
-            </div>
+
             {saved && (
               <button class="chip wide resume" onClick={onResume}>
                 Resume your match: {saved.choice.mode === 'frenzy' ? 'Frenzy' : CLASSIC_MAPS.find((mp) => mp.id === saved.map)?.name ?? 'Classic'}, {NAMES[saved.sides[0]!]}
@@ -235,7 +294,10 @@ function Menu({ onPlay, onRealm, saved, onResume, note }: { onPlay: (level: numb
               {LEVELS.slice(0, frenzy ? FRENZY_LEVELS : LEVELS.length).map((name, i) => <button key={name} class="chip big" onClick={() => onPlay(i, { ...sides, me, foe })}>{name}</button>)}
             </div>
             {!frenzy && <p class="lvlnote">Easy to Hard: the same rules for both sides, a sharper opponent each step. Brutal plays as Hard and collects a quarter more Blocks and Batteries.</p>}
-            <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
+            <div class="pair">
+              <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
+              <button class="chip wide" onClick={onBack}>Back to the Realm</button>
+            </div>
             {update && <button class="chip wide" onClick={update}>New version ready: tap to load it</button>}
             {!installed() && installOffer.value && (
               <button class="chip wide" onClick={() => { void installOffer.value?.prompt(); installOffer.value = null; }}>Install, to play offline from your home screen</button>
@@ -286,7 +348,7 @@ function Menu({ onPlay, onRealm, saved, onResume, note }: { onPlay: (level: numb
             </div>
           </>
         )}
-        <p class="build">M7 · The Realm, first look · {__BUILD__.commit} · {__BUILD__.date}</p>
+        <p class="build">The toy box · {__BUILD__.commit} · {__BUILD__.date}</p>
       </div>
       {units && (
         <div class="veil">
@@ -331,10 +393,13 @@ export function App() {
     return { level: Number(params.get('play') || 1), seed, n: 0, choice, sides: seat(choice, seed), link: true };
   };
   const [game, setGame] = useState<Session | null>(params.has('play') ? fromLink() : null);
-  // The Realm (M7): a link can open it directly, ?realm=1&seed=7, or ?realm=look to look over the whole map.
-  const [realm, setRealm] = useState<{ seed: number; look: boolean; n: number } | null>(
-    params.has('realm') ? { seed: Number(params.get('seed') || 7), look: params.get('realm') === 'look', n: 0 } : null,
+  // The Realm (M7): a link can open it directly, ?realm=1&seed=7 (the number is the rival's level plus one), or
+  // ?realm=look to look over the whole map. ?toys opens the toy box's menu.
+  const [realm, setRealm] = useState<{ seed: number; look: boolean; level: number; n: number; saved?: SavedRealm } | null>(
+    params.has('realm') ? { seed: Number(params.get('seed') || 7), look: params.get('realm') === 'look', level: Math.max(0, Math.min(1, Number(params.get('realm')) - 1 || 0)), n: 0 } : null,
   );
+  const [toys, setToys] = useState(params.has('toys'));
+  const [savedRealm, setSavedRealm] = useState<SavedRealm | null>(() => (params.has('realm') || params.has('play') ? null : loadRealm()));
   const [saved, setSaved] = useState<Saved | null>(() => (params.has('play') ? null : loadSaved()));
   const [resuming, setResuming] = useState<Saved | null>(null);
   const [note, setNote] = useState('');
@@ -345,7 +410,7 @@ export function App() {
   return (
     <>
       {realm
-        ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} onQuit={() => setRealm(null)} />
+        ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} level={realm.level} saved={realm.saved} onQuit={() => { setSavedRealm(loadRealm()); setRealm(null); }} />
         : game
         ? <Battle key={game.n} level={game.level} seed={game.seed} sides={game.sides} choice={game.choice} resumed={game.resumed} hints={!game.link}
             onQuit={() => { setSaved(null); setGame(null); }} onAgain={() => setGame({ ...fresh(game.level, game.n + 1, game.choice), link: game.link })} />
@@ -353,7 +418,16 @@ export function App() {
           ? <Resume saved={resuming}
               onDone={(m) => { setResuming(null); setGame({ level: resuming.level, seed: resuming.seed, n: 1, choice: resuming.choice, sides: resuming.sides, resumed: m }); }}
               onFail={() => { clearSaved(); setSaved(null); setResuming(null); setNote("That match was kept by an older version of the game, and this one can't pick it up."); }} />
-          : <Menu onRealm={(look) => setRealm({ seed: (Date.now() % 100000) + 1, look, n: 1 })} saved={saved} note={note} onResume={() => { setNote(''); setResuming(saved); }} onPlay={(level, choice) => { setSaved(null); setNote(''); setGame(fresh(level, 1, choice)); }} />}
+          : !toys
+            ? <RealmMenu saved={savedRealm} note={note}
+                onNew={(level) => { clearRealm(); setNote(''); setRealm({ seed: (Date.now() % 100000) + 1, look: false, level, n: 1 }); }}
+                onLook={() => setRealm({ seed: 7, look: true, level: 1, n: 1 })}
+                onToys={() => { setNote(''); setToys(true); }}
+                onResume={() => {
+                  if (savedRealm && wake(savedRealm)) setRealm({ seed: savedRealm.realm.seed, look: false, level: savedRealm.level, n: 1, saved: savedRealm });
+                  else { clearRealm(); setSavedRealm(null); setNote("That realm was kept by an older version of the game, and this one can't pick it up."); }
+                }} />
+          : <Menu onBack={() => setToys(false)} saved={saved} note={note} onResume={() => { setNote(''); setResuming(saved); }} onPlay={(level, choice) => { setSaved(null); setNote(''); setGame(fresh(level, 1, choice)); }} />}
       <div class="rotate"><div><b>Turn your phone sideways</b><br />Foothold plays in landscape.</div></div>
     </>
   );
