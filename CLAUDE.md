@@ -89,7 +89,14 @@ stack up waiting for him.
   - fog is painted small, only when it changes (`fogRev`), and stretched over the map in one stroke: composing
     it at full size every frame cost more than the rest of the frame together;
   - a realm is kept every morning and whenever the app is left in one (`save.ts`, whole, since it is plain
-    numbers), never in the middle of a day.
+    numbers), never in the middle of a day;
+  - the card at the bottom says what a road ends at: `SiteCard` for a place, `FoeCard` for a rival hero in the
+    open, each with `FightLines` (who is there, if the side can see, and how the fight would go today);
+  - the first mornings of a first realm carry one line of advice (`tip` in `Hud`, until `foothold.realm.known`
+    is set after the first week); dusk adds a warning when a rival hero is in sight within 22 tiles of a town
+    of yours; a seen rival hero's reach for the day is washed red on the ground (`RealmGame.reach`);
+  - `window.__realm` is the game and `window.__realmBot` the rival's mind, for the tests and for playing a long
+    way into a game from a script (give your own side its orders with it, then `endMorning`).
 - Player-facing words: the Realm; morning, day, dusk, week; gold and crystal; town, Town Hall, Barracks,
   Archery Range, Pike Yard, Stable, Workshop, Dragon's Lair, Walls, Tavern, Smithy; Swordsmen, Archers, Pikemen,
   Knights, Catapults, Dragons; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
