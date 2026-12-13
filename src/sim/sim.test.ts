@@ -968,32 +968,22 @@ describe('heroes and armies', () => {
     for (const u of men) expect(Math.hypot(u.x - h.x, u.y - h.y)).toBeLessThan(RULES.joinReach + 2 * TILE);
   });
 
-  it('a side that says where its new units go has them join that army: each walks to its hero and falls in; one that never says gathers them as before', () => {
+  it('a new unit joins the army new units are sent to: it walks to that army\'s hero and falls in; sent to the Reserve, or with the hero down, it gathers at home', () => {
     const g = createGame(1);
     g.players[0]!.blocks = 5000;
-    g.players[1]!.blocks = 5000;
     schedule(g, { t: 'build', p: 0, kind: K.Barracks, tx: 13, ty: 53 });
-    schedule(g, { t: 'build', p: 1, kind: K.Barracks, tx: g.map.w - 13 - def(K.Barracks).size, ty: g.map.h - 53 - def(K.Barracks).size });
-    // Player 0 says Army 1 (what the app says for a player on the first tick); player 1, like the opponent, says nothing.
-    schedule(g, { t: 'rally', p: 0, group: 0 });
     run(g, def(K.Barracks).time + 80);
-    expect([g.players[0]!.fallIn, g.players[1]!.fallIn]).toEqual([true, false]);
-    // Both heroes are away at their Naturals.
+    // Army 1 is where new units go unless told otherwise, and its hero is away at the Natural.
     const h = put(heroOf(g, 0), 46, 66);
-    put(heroOf(g, 1), g.map.w - 1 - 46, g.map.h - 1 - 66);
-    for (const p of [0, 1]) for (let i = 0; i < 2; i++) schedule(g, { t: 'train', p, kind: K.Trooper });
+    schedule(g, { t: 'train', p: 0, kind: K.Trooper });
+    schedule(g, { t: 'train', p: 0, kind: K.Trooper });
     run(g, def(K.Trooper).time + 10);
-    const first = (p: number) => g.ents.filter((e) => e.owner === p && e.kind === K.Trooper);
-    expect(first(0).map((u) => [u.group, u.join])).toEqual([[0, 1]]);
-    expect(first(1).map((u) => [u.group, u.join])).toEqual([[0, 0]]);
+    expect(g.ents.filter((e) => e.owner === 0 && e.kind === K.Trooper).map((u) => [u.group, u.join])).toEqual([[0, 1]]);
     run(g, def(K.Trooper).time + 700);
-    const men = first(0);
+    const men = g.ents.filter((e) => e.owner === 0 && e.kind === K.Trooper);
     expect(men.length).toBe(2);
     expect(men.every((u) => u.join === 0)).toBe(true);
     for (const u of men) expect(Math.hypot(u.x - h.x, u.y - h.y)).toBeLessThan(RULES.joinReach + 2 * TILE);
-    // The side that never said: its soldiers gathered by their Barracks, a long way from their hero.
-    const h1 = heroOf(g, 1);
-    for (const u of first(1)) expect(Math.hypot(u.x - h1.x, u.y - h1.y)).toBeGreaterThan(20 * TILE);
     // Sent to the Reserve, a new unit waits at home.
     schedule(g, { t: 'rally', p: 0, group: RULES.reserve });
     schedule(g, { t: 'train', p: 0, kind: K.Trooper });
@@ -1097,6 +1087,11 @@ describe('camps and flags', () => {
           for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) expect(m.rock[y * m.w + x], `${id} guard at ${x},${y}`).toBe(0);
         });
       }
+      // A camp is an errand of its own: none stands by a base site, either side's.
+      for (const c of g.camps) for (const b of m.bases) {
+        const hx = (b.hx + 2) * TILE, hy = (b.hy + 2) * TILE;
+        expect(Math.hypot(c.x - hx, c.y - hy), `${id} camp ${c.id} by ${b.name}`).toBeGreaterThanOrEqual(RULES.campApart);
+      }
       const tiles = new Set<number>();
       for (const e of g.ents) if (e.camp > 0 || e.kind === K.Tower || e.kind === K.Pile || e.kind === K.Cell || def(e.kind).building) {
         const size = Math.max(1, def(e.kind).size), x0 = Math.floor((e.x - (size * TILE) / 2) / TILE), y0 = Math.floor((e.y - (size * TILE) / 2) / TILE);
@@ -1194,7 +1189,8 @@ describe('camps and flags', () => {
     expect([c.left, c.taken]).toEqual([0, 0]);
     expect(c.harm[0]).toBe(3 * def(K.Sentry).hp);
     expect(c.harm[1]).toBe(0);
-    expect(g.players[0]!.stats.loot - b0).toBe(RULES.campLoot[0]![0]);
+    // (What a side has had from chests counts Blocks and Batteries alike.)
+    expect(g.players[0]!.stats.loot - b0).toBe(RULES.campLoot[0]![0] + RULES.campLoot[0]![1]);
     expect(g.players[0]!.gas - g0).toBe(RULES.campLoot[0]![1]);
     expect(seen).toEqual([`0:0:${RULES.campLoot[0]![0]}:${RULES.campLoot[0]![1]}`]);
     expect(hero.lvl * 1000 + hero.xp).toBe(1000 + 3 * worth(K.Sentry));

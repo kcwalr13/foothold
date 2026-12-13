@@ -313,8 +313,6 @@ export interface Player {
   cap: number;
   /** New units join this group. */
   rally: number;
-  /** Classic: this side has said where its new units go (a `rally`), so they fall in with that army's hero. */
-  fallIn: boolean;
   /** Unit kinds set to keep training. */
   repeat: Kind[];
   groups: GroupState[];

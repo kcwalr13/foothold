@@ -66,8 +66,9 @@ export function twinRidges(): GameMap {
   // One watchtower on each long road, half-way along.
   // Two Watchtowers on the edges of the Pass, and one on top of each ridge.
   const towers = [{ tx: 71, ty: 6 }, { tx: w - 1 - 71, ty: h - 1 - 6 }, { tx: 57, ty: 22 }, { tx: w - 1 - 57, ty: h - 1 - 22 }];
-  // Camps: a small one by each third base, one at each Watchtower by the Pass, a big one on each ridge.
-  const camps = campsOf(w, h, [[10, 42, 0], [71, 10, 1], [57, 26, 2]]);
+  // Camps are objectives of their own, well away from every base site (Kyle, Dec 12: they got in the way of
+  // expansions): a small one out on each side's plain, one at each Watchtower by the Pass, a big one on each ridge.
+  const camps = campsOf(w, h, [[30, 16, 0], [71, 10, 1], [57, 26, 2]]);
 
   const flip = (pts: { x: number; y: number }[]) => pts.map((p) => ({ x: w - p.x, y: h - p.y }));
   const north = [{ x: 15, y: 9 }, { x: 40, y: 7.5 }, { x: 72, y: 6.5 }, { x: 88, y: 8 }];
@@ -177,7 +178,8 @@ export function threeRoads(): GameMap {
     { text: 'Watchtower', x: 71.4, y: 58.4, rot: 0.03, small: true },
   ];
   // Camps: a small one between the two bases of the north road, one by each Watchtower, a big one on the south road.
-  const camps = campsOf(w, h, [[36, 3, 0], [75, 18, 1], [44, 68, 2]]);
+  // A small camp on the north edge of the middle road, clear of both gaps and of the Natural; a big one down the bottom road.
+  const camps = campsOf(w, h, [[54, 27, 0], [75, 18, 1], [44, 68, 2]]);
   return { name: 'Three Roads', seats: 2, w, h, rock, high, bases, towers: tower(71, 16), camps, posts: [], roads, labels };
 }
 
@@ -224,7 +226,9 @@ export function crossroads(): GameMap {
     { text: 'Watchtower', x: 72.4, y: 56.2, rot: 0.03, small: true },
   ];
   // Camps: a small one south of each natural, one by each Watchtower, a big one in each far corner.
-  const camps = campsOf(w, h, [[26, 46, 0], [75, 16, 1], [28, 66, 2]]);
+  // A small camp in the open west of the middle, a big one along the bottom edge, and the Watchtower's camp on
+  // the side of it away from the Rich base across the road: none beside a base.
+  const camps = campsOf(w, h, [[46, 38, 0], [66, 16, 1], [34, 68, 2]]);
   return { name: 'Crossroads', seats: 2, w, h, rock, high, bases, towers: tower(71, 14), camps, posts: [], roads, labels };
 }
 

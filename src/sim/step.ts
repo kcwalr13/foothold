@@ -931,11 +931,7 @@ function runCommands(g: Game): void {
       case 'rally': {
         const pl = g.players[cmd.p];
         if (frenzy && cmd.group === FRENZY.heroGroup) break;
-        if (pl && Number.isInteger(cmd.group) && cmd.group >= 0 && cmd.group < RULES.groups) {
-          pl.rally = cmd.group;
-          // A side that says where its new units go has them join that army, not merely gather with it (below).
-          if (g.mode === 'classic') pl.fallIn = true;
-        }
+        if (pl && Number.isInteger(cmd.group) && cmd.group >= 0 && cmd.group < RULES.groups) pl.rally = cmd.group;
         break;
       }
     }
@@ -1012,10 +1008,10 @@ export function spawnUnit(g: Game, b: Entity, kind: Kind): void {
     u.dy = goal.y;
     u.arrived = false;
   }
-  // Classic, for a side that has said where its new units go (Kyle, Dec 12: new units join an army, not a waiting
-  // room): one that comes out into an army whose hero stands walks to the hero, wherever it goes, and falls in
-  // there, as one sent to reinforce it would. The opponent never says, and gathers its units as it always did.
-  if (g.mode === 'classic' && pl.fallIn && leaderNow(g, b.owner, pl.rally)) u.join = 1;
+  // Classic (Kyle, Dec 12: new units join an army, not a waiting room): a unit that comes out into an army whose
+  // hero stands walks to the hero, wherever it goes, and falls in there, as one sent to reinforce it would. The
+  // rule is the same for every side, the opponent's included.
+  if (g.mode === 'classic' && leaderNow(g, b.owner, pl.rally)) u.join = 1;
 }
 
 /** One tick of work on an unfinished building. True when that finishes it. */

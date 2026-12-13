@@ -88,7 +88,9 @@ interface Step { kind: Kind; refineries: number; after: number; bases?: number }
  * camp wants (a Dino Pack's more: a Tin Giant's blast finds dinosaurs crowding it), how big a flag wants, and the
  * biggest camp each level will try (Easy only the small ones).
  */
-const ERRAND = { from: 1500, need: { green: [600, 1500, 2800], dino: [800, 1900, 3600], knight: [700, 1700, 3200] }, flag: 300, tiers: [0, 2, 2, 2] } as const;
+// (The Green Army goes for its first two camps sooner than it did: since Dec 12 a chest pays for the soldiers it
+// costs, and with camps a walk from home the side that takes them later falls behind. 600 and 1500 before.)
+const ERRAND = { from: 1500, need: { green: [450, 1200, 2800], dino: [800, 1900, 3600], knight: [700, 1700, 3200] }, flag: 300, tiers: [0, 2, 2, 2] } as const;
 
 const ARMY = 0, RAID = 1, SCOUT = 2;
 const d2 = (a: Pt, b: Pt) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);

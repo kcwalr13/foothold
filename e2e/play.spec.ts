@@ -74,8 +74,8 @@ test('the unit guide, from the pause sheet and from How to play: every unit of b
   await expect(guide.locator('.lcard')).toContainText('a second for 200 Blocks · 100 Batteries');
   await expect(guide.locator(`.tcard[data-kind="${K.BigLoads}"]`)).toContainText('Workers carry 6 Blocks a trip, not 5');
   // The map: camps and Watchtowers, every number from the rules.
-  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('150 Blocks from a small camp (3 Tin Sentries)');
-  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('500 Blocks and 300 Batteries from a big one (2 Tin Giants and 3 Tin Sentries)');
+  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('350 Blocks and 100 Batteries from a small camp (3 Tin Sentries)');
+  await expect(guide.locator('.mcard[data-map="camps"]')).toContainText('1500 Blocks and 750 Batteries from a big one (2 Tin Giants and 3 Tin Sentries)');
   await expect(guide.locator('.mcard[data-map="towers"]')).toContainText('pays 20 Blocks every 10 s');
   await expect(guide.locator(`.ucard[data-kind="${K.Jugger}"]`)).toContainText('Batteries');
   await expect(guide.locator(`.ucard[data-kind="${K.Jugger}"]`)).toContainText('Heavy Works');
@@ -364,10 +364,11 @@ test('camps and Watchtowers: an army sent to a camp takes its chest, and a flag 
   await start(p);
   await p.evaluate(() => {
     const m = (window as Any).__fh;
-    for (let i = 0; i < 14; i++) m.debugSpawn(2, 0, 20 + (i % 5) * 0.7, 39 + Math.floor(i / 5) * 0.7);
+    // (The small camp stands out on the plain, well away from every base site.)
+    for (let i = 0; i < 14; i++) m.debugSpawn(2, 0, 40 + (i % 5) * 0.7, 13 + Math.floor(i / 5) * 0.7);
     for (const e of m.g.ents) if (e.owner === 0 && e.group === 3) e.group = 0;
-    m.cam.x = 3 * 256;
-    m.cam.y = 34 * 256;
+    m.cam.x = 24 * 256;
+    m.cam.y = 8 * 256;
     m.cam.zoom = 20;
     m.clampCam();
   });
@@ -378,14 +379,14 @@ test('camps and Watchtowers: an army sent to a camp takes its chest, and a flag 
   // A thumb on the minimap near the camp is taken to mean the camp.
   await p.getByRole('button', { name: 'Army 1', exact: true }).tap();
   const mini = (await p.locator('.mini').boundingBox())!;
-  await p.touchscreen.tap(mini.x + mini.width * (12 / 144), mini.y + mini.height * (43 / 72));
+  await p.touchscreen.tap(mini.x + mini.width * (31 / 144), mini.y + mini.height * (17 / 72));
   await expect(p.locator('.toast', { hasText: 'heading for' })).toContainText('Army 1 is heading for the small camp');
   await run(p, 450);
-  expect(await state<number[]>(p, '(m) => [m.g.camps[0].left, m.g.camps[0].taken, m.g.players[0].stats.loot]')).toEqual([0, 0, 150]);
-  await expect(p.locator('.toast', { hasText: 'The chest is yours' })).toContainText('150 Blocks');
+  expect(await state<number[]>(p, '(m) => [m.g.camps[0].left, m.g.camps[0].taken, m.g.players[0].stats.loot]')).toEqual([0, 0, 450]);
+  await expect(p.locator('.toast', { hasText: 'The chest is yours' })).toContainText('350 Blocks and 100 Batteries');
   await p.screenshot({ path: info.outputPath('camp-taken.png') });
   // The camp is no longer a place to send an army to.
-  expect(await state<boolean>(p, '(m) => m.places().some((q) => q.name.includes("small camp") && q.x < 30 * 256)')).toBe(false);
+  expect(await state<boolean>(p, '(m) => m.places().some((q) => q.name.includes("small camp") && q.x < 72 * 256)')).toBe(false);
   // A Watchtower: its guards cleared away, a soldier standing by it alone raises the flag, and the flag pays.
   await p.evaluate(() => {
     const m = (window as Any).__fh;

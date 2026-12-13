@@ -399,10 +399,9 @@ export class Match {
   /** Advances the match by one tick. Also used by tests to run ahead. */
   tick(): void {
     const g = this.g;
-    // Classic: your new units join Army 1 unless you have picked another army, or the Reserve, in Groups, and
-    // saying so is what makes them walk to its hero. (Only a match played from its start says so; one being
-    // resumed has it among its saved orders.)
-    if (!this.frenzy && g.tick === 0) this.issue({ t: 'rally', p: this.me, group: rememberedJoin() });
+    // Classic: your new units join Army 1 (the rules' own choice) unless you have picked another army, or the
+    // Reserve, in Groups. (Only a match played from its start says so; one being resumed has it among its saved orders.)
+    if (!this.frenzy && g.tick === 0 && rememberedJoin() !== 0) this.issue({ t: 'rally', p: this.me, group: rememberedJoin() });
     this.prev.clear();
     for (const e of g.ents) if (e.owner >= 0 && !DEFS[e.kind]!.building) this.prev.set(e.id, { x: e.x, y: e.y });
     for (const bot of this.bots) for (const cmd of bot.think(makeView(g, bot.p))) schedule(g, cmd);

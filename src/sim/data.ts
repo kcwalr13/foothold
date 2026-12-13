@@ -591,8 +591,14 @@ export const RULES = {
   heroTime: 300,
   /** A hero's top level, what a level needs (times the level) in the worth of enemies that fall within `heroReach` of it. */
   heroLevels: 8,
-  /** A camp's chest by tier: Blocks and Batteries for the side that did its guards the most harm. */
-  campLoot: [[150, 0], [250, 150], [500, 300]] as readonly (readonly [number, number])[],
+  /**
+   * A camp's chest by tier: Blocks and Batteries for the side that did its guards the most harm. A chest has to
+   * pay for the soldiers it costs and then some (Kyle, Dec 12: at 150, 250 and 150, and 500 and 300 the camps
+   * were worth the fight and the chests were not).
+   */
+  campLoot: [[350, 100], [750, 350], [1500, 750]] as readonly (readonly [number, number])[],
+  /** No camp's chest stands within this of a base site's Headquarters: a camp is an errand of its own, never part of an expansion. */
+  campApart: t(18),
   /** Guards left alone this long mend, this many percent of full health a second: a camp is taken in one go or not at all. */
   campMendWait: 100,
   campMend: 5,
