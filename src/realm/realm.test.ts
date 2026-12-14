@@ -6,11 +6,11 @@ import { def } from '../sim/data';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, REALM, classOf, heroCard, people } from './data';
-import { forecast, order, runDay } from './day';
+import { ARTIFACTS, REALM, SPELLS, classOf, heroCard, people } from './data';
+import { castOf, forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, picksWaiting, sightOf, skillOf, townsOf, unhired } from './state';
+import { createRealm, hashRealm, heroesOf, income, manaOf, picksWaiting, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -529,20 +529,178 @@ describe('treasure', () => {
     expect(order(g, { t: 'drop', p: 1, hero: h.id, slot: 0 })).toBe('No such hero');
     expect(order(g, { t: 'drop', p: 0, hero: h.id, slot: 7 })).toBe('Nothing to leave');
   });
-  it('a realm kept before the barrows were dug wakes with them on the map, grown as they would have by now', () => {
+  it('a realm kept by an older build wakes onto the map as it is now: with the graves, and later the shrines, that were not there', () => {
     const g = createRealm(7);
     for (let d = 0; d < 9; d++) runDay(g);
-    const realm = JSON.parse(JSON.stringify({ ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: '', vis: '' })) }));
-    realm.sites = realm.sites.filter((s: { kind: number }) => s.kind !== ST.Barrow).map(({ items: _i, ...s }: { items: number[] }) => s);
-    realm.heroes = realm.heroes.map(({ items: _i, ...h }: { items: number[] }) => h);
-    const woke = wake({ v: 1, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 })!;
-    expect(woke.sites.length).toBe(g.sites.length);
-    expect(woke.sites.map((s) => [s.kind, s.x, s.y, s.items, s.guards])).toEqual(g.sites.map((s) => [s.kind, s.x, s.y, s.items, s.guards]));
-    expect(woke.heroes.every((h) => Array.isArray(h.items) && h.items.length === 0)).toBe(true);
-    expect(runDay(woke).day).toBe(10);
+    const kept = (before: number, lacking: string[]) => {
+      const realm = JSON.parse(JSON.stringify({ ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: '', vis: '' })) }));
+      // The older build's map ended where this kind of place begins, and it had not heard of these things.
+      realm.sites = realm.sites.slice(0, realm.sites.findIndex((s: { kind: number }) => s.kind === before));
+      for (const o of [...realm.sites, ...realm.heroes]) for (const k of lacking) delete o[k];
+      return { v: 1 as const, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 };
+    };
+    for (const old of [kept(ST.Barrow, ['items', 'spell', 'mana', 'spells', 'ready', 'wind', 'eye']), kept(ST.Shrine, ['spell', 'mana', 'spells', 'ready', 'wind', 'eye'])]) {
+      expect(old.realm.sites.length).toBeLessThan(g.sites.length);
+      const woke = wake(old)!;
+      expect(woke.sites.map((s) => [s.kind, s.x, s.y, s.items, s.spell, s.guards])).toEqual(g.sites.map((s) => [s.kind, s.x, s.y, s.items, s.spell, s.guards]));
+      expect(woke.heroes.map((h) => [h.items, h.mana, h.spells, h.ready, h.wind, h.eye])).toEqual(g.heroes.map(() => [[], REALM.mana, [], -1, 0, 0]));
+      expect(runDay(woke).day).toBe(10);
+    }
     // A realm from some other map altogether is not woken at all.
-    realm.sites[3].x += 1;
-    expect(wake({ v: 1, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 })).toBe(null);
+    const other = kept(ST.Barrow, []);
+    other.realm.sites[3].x += 1;
+    expect(wake(other)).toBe(null);
+  });
+});
+
+describe('magic', () => {
+  const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
+  it('a game teaches the same magic at both ends: two spells at a tower, the other two of the first circle at the shrines', () => {
+    const g = createRealm(7), t = taught(7);
+    expect(t.tower[0]!.length).toBe(2);
+    expect([...t.tower[0]!, ...t.shrines].sort()).toEqual(SPELLS.map((q, i) => (q.circle === 1 ? i : -1)).filter((i) => i >= 0));
+    expect(t.tower[1]!.every((i) => SPELLS[i]!.circle === 2)).toBe(true);
+    const shrines = g.sites.filter((s) => s.kind === ST.Shrine);
+    expect(shrines.filter((s) => s.turn === 0).map((s) => s.spell)).toEqual(t.shrines);
+    for (const s of shrines) {
+      const o = twin(g, s.x, s.y);
+      expect(g.sites.find((q) => q.x === o.x && q.y === o.y)!.spell).toBe(s.spell);
+    }
+    expect(g.sites.filter((s) => s.kind === ST.Well).length).toBe(2);
+    const towers = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) towers.add([...taught(seed).tower[0]!].sort().join());
+    expect(towers.size).toBeGreaterThan(2);
+    // Both towns' towers teach alike, a level at a time.
+    for (const town of g.towns) {
+      expect(towerSpells(g, town)).toEqual([]);
+      town.built[10] = 1;
+      expect(towerSpells(g, town)).toEqual(t.tower[0]);
+      town.built[10] = 2;
+      expect(towerSpells(g, town)).toEqual([...t.tower[0]!, ...t.tower[1]!]);
+    }
+  });
+  it('a hero learns at the Mages\' Tower of its own town, as many spells as it has room for', () => {
+    const g = createRealm(7), h = g.heroes[0]!, t = townsOf(g, 0)[0]!;
+    g.sides[0]!.gold = 9000;
+    g.sides[0]!.crystal = 9;
+    const [a, b] = taught(7).tower[0] as [number, number];
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: a })).toBe('Nobody teaches that here');
+    expect(order(g, { t: 'build', p: 0, town: t.site, b: 10 })).toBe('');
+    expect(g.sides[0]!.crystal).toBe(8);
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: a })).toBe('');
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: a })).toBe('It knows that already');
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: taught(7).tower[1]![0]! })).toBe('Nobody teaches that here');
+    expect(order(g, { t: 'learn', p: 1, hero: 0, spell: b })).toBe('No such hero');
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: b })).toBe('');
+    expect(h.spells).toEqual([a, b]);
+    // The first battle spell it learns is the one it has ready, until it says otherwise.
+    const battle = [a, b].find((i) => SPELLS[i]!.kind === 'battle');
+    expect(h.ready).toBe(battle ?? -1);
+    // Not on the road, and not in the other side's town.
+    h.spells = [];
+    h.x += 2;
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: a })).toBe('Nobody teaches that here');
+  });
+  it('spells of the road: a Tailwind is a third more of a day, a Hawk\'s Eye four tiles of sight, and both are gone by dusk', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    h.spells = [sp('tailwind'), sp('hawk')];
+    h.x += 3;
+    const far = sightOf(h);
+    expect(h.mana).toBe(12);
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('');
+    expect([h.mana, h.mpMax, h.mp]).toEqual([7, 1995, 1995]);
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('It has the wind at its back already');
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('hawk') })).toBe('');
+    expect([h.mana, sightOf(h)]).toEqual([4, far + 4]);
+    expect(g.sides[0]!.vis[h.y * g.map.w + h.x + far + 3]).toBe(1);
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('fury') })).toBe('It knows no such spell of the road');
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('It knows no such spell of the road');
+    // It walks the longer day, and wakes without the wind, with three mana more.
+    order(g, { t: 'go', p: 0, hero: 0, x: h.x + 13, y: h.y });
+    runDay(g);
+    expect(h.x).toBeGreaterThan(8 + 3 + 12);
+    expect([h.wind, h.eye, h.mpMax, h.mana, sightOf(h)]).toEqual([0, 0, 1500, 7, far]);
+    h.mana = 1;
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('Needs 5 mana');
+  });
+  it('the Way Home brings a hero to its town at once, alone, and a night in a town with a tower makes its mana whole', () => {
+    const g = createRealm(7), h = g.heroes[0]!, t = townsOf(g, 0)[0]!, town = g.sites[t.site]!;
+    h.spells = [sp('home')];
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('It is home already');
+    h.x = 20;
+    h.y = 20;
+    order(g, { t: 'go', p: 0, hero: 0, x: 24, y: 20 });
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('');
+    expect([h.x, h.y, h.gx, h.mana]).toEqual([town.x, town.y, -1, 2]);
+    runDay(g);
+    expect(h.mana).toBe(5);
+    t.built[10] = 1;
+    runDay(g);
+    expect(h.mana).toBe(manaOf(h));
+    // A hero that has learnt more can hold more.
+    h.lvl = 4;
+    expect(manaOf(h)).toBe(18);
+  });
+  it('a battle spell made ready is cast as a fight begins: the forecast counts it, and only the fight pays for it', () => {
+    const g = createRealm(7), a = g.heroes[0]!, b = g.heroes[1]!;
+    g.sides[0]!.seen.fill(1);
+    g.sides[0]!.vis.fill(1);
+    a.army = [{ kind: K.Swordsman, n: 20 }];
+    b.army = [{ kind: K.Swordsman, n: 20 }];
+    b.x = a.x + 3;
+    b.y = a.y;
+    expect(forecast(g, a, b.x, b.y)!.verdict).toBeGreaterThanOrEqual(3);
+    a.spells = [sp('hawk'), sp('fury')];
+    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('hawk') })).toBe('It knows no such battle spell');
+    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('stoneskin') })).toBe('It knows no such battle spell');
+    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('fury') })).toBe('');
+    expect(castOf(a)).toBe(sp('fury'));
+    expect(forecast(g, a, b.x, b.y)!.verdict).toBeLessThan(3);
+    expect(a.mana).toBe(12);
+    order(g, { t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+    const fight = runDay(g).events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight' && fight.fight.winner).toBe(0);
+    if (!fight || fight.t !== 'fight') return;
+    expect(fight.fight.setup.seats[0]!.parts[0]!.cast).toBe(sp('fury'));
+    expect(fight.fight.setup.seats[1]!.parts[0]!.cast).toBe(undefined);
+    // Five for the spell, three back in the night.
+    expect(a.mana).toBe(12 - 5 + 3);
+    // Without the mana there is no spell; a spell forgotten is no longer ready.
+    a.mana = 4;
+    expect(castOf(a)).toBe(-1);
+    a.mana = 9;
+    expect(order(g, { t: 'forget', p: 0, hero: 0, spell: sp('fury') })).toBe('');
+    expect([a.ready, castOf(a), a.spells]).toEqual([-1, -1, [sp('hawk')]]);
+    expect(order(g, { t: 'forget', p: 0, hero: 0, spell: sp('fury') })).toBe('It does not know that');
+  });
+  it('a shrine teaches whoever comes to it and has room, and stays; a well makes a hero\'s mana whole', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    g.sides[0]!.seen.fill(1);
+    const shrine = g.sites.find((s) => s.name === 'the Wayside Shrine')!, well = g.sites.find((s) => s.name === 'the Greenwell')!;
+    expect(shrine.guards).toEqual([]);
+    h.x = shrine.x + 1;
+    h.y = shrine.y;
+    order(g, { t: 'go', p: 0, hero: 0, x: shrine.x, y: shrine.y });
+    expect(runDay(g).events.find((e) => e.t === 'shrine')).toMatchObject({ hero: 0, site: shrine.id, spell: shrine.spell, learnt: true });
+    expect(h.spells).toEqual([shrine.spell]);
+    expect([shrine.gone, h.x, h.y]).toEqual([false, shrine.x, shrine.y]);
+    // A head full of other spells has no room: it learns the shrine's when it has put one of them out of mind.
+    h.spells = SPELLS.map((_, i) => i).filter((i) => i !== shrine.spell).slice(0, 4);
+    h.x = shrine.x + 1;
+    order(g, { t: 'go', p: 0, hero: 0, x: shrine.x, y: shrine.y });
+    expect(runDay(g).events.find((e) => e.t === 'shrine')).toMatchObject({ learnt: false });
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: shrine.spell })).toBe('It has no room for another spell');
+    expect(order(g, { t: 'forget', p: 0, hero: 0, spell: h.spells[0]! })).toBe('');
+    expect(order(g, { t: 'learn', p: 0, hero: 0, spell: shrine.spell })).toBe('');
+    expect(h.spells.length).toBe(4);
+    // The well.
+    h.mana = 1;
+    h.x = well.x + 1;
+    h.y = well.y;
+    order(g, { t: 'go', p: 0, hero: 0, x: well.x, y: well.y });
+    expect(runDay(g).events.some((e) => e.t === 'well' && e.hero === 0)).toBe(true);
+    expect(h.mana).toBe(manaOf(h));
+    expect(well.gone).toBe(false);
   });
 });
 

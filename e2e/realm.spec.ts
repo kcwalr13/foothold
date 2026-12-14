@@ -242,6 +242,57 @@ test('the Realm: an old grave holds an artifact for the hero who gets to it, and
   await expect(p.getByRole('dialog', { name: 'Aldermere' })).toContainText('Kept here');
 });
 
+test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and another made ready for the fight', async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.g.sides[0].crystal = 9; m.give({ t: 'build', p: 0, town: 0, b: 10 }); }");
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await expect(town).toContainText("The Mages' Tower teaches");
+  await town.getByRole('button', { name: 'Back to the map' }).tap();
+  // A hero in town learns what the tower teaches from its own sheet.
+  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
+  await expect(sheet).toContainText('12 of 12 mana');
+  await expect(sheet).toContainText('Taught here');
+  await expect(sheet.getByRole('button', { name: /^Learn / })).toHaveCount(2);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-tower.png') });
+  await sheet.getByRole('button', { name: /^Learn / }).first().tap();
+  await sheet.getByRole('button', { name: /^Learn / }).first().tap();
+  await expect(sheet).toContainText('Knows 2 of 4 spells');
+  await expect(sheet).not.toContainText('Taught here');
+  // Whatever this game's tower teaches, here it knows a Tailwind and Fury.
+  await ask(p, '(m) => { const h = m.g.heroes[0]; h.spells = [0, 2]; h.ready = -1; m.bump(); }');
+  await sheet.getByRole('button', { name: 'Cast Tailwind', exact: true }).tap();
+  await expect(sheet).toContainText('7 of 12 mana');
+  expect(await ask(p, '(m) => [m.g.heroes[0].wind, m.g.heroes[0].mpMax]')).toEqual([33, 1995]);
+  await expect(sheet.getByRole('button', { name: 'Cast Tailwind: cast already today' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Make Fury ready' }).tap();
+  await expect(sheet.getByRole('button', { name: /^Fury is ready/ })).toHaveAttribute('aria-pressed', 'true');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-spells.png') });
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  await expect(p.locator('.r-hero .r-mana')).toHaveCount(1);
+  // A shrine's card says what it teaches; a fight's card says what will be cast, and the fight pays for it.
+  const at = await ask<{ sx: number; sy: number; bx: number; by: number }>(p, `(m) => {
+    const s = m.g.sites.find((q) => q.name === 'the Wayside Shrine'), b = m.g.sites.find((q) => q.name === 'Alder Barrow');
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    m.cam.x = 16; m.cam.y = 32.5; m.cam.zoom = 30; m.clamp(); m.bump();
+    return { sx: s.x, sy: s.y, bx: b.x, by: b.y };
+  }`);
+  await tapTile(p, at.sx, at.sy);
+  await expect(p.locator('.r-site')).toContainText('A shrine.');
+  await expect(p.locator('.r-site')).toContainText('mana.');
+  await ask(p, '(m) => { m.cam.x = 7; m.cam.y = 17; m.clamp(); m.undo(); }');
+  await tapTile(p, at.bx, at.by);
+  await expect(p.locator('.r-site')).toContainText('Alder Barrow');
+  await expect(p.locator('.r-site')).toContainText('Sir Aldric will cast Fury.');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  // Five for the Tailwind, five for Fury, three back in the night; and the wind has dropped.
+  expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].wind, m.g.heroes[0].items.length]')).toEqual([5, 0, 1]);
+});
+
 test('the Realm: the whole map can be looked over, drawn near and far with nothing going wrong', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

@@ -1,11 +1,11 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, REALM, TB, classOf, people } from './data';
+import { ARTIFACTS, REALM, SPELLS, TB, classOf, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, worthOf,
+  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, worthOf,
 } from './state';
 import { ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
 
@@ -73,6 +73,23 @@ export function lyingAt(g: Realm, h: Hero): Site | undefined {
   if (!s) return undefined;
   if (s.kind === ST.Town) return s.owner === h.owner ? s : undefined;
   return s.kind === ST.Barrow && s.guards.length === 0 ? s : undefined;
+}
+
+/**
+ * The spells a hero could learn where it stands: what the Mages' Tower of a town of its own side teaches, or
+ * the spell of a shrine whose guards are gone.
+ */
+export function teachesAt(g: Realm, h: Hero): number[] {
+  const s = h.down ? undefined : siteAt(g, h.x, h.y);
+  if (!s) return [];
+  if (s.kind === ST.Town) return s.owner === h.owner ? towerSpells(g, townOf(g, s.id)!) : [];
+  return s.kind === ST.Shrine && s.guards.length === 0 && s.spell >= 0 ? [s.spell] : [];
+}
+
+/** The battle spell a hero would cast if a fight began now: the one it has ready, if it knows it still and has the mana. */
+export function castOf(h: Hero): number {
+  const sp = SPELLS[h.ready];
+  return sp && sp.kind === 'battle' && h.spells.includes(h.ready) && h.mana >= sp.cost ? h.ready : -1;
 }
 
 /**
@@ -284,6 +301,69 @@ export function order(g: Realm, o: Order): string {
       reveal(g);
       return '';
     }
+    case 'learn': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      const sp = whole(o.spell) ? SPELLS[o.spell] : undefined;
+      if (!sp) return 'No such spell';
+      if (h.spells.includes(o.spell)) return 'It knows that already';
+      if (!teachesAt(g, h).includes(o.spell)) return 'Nobody teaches that here';
+      if (h.spells.length >= REALM.spells) return 'It has no room for another spell';
+      h.spells.push(o.spell);
+      // The first battle spell a hero learns, it makes ready.
+      if (sp.kind === 'battle' && h.ready < 0) h.ready = o.spell;
+      return '';
+    }
+    case 'forget': {
+      const h = heroOf(o.hero);
+      if (!h) return 'No such hero';
+      const i = h.spells.indexOf(o.spell);
+      if (i < 0) return 'It does not know that';
+      h.spells.splice(i, 1);
+      if (h.ready === o.spell) h.ready = -1;
+      return '';
+    }
+    case 'ready': {
+      const h = heroOf(o.hero);
+      if (!h) return 'No such hero';
+      if (o.spell === -1) {
+        h.ready = -1;
+        return '';
+      }
+      if (!h.spells.includes(o.spell) || SPELLS[o.spell]?.kind !== 'battle') return 'It knows no such battle spell';
+      h.ready = o.spell;
+      return '';
+    }
+    case 'cast': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      const sp = h.spells.includes(o.spell) ? SPELLS[o.spell] : undefined;
+      if (!sp || sp.kind !== 'road') return 'It knows no such spell of the road';
+      if (h.mana < sp.cost) return `Needs ${sp.cost} mana`;
+      if (sp.march) {
+        if (h.wind > 0) return 'It has the wind at its back already';
+        h.wind = sp.march;
+        refit(h);
+      } else if (sp.sight) {
+        if (h.eye > 0) return 'It sees as far as it can already';
+        h.eye = sp.sight;
+      } else if (sp.home) {
+        const home = townsOf(g, o.p)[0];
+        const at = home ? g.sites[home.site]! : undefined;
+        if (!at) return 'There is no town to go home to';
+        if (at.x === h.x && at.y === h.y) return 'It is home already';
+        // It goes alone, and whatever road it was on is behind it.
+        h.x = at.x;
+        h.y = at.y;
+        h.gx = h.gy = -1;
+        h.fog = false;
+        h.then = [];
+        h.with = -1;
+      }
+      h.mana -= sp.cost;
+      reveal(g);
+      return '';
+    }
   }
 }
 
@@ -295,8 +375,16 @@ const merged = (parts: readonly FightPart[]): Stack[] => {
   return out;
 };
 
-// (What a hero carries counts on the battlefield as what it has learnt does.)
-const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), who: h.who }, army: copyArmy(h.army) });
+/**
+ * A hero and its army as one company of a fight. What it carries counts on the battlefield as what it has
+ * learnt does; and so does the battle spell it has ready, if it has the mana: the spell is worth skill picks
+ * for this fight, and `cast` says it will be cast (the fight itself, not a forecast of it, spends the mana).
+ */
+function partOf(h: Hero): FightPart {
+  const skills = skillsOf(h), cast = castOf(h);
+  if (cast >= 0) for (const [sk, picks] of SPELLS[cast]!.skills ?? []) skills[sk] = (skills[sk] ?? 0) + picks;
+  return { hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills, who: h.who }, army: copyArmy(h.army), ...(cast >= 0 ? { cast } : {}) };
+}
 
 /**
  * Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they
@@ -362,10 +450,12 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
     seat.parts.forEach((pt, i) => {
       const h = pt.hero >= 0 ? g.heroes[pt.hero]! : undefined;
       if (!h) return;
+      // The spell it cast as the fight began is paid for, win or lose.
+      if (pt.cast !== undefined) h.mana = Math.max(0, h.mana - SPELLS[pt.cast]!.cost);
       const left = out.parts[k]![i]!;
       if (out.winner === k) {
-        // First aid, and a Healer's own gift: some of this hero's fallen get up again.
-        const aid = 12 * skillOf(h, SK.firstAid) + classOf(h.who).mend;
+        // First aid (learnt, carried, or cast as Mending), and a Healer's own gift: some of this hero's fallen get up again.
+        const aid = 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.who).mend;
         if (aid > 0) for (const b of pt.army) {
           const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
           if (back > 0) {
@@ -695,6 +785,21 @@ export function runDay(g: Realm): DayLog {
         }
         if (site.items.length === 0) site.gone = true;
         else log.push({ t: 'full', tick, hero: h.id, site: site.id });
+      } else if (site.kind === ST.Shrine) {
+        // Everyone of the party who does not know the shrine's spell learns it, if there is room in its head.
+        for (const q of party) if (q.down === 0 && site.spell >= 0 && !q.spells.includes(site.spell)) {
+          const room = q.spells.length < REALM.spells;
+          if (room) {
+            q.spells.push(site.spell);
+            if (SPELLS[site.spell]!.kind === 'battle' && q.ready < 0) q.ready = site.spell;
+          }
+          log.push({ t: 'shrine', tick, hero: q.id, site: site.id, spell: site.spell, learnt: room });
+        }
+      } else if (site.kind === ST.Well) {
+        for (const q of party) if (q.down === 0 && q.mana < manaOf(q)) {
+          q.mana = manaOf(q);
+          log.push({ t: 'well', tick, hero: q.id, site: site.id });
+        }
       } else if (site.owner !== h.owner) {
         const was = site.owner;
         site.owner = h.owner;
@@ -756,6 +861,13 @@ function dusk(g: Realm, log: DayEvent[]): void {
       }
     }
     if (h.with >= 0 && !leaderOf(g, h)) h.with = -1;
+    // The morning's spells have blown over; a night's rest brings some mana back, and all of it in a town of
+    // its own side that has a Mages' Tower.
+    h.wind = 0;
+    h.eye = 0;
+    const at = siteAt(g, h.x, h.y);
+    const tower = h.down === 0 && at && at.kind === ST.Town && at.owner === h.owner && (townOf(g, at.id)!.built[TB.tower] ?? 0) > 0;
+    h.mana = tower ? manaOf(h) : Math.min(manaOf(h), h.mana + REALM.manaNight);
     h.mpMax = mpOf(h);
     h.mp = h.mpMax;
   }

@@ -2,7 +2,7 @@
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
 import { signal } from '@preact/signals';
 import { sfx } from '../sound';
-import { ARTIFACTS, REALM, heroCard } from '../../realm/data';
+import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { createRealm, heroAt, heroesAt, sightOf, siteAt } from '../../realm/state';
@@ -115,6 +115,8 @@ export class RealmGame {
   guards: Stack[][] = [];
   /** The camera goes with the picked hero through the day, until a finger moves the map. */
   follow = true;
+  /** How far each hero saw on the morning of the day being played: a Hawk's Eye is gone from the realm by dusk, but not from the day. */
+  private sights: number[] = [];
 
   shown: Shown[] = [];
   /** What the screen shows of the fog: the realm's own in the morning, lifting as heroes walk during the day. */
@@ -461,6 +463,7 @@ export class RealmGame {
     const side = this.g.sides[this.me]!;
     this.seen = side.seen.slice();
     this.vis = side.vis.slice();
+    this.sights = this.g.heroes.map(sightOf);
     const log = runDay(this.g);
     // Each step is walked over the ticks before it lands.
     const lastAt = new Map<number, number>();
@@ -511,6 +514,13 @@ export class RealmGame {
       case 'full':
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} carries all it can: tap its face to choose what to leave`);
         break;
+      case 'shrine':
+        if (mine(e.hero) && e.learnt) sfx.play('level', 0.6);
+        if (mine(e.hero)) this.say(e.learnt ? `${this.name(this.g.heroes[e.hero]!)} learnt ${SPELLS[e.spell]!.name}` : `${this.name(this.g.heroes[e.hero]!)} has no room for another spell`);
+        break;
+      case 'well':
+        if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} drank at the well: its mana is whole`);
+        break;
       case 'fight': {
         const f = e.fight, seats = f.setup.seats;
         // Wild things that fought are cut down to who is left of them.
@@ -543,7 +553,7 @@ export class RealmGame {
     this.g.heroes.forEach((hero, i) => {
       const s = this.shown[i];
       if (hero.owner !== this.me || !s || s.gone) return;
-      const cx = Math.round(s.x), cy = Math.round(s.y), r = sightOf(hero);
+      const cx = Math.round(s.x), cy = Math.round(s.y), r = this.sights[i] ?? sightOf(hero);
       for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
         const dx = x - cx, dy = y - cy;
         if (dx * dx + dy * dy > r * r + r) continue;

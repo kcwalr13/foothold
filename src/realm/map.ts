@@ -191,6 +191,11 @@ export function greywater(): RealmMap {
   d.site(ST.Barrow, 3, 3, 'the Frost Cairn', 'the Heath Cairn', 0, 2);
   d.site(ST.Barrow, 4, 36, 'the Hollow Tomb', 'the Sealed Tomb', 1, 5);
   d.site(ST.Barrow, 28, 24, "the King's Barrow", "the Queen's Barrow", 2, 6);
+  // Magic: a shrine by the lake that wolves have made their own, a shrine by the southern road that nobody
+  // watches, and a well in the meadow between the town and the Great Bridge.
+  d.site(ST.Shrine, 12, 9, 'the Shrine of the Reeds', 'the Shrine of the Ashes', 0, 1);
+  d.site(ST.Shrine, 14, 31, 'the Wayside Shrine', 'the Hillside Shrine');
+  d.site(ST.Well, 18, 22, 'the Greenwell', 'the Stonewell');
   d.clearings();
   // Snow in the north, heath in the south, meadow between: looks only.
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -217,7 +222,7 @@ export function mapText(m: RealmMap): string {
     let r = '';
     for (let x = 0; x < m.w; x++) {
       const s = m.sites.find((q) => q.x === x && q.y === y);
-      r += s ? 'T$*c!DB'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
+      r += s ? 'T$*c!DBSW'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
     }
     rows.push(r);
   }

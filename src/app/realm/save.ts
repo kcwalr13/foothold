@@ -2,7 +2,7 @@
 // and picked up many times. A realm is plain numbers, so it is kept whole.
 import { REALM } from '../../realm/data';
 import { realmMap } from '../../realm/map';
-import { buried, newSite } from '../../realm/state';
+import { buried, newSite, shrined } from '../../realm/state';
 import type { Order, Realm } from '../../realm/types';
 
 const KEY = 'foothold.realm';
@@ -70,17 +70,21 @@ export function wake(s: SavedRealm): Realm | null {
   const n = map.w * map.h, had = s.realm.sites.length;
   if (map.id !== s.realm.map || had > map.sites.length) return null;
   if (s.realm.sites.some((q, i) => q.kind !== map.sites[i]!.kind || q.x !== map.sites[i]!.x || q.y !== map.sites[i]!.y)) return null;
-  const lies = buried(map, s.realm.seed), weeks = Math.floor((s.realm.day - 1) / REALM.week);
-  const sites = s.realm.sites.map((q) => ({ ...q, items: Array.isArray(q.items) ? q.items : [] }));
+  const lies = buried(map, s.realm.seed), teach = shrined(map, s.realm.seed), weeks = Math.floor((s.realm.day - 1) / REALM.week);
+  const sites = s.realm.sites.map((q) => ({ ...q, items: Array.isArray(q.items) ? q.items : [], spell: typeof q.spell === 'number' ? q.spell : -1 }));
   for (let id = had; id < map.sites.length; id++) {
-    const site = newSite(map.sites[id]!, id, lies[id]!);
+    const site = newSite(map.sites[id]!, id, lies[id]!, teach[id]!);
     for (let w = 0; w < weeks; w++) for (const st of site.guards) st.n += Math.max(1, Math.trunc((st.n * REALM.guardGrowth) / 100));
     sites.push(site);
   }
   return {
     ...s.realm, map, sites,
-    // (A realm kept by a build from before roads had stops, heroes company, or anyone anything to carry, has none.)
-    heroes: s.realm.heroes.map((h) => ({ ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true, items: Array.isArray(h.items) ? h.items : [] })),
+    // (A realm kept by a build from before roads had stops, heroes company, anyone anything to carry, or magic, has none.)
+    heroes: s.realm.heroes.map((h) => ({
+      ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true, items: Array.isArray(h.items) ? h.items : [],
+      mana: typeof h.mana === 'number' ? h.mana : REALM.mana + REALM.manaLvl * (h.lvl - 1), spells: Array.isArray(h.spells) ? h.spells : [], ready: typeof h.ready === 'number' ? h.ready : -1,
+      wind: typeof h.wind === 'number' ? h.wind : 0, eye: typeof h.eye === 'number' ? h.eye : 0,
+    })),
     sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n) })),
   };
 }

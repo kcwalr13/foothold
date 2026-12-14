@@ -1,14 +1,14 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { ARTIFACTS, REALM, SKILL_SAYS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
-import { buildBlock, hireBlock, lyingAt, type Forecast } from '../../realm/day';
-import { income, learntOf, mpOf, offer, picksWaiting, skillOf, unhired } from '../../realm/state';
+import { ARTIFACTS, REALM, SKILL_SAYS, SPELLS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
+import { buildBlock, castOf, hireBlock, lyingAt, teachesAt, type Forecast } from '../../realm/day';
+import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K } from '../../sim/types';
-import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait } from './art';
+import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
 import { survivors } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
@@ -138,6 +138,30 @@ export function artifactIcon(id: number): string {
   return url;
 }
 
+/** A spell's picture for a panel. */
+export function spellIcon(id: number): string {
+  const key = `spell:${id}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    url = box.picture(96, 0.6, (p) => paintSpell(p, SPELLS[id]?.key ?? ''), INK, 'top', 2.4).toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
+/** A spell in a line: its picture, its name, what it costs and does, and whatever can be done with it just now. */
+function SpellLine({ id, children }: { id: number; children?: preact.ComponentChildren }) {
+  const sp = SPELLS[id];
+  if (!sp) return null;
+  return (
+    <div class="r-item">
+      <img src={spellIcon(id)} alt="" />
+      <span class="r-rname"><b>{sp.name}</b><small>{sp.kind === 'road' ? 'Cast in the morning' : 'Cast in every fight while it is ready'}, for {sp.cost} mana. {sp.says}.</small></span>
+      {children}
+    </div>
+  );
+}
+
 /** An artifact in a line: its picture, its name, what it does, and whatever can be done with it just now. */
 function Item({ id, children }: { id: number; children?: preact.ComponentChildren }) {
   const a = ARTIFACTS[id];
@@ -173,14 +197,18 @@ const SITE_WORDS: Record<number, string> = {
   [ST.Lookout]: 'A lookout: its flag shows you the country for a long way round',
   [ST.Den]: 'Wild things hold the crossing. Nobody passes while they stand',
   [ST.Barrow]: 'An old grave. What lies in it is for the hero who gets to it',
+  [ST.Shrine]: 'A shrine. Any hero who comes here learns its spell, if it has room for one more',
+  [ST.Well]: 'A well. A hero who drinks here has its mana whole again',
 };
 
 const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
 
 /** What a scout says of a fight at the end of the picked hero's road: who is there, and how it would go today. */
 function FightLines({ m, f, foe }: { m: RealmGame; f: Forecast; foe: number }) {
+  const h = m.hero(), cast = h ? castOf(h) : -1;
   return (
     <>
+      {cast >= 0 && h && <span class="r-guard">{m.name(h)} will cast {SPELLS[cast]!.name}.</span>}
       {f.what !== 'guards' && (f.known
         ? <span class="r-guard">{f.what === 'town' ? 'Defended by' : 'With'} <Army army={f.foe} owner={foe} />{f.lead > 0 && f.what === 'town' ? ' and a hero' : ''}{f.towers > 0 ? ` behind ${f.towers} arrow towers` : ''}</span>
         : <span class="r-guard">You can't see who is there from here.</span>)}
@@ -208,6 +236,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
       <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}</span>
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
+      {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
       {stop?.fight && <FightLines m={m} f={stop.fight} foe={s.owner} />}
       {pv && stop && <span class="r-eta">{eta(pv, stop)}</span>}
@@ -261,6 +290,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
             {planned > 0 && <em style={{ width: `${Math.round((planned * 100) / full)}%` }} />}
           </span>
         )}
+        {!h.down && h.spells.length > 0 && <span class="r-mp r-mana" aria-label={`Mana: ${h.mana} of ${manaOf(h)}`}><i style={{ width: `${Math.round((h.mana * 100) / manaOf(h))}%` }} /></span>}
       </span>
     </button>
     {/* The face is a way in of its own: who this hero is, what it is known for, what it has learnt. */}
@@ -281,6 +311,9 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const here = morning ? lyingAt(m.g, h) : undefined;
   const beside = morning ? m.mineOn(h.x, h.y).filter((q) => q.id !== h.id) : [];
   const full = h.items.length >= REALM.carry;
+  // Magic: what it knows, what it has ready, and what is taught where it stands.
+  const teach = morning ? teachesAt(m.g, h).filter((i) => !h.spells.includes(i)) : [];
+  const noRoom = h.spells.length >= REALM.spells;
   return (
     <div class="r-veil" onClick={close}>
       <div class="r-card r-herosheet" role="dialog" aria-label={card.name} onClick={(e) => e.stopPropagation()}>
@@ -292,6 +325,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
             {top
               ? <span class="r-sub">There is nothing more for {card.name} to learn.</span>
               : <span class="r-xp" aria-label={`${h.xp} of ${need} experience to level ${h.lvl + 1}`}><i style={{ width: `${Math.min(100, Math.round((h.xp * 100) / need))}%` }} /><small>{h.xp} of {need} to level {h.lvl + 1}</small></span>}
+            <span class="r-xp r-manabar" aria-label={`${h.mana} of ${manaOf(h)} mana`}><i style={{ width: `${Math.min(100, Math.round((h.mana * 100) / manaOf(h)))}%` }} /><small>{h.mana} of {manaOf(h)} mana</small></span>
           </div>
           <button class="r-btn r-x" aria-label="Back to the map" onClick={close}>✕</button>
         </div>
@@ -315,6 +349,35 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
               <Item key={`${i}:${id}`} id={id}>
                 <button class="r-btn" disabled={full} aria-label={`Take the ${ARTIFACTS[id]!.name}${full ? ': it carries all it can' : ''}`} onClick={() => m.give({ t: 'pick', p: m.me, hero: h.id, i })}>Take</button>
               </Item>
+            ))}
+          </div>
+        )}
+        <div class="r-learnt r-items">
+          <span class="r-lbl">Knows {h.spells.length} of {REALM.spells} spells</span>
+          {h.spells.length === 0 && <span class="r-sub">None yet. A Mages' Tower in your town teaches spells, and so do shrines.</span>}
+          {h.spells.map((id) => {
+            const sp = SPELLS[id]!, on = h.ready === id;
+            const spent = (sp.march && h.wind > 0) || (sp.sight && h.eye > 0);
+            return (
+              <SpellLine key={id} id={id}>
+                {morning && sp.kind === 'road' && (
+                  <button class="r-btn" disabled={!!spent || h.mana < sp.cost} aria-label={`Cast ${sp.name}${spent ? ': cast already today' : h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id })}>{spent ? 'Cast today' : 'Cast'}</button>
+                )}
+                {sp.kind === 'battle' && (
+                  <button class={`r-btn ${on ? 'on' : ''}`} aria-pressed={on} disabled={!morning} aria-label={on ? `${sp.name} is ready: tap to have no spell ready` : `Make ${sp.name} ready`} onClick={() => m.give({ t: 'ready', p: m.me, hero: h.id, spell: on ? -1 : id })}>{on ? 'Ready' : 'Make ready'}</button>
+                )}
+                {morning && <button class="r-btn" aria-label={`Forget ${sp.name}`} onClick={() => m.give({ t: 'forget', p: m.me, hero: h.id, spell: id })}>Forget</button>}
+              </SpellLine>
+            );
+          })}
+        </div>
+        {teach.length > 0 && (
+          <div class="r-learnt r-items">
+            <span class="r-lbl">Taught here</span>
+            {teach.map((id) => (
+              <SpellLine key={id} id={id}>
+                <button class="r-btn" disabled={noRoom} aria-label={`Learn ${SPELLS[id]!.name}${noRoom ? ': it has no room for another spell' : ''}`} onClick={() => m.give({ t: 'learn', p: m.me, hero: h.id, spell: id })}>Learn</button>
+              </SpellLine>
             ))}
           </div>
         )}
@@ -379,6 +442,9 @@ function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
           <div><span class="r-lbl">You lost</span>{mine.length ? <Army army={mine} owner={m.me} /> : <span class="r-army empty">nobody</span>}</div>
           <div><span class="r-lbl">They lost</span>{theirs.length ? <Army army={theirs} owner={foe.owner} /> : <span class="r-army empty">nobody</span>}</div>
         </div>
+        {[me, foe].flatMap((seat) => seat.parts.filter((pt) => pt.cast !== undefined && pt.hero >= 0).map((pt) => (
+          <span class="r-sub" key={pt.hero}>{m.g.heroes[pt.hero]!.owner === m.me ? m.name(m.g.heroes[pt.hero]!) : `${m.name(m.g.heroes[pt.hero]!)}, the rival's hero,`} cast {SPELLS[pt.cast!]!.name}.</span>
+        )))}
         {f.mended.length > 0 && won && <span class="r-sub">First aid: <Army army={f.mended} owner={m.me} /> got up again.</span>}
         {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{leaders(m, me)} {me.parts.filter((pt) => pt.hero >= 0).length > 1 ? 'each ' : ''}learnt {f.xp[k]} experience.</span>}
         <button class="r-btn r-next" onClick={() => m.resume()}>Go on</button>
@@ -492,6 +558,13 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                   </button>
                 )}
               </div>
+              {towerSpells(g, t).length > 0 && (
+                <div class="r-home">
+                  <span class="r-lbl">The Mages' Tower teaches</span>
+                  <span class="r-carried" aria-label={towerSpells(g, t).map((id) => SPELLS[id]!.name).join(', ')}>{towerSpells(g, t).map((id) => <img key={id} src={spellIcon(id)} alt="" />)}</span>
+                  <small class="r-sub">{towerSpells(g, t).map((id) => SPELLS[id]!.name).join(', ')}. A hero in town learns them from its own sheet: tap its face.</small>
+                </div>
+              )}
               {site.items.length > 0 && (
                 <div class="r-home">
                   <span class="r-lbl">Kept here</span>
@@ -586,6 +659,8 @@ function line(m: RealmGame, e: DayEvent): string | null {
     case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
     case 'found': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name} in ${g.sites[e.site]!.name}.` : null;
     case 'full': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} carries all it can: what lies in ${g.sites[e.site]!.name} lies there still.` : null;
+    case 'shrine': return !mine(e.hero) ? null : e.learnt ? `${m.name(g.heroes[e.hero]!)} learnt ${SPELLS[e.spell]!.name} at ${g.sites[e.site]!.name}.` : `${m.name(g.heroes[e.hero]!)} has no room for ${SPELLS[e.spell]!.name}: it must forget a spell first.`;
+    case 'well': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} drank at ${g.sites[e.site]!.name}: its mana is whole.` : null;
     case 'level': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} reached level ${e.lvl}.` : null;
     case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
     case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;

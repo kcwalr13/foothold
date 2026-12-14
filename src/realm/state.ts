@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { ARTIFACTS, GUARDS, HALL_PAY, REALM, TB, classOf, people } from './data';
+import { ARTIFACTS, GUARDS, HALL_PAY, REALM, SPELLS, TB, classOf, people } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -41,7 +41,28 @@ export const picksWaiting = (h: Hero): number => Math.max(0, h.lvl - 1 - picked(
 /** The two skills a hero's next pick offers: the same pairs as ever, round and round. */
 export const offer = (h: Hero): readonly [number, number] => SKILL_PICKS[picked(h) % SKILL_PICKS.length]!;
 
-export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics))) / 100);
+/** A day's march: Logistics, what it carries, and a Tailwind if one was cast this morning. */
+export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind)) / 100);
+/** The mana a hero can hold: more with every level. */
+export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1);
+
+/**
+ * Which spells a game teaches where, by its seed. The four spells of the first circle are shuffled: the first
+ * two are what a Mages' Tower teaches at its first level, and the other two are taught by the map's shrines,
+ * in turn. The second level of a tower teaches the second circle. Both sides' towers teach the same, and a
+ * shrine and its twin: the two ends of the map have the same magic to find.
+ */
+export function taught(seed: number): { tower: number[][]; shrines: number[] } {
+  const circle = (c: number) => SPELLS.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.circle === c).map(({ i }) => i);
+  const first = circle(1).sort((a, b) => speck(a, 91, seed) - speck(b, 91, seed) || a - b);
+  return { tower: [first.slice(0, 2), circle(2)], shrines: first.slice(2) };
+}
+
+/** The spells a town's Mages' Tower teaches, at the level it stands at. */
+export function towerSpells(g: Realm, t: Town): number[] {
+  const level = t.built[TB.tower] ?? 0;
+  return taught(g.seed).tower.slice(0, level).flat();
+}
 
 /** What an army is worth, by the battlefield's own prices. */
 export const worthOf = (army: readonly Stack[]): number => army.reduce((s, st) => s + worth(st.kind) * st.n, 0);
@@ -118,6 +139,7 @@ function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y:
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
     lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
+    mana: REALM.mana, spells: [], ready: -1, wind: 0, eye: 0,
   };
   g.heroes.push(h);
   return h;
@@ -139,7 +161,7 @@ export function addHero(g: Realm, owner: number, town: Town, want?: number): Her
 }
 
 /** How far a hero sees on the road, in tiles: a Ranger further, and further still with a spyglass. */
-export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
+export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight + h.eye + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
 
 /**
  * What lies in each barrow of a map in a game with this seed, by place. Each tier's artifacts are shuffled by
@@ -163,11 +185,22 @@ export function buried(map: RealmMap, seed: number): number[][] {
   return out;
 }
 
+/** The spell each shrine of a map teaches in a game with this seed, by place (-1 for places that are not shrines). */
+export function shrined(map: RealmMap, seed: number): number[] {
+  const pool = taught(seed).shrines;
+  let n = 0;
+  const out: number[] = [];
+  map.sites.forEach((d, id) => {
+    out.push(d.kind !== ST.Shrine ? -1 : d.turn === 2 ? out[id - 1]! : pool[n++ % Math.max(1, pool.length)] ?? -1);
+  });
+  return out;
+}
+
 /** A place as it stands on the first morning. */
-export function newSite(d: RealmMap['sites'][number], id: number, items: readonly number[]): Site {
+export function newSite(d: RealmMap['sites'][number], id: number, items: readonly number[], spell = -1): Site {
   return {
     id, kind: d.kind, x: d.x, y: d.y, tier: d.tier, owner: d.kind === ST.Town ? d.side : -1, gone: false, name: d.name, turn: d.turn,
-    guards: d.guard >= 0 ? GUARDS[d.guard]!.map((s) => ({ kind: s.kind, n: s.n })) : [], items: [...items],
+    guards: d.guard >= 0 ? GUARDS[d.guard]!.map((s) => ({ kind: s.kind, n: s.n })) : [], items: [...items], spell,
   };
 }
 
@@ -181,8 +214,8 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
       stats: { gold: 0, crystal: 0, fights: 0, won: 0, lost: 0, taken: 0 },
     })),
   };
-  const lies = buried(map, seed);
-  map.sites.forEach((d, id) => g.sites.push(newSite(d, id, lies[id]!)));
+  const lies = buried(map, seed), teach = shrined(map, seed);
+  map.sites.forEach((d, id) => g.sites.push(newSite(d, id, lies[id]!, teach[id]!)));
   for (const s of g.sites) {
     if (s.kind !== ST.Town) continue;
     const P = people(g.sides[Math.max(0, s.owner)]!.people);
@@ -252,6 +285,8 @@ export function hashRealm(g: Realm): number {
     for (const v of hero.skills) mix(v ?? 0);
     for (const c of hero.chests) mix(c + 7);
     for (const it of hero.items) mix(it + 61);
+    mix(hero.mana * 4096 + (hero.ready + 1) * 256 + hero.wind + hero.eye * 128);
+    for (const sp of hero.spells) mix(sp + 97);
     army(hero.army);
   }
   return h >>> 0;

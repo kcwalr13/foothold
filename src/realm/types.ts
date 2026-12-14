@@ -25,6 +25,10 @@ export const ST = {
   Den: 6,
   /** An old grave: an artifact lies in it (`Site.items`) for the hero who gets to it. */
   Barrow: 7,
+  /** A shrine teaches its spell (`Site.spell`) to any hero who comes to it, and stays where it is. */
+  Shrine: 8,
+  /** A well: a hero who comes to it has its mana whole again. */
+  Well: 9,
 } as const;
 export type SiteKind = (typeof ST)[keyof typeof ST];
 
@@ -80,6 +84,8 @@ export interface Site {
    * heroes have left in a town's keeping. They go with the place, whoever holds it.
    */
   items: number[];
+  /** The spell a shrine teaches (an index into `SPELLS`), or -1. */
+  spell: number;
 }
 
 export interface Town {
@@ -133,6 +139,15 @@ export interface Hero {
   chests: number[];
   /** The artifacts it carries (indexes into `ARTIFACTS`), `REALM.carry` at most. A beaten hero keeps them. */
   items: number[];
+  /** What it has to cast with: spent by spells, and a little comes back every night. */
+  mana: number;
+  /** The spells it knows (indexes into `SPELLS`), `REALM.spells` at most. */
+  spells: number[];
+  /** The battle spell it has made ready, which it casts at the start of every fight it has the mana for; or -1. */
+  ready: number;
+  /** Cast this morning and gone by dusk: percent more of a day's march, and tiles further seen. */
+  wind: number;
+  eye: number;
 }
 
 export interface Side {
@@ -193,7 +208,15 @@ export type Order =
   /** The hero leaves the artifact in `slot` where it stands: in a town of yours, or in a barrow that is open. */
   | { t: 'drop'; p: number; hero: number; slot: number }
   /** The hero takes up the `i`th artifact lying where it stands. */
-  | { t: 'pick'; p: number; hero: number; i: number };
+  | { t: 'pick'; p: number; hero: number; i: number }
+  /** The hero learns a spell taught where it stands: by the Mages' Tower of a town of yours, or by a shrine. */
+  | { t: 'learn'; p: number; hero: number; spell: number }
+  /** The hero puts a spell out of its mind, to make room for another. */
+  | { t: 'forget'; p: number; hero: number; spell: number }
+  /** The hero makes a battle spell it knows ready (-1 for none): it casts it at the start of each fight. */
+  | { t: 'ready'; p: number; hero: number; spell: number }
+  /** The hero casts a spell of the road, now. */
+  | { t: 'cast'; p: number; hero: number; spell: number };
 
 /** What happened in a day, in the order it happened: the screen plays it back, and the dusk report reads from it. */
 export type DayEvent =
@@ -210,6 +233,10 @@ export type DayEvent =
   | { t: 'found'; tick: number; hero: number; site: number; item: number; last: boolean }
   /** A hero came to artifacts it had no room to carry: they lie there still. */
   | { t: 'full'; tick: number; hero: number; site: number }
+  /** A hero came to a shrine: it learnt the spell, or (`learnt` false) had no room in its head for it. */
+  | { t: 'shrine'; tick: number; hero: number; site: number; spell: number; learnt: boolean }
+  /** A hero drank at a well. */
+  | { t: 'well'; tick: number; hero: number; site: number }
   | { t: 'level'; tick: number; hero: number; lvl: number }
   | { t: 'income'; tick: number; p: number; gold: number; crystal: number }
   | { t: 'week'; tick: number; week: number }
@@ -223,6 +250,8 @@ export interface FightPart {
   /** The hero as the battlefield knows it: `who` says which hero of its side it is, and so its class. */
   lead?: { kind: Kind; lvl: number; skills: number[]; who?: number };
   army: Stack[];
+  /** The battle spell its hero casts as the fight begins (already counted in `lead.skills`), if it has one ready and the mana. */
+  cast?: number;
 }
 
 /** One side of a fight as it goes in: a seat on the battlefield (seat 0 stands on the left). */

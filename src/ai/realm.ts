@@ -2,8 +2,8 @@
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
 import { SK } from '../sim/data';
-import { REALM, TB, people } from '../realm/data';
-import { buildBlock, forecast, hireBlock, order as carry } from '../realm/day';
+import { REALM, SPELLS, TB, people } from '../realm/data';
+import { buildBlock, forecast, hireBlock, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
 import { cloneRealm, heroAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
@@ -11,8 +11,8 @@ import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../
 
 /** What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can. */
 const BUILD: readonly (readonly [number, number])[] = [
-  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.pikeyard, 1], [TB.smithy, 1], [TB.walls, 1], [TB.stable, 1], [TB.workshop, 1],
-  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3],
+  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.pikeyard, 1], [TB.smithy, 1], [TB.walls, 1], [TB.stable, 1], [TB.tower, 1], [TB.workshop, 1],
+  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
 ];
 
 /** The skill it takes at each pick: the first of each pair, but Learning early and Vitality late. */
@@ -21,7 +21,7 @@ const TAKE: readonly number[] = [SK.offence, SK.logistics, SK.firstAid, SK.defen
 /** What an Easy opponent builds: walls and a pike yard before it thinks of its income. */
 const BUILD_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
-  [TB.walls, 2], [TB.smithy, 2], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3],
+  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
 ];
 
 export interface BotLevel {
@@ -89,6 +89,10 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
       const [a, b] = offer(h), want = TAKE[(h.skills.reduce((s, v) => s + v, 0)) % TAKE.length]!;
       order(g, { t: 'skill', p, hero: h.id, pick: b === want && a !== want ? 1 : 0 });
     }
+    // Magic: it learns whatever is taught where it stands, the spells of battle first (the first of them is
+    // the one it has ready).
+    const offered = teachesAt(g, h).filter((i) => !h.spells.includes(i)).sort((a, b) => (SPELLS[a]!.kind === 'battle' ? 0 : 1) - (SPELLS[b]!.kind === 'battle' ? 0 : 1) || a - b);
+    for (const i of offered) order(g, { t: 'learn', p, hero: h.id, spell: i });
   }
 
   // The towns: one building, then recruits.
@@ -123,6 +127,9 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
     if (goal) {
       taken.add(goal.y * w + goal.x);
       if (h.gx !== goal.x || h.gy !== goal.y) order(g, { t: 'go', p, hero: h.id, x: goal.x, y: goal.y });
+      // With somewhere to go, a Tailwind, if it knows one and would still have the mana for the spell it has ready.
+      const wind = h.spells.find((i) => SPELLS[i]!.march), held = SPELLS[h.ready]?.cost ?? 0;
+      if (wind !== undefined && h.mana >= SPELLS[wind]!.cost + held) order(g, { t: 'cast', p, hero: h.id, spell: wind });
     } else if (h.gx >= 0) order(g, { t: 'halt', p, hero: h.id });
   });
 }

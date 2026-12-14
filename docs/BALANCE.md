@@ -1,3 +1,49 @@
+# Balance report: M7 · The Realm, magic (Dec 14)
+
+The third build of gate 3: mana, six spells, the Mages' Tower, two shrines and a well a side.
+
+| Spell | Kind | Mana | What it does | Taught |
+|---|---|---|---|---|
+| Tailwind | Road: cast in the morning | 5 | It marches a third further today | First circle |
+| Hawk's Eye | Road | 3 | It sees four tiles further today | First circle |
+| Fury | Battle: made ready, cast in every fight | 5 | Its army hits 12% harder in that fight | First circle |
+| Stoneskin | Battle | 5 | Its army takes 9% less in that fight | First circle |
+| Mending | Battle | 6 | After a fight it wins, a quarter of its fallen get up again | Second circle |
+| The Way Home | Road | 10 | It is in your town at once | Second circle |
+
+- **Where spells come from.** The four of the first circle are shuffled by the game's seed: a Mages' Tower
+  teaches two of them at its first level (800 gold and 1 crystal), and the two shrines on each side of the
+  river teach the other two, one each. The tower's second level (2500 gold, 4 crystal) teaches the second
+  circle. Both towns' towers teach the same, and a shrine and its twin. A hero knows four spells at most.
+- **Mana.** 12 at level 1 and 2 more a level. 3 come back every night; all of it in a town of yours with a
+  tower, and at a well. So a hero on the road can afford a Tailwind, or its battle spell, about every other
+  day.
+- **A battle spell is skill picks for one fight** (Fury is three picks of Offence), so the battlefield has no
+  new rule, a fight's forecast counts the spell, and only the fight itself spends the mana. The five pinned
+  battles keep their checksums.
+
+| | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy, 72 games | 70 | 2 | 0 | 30 | 70 to 2, 32 days |
+| Easy against Normal, 72 games | 0 | 72 | 0 | 28 | 0 to 72, 32 days |
+| Normal against Normal, 12 games | 2 | 5 | 5 | 45 | 3 to 4, 5 unfinished |
+
+- **The tower is a real choice, and the rival showed it.** Both rivals learn what is taught where they stand,
+  keep the first battle spell they learn ready, and cast a Tailwind when they have somewhere to go and mana
+  to spare. With the tower built early (before Walls and the Stable, at 1200 gold and 2 crystal, which is
+  what the Stable needs too) Normal beat Easy only 84 games of 144, and 82 with its Tailwinds taken away, so
+  it was the building and not the spells: most likely the crystal, which is the Stable's. At 700 gold and 1
+  crystal, built as early, 134 of 144. Built after the Stable, 142 of 144, as before there was magic.
+- **So the rival builds its tower late, and the first level costs 800 gold and 1 crystal.** That is cheap
+  enough to be in most of a player's games by the second week without putting off the Knights. The rival
+  gets its tower about day 21, in 17 games of 24, and casts a spell in about one fight in nine: against it
+  magic is mostly yours. It does not go to shrines or wells, and never casts Hawk's Eye or The Way Home. A
+  rival that plans for magic is gate 4's.
+- **Checks.** 49 unit tests (6 new: what is taught where; learning at a tower; the road spells and the night;
+  The Way Home and a tower's rest; a battle spell in the forecast and the fight; a shrine and a well). 39
+  touch runs on three screens (3 new: the tower, learning, casting, making ready, a shrine's card, a fight
+  that pays for its spell). A realm kept by either of the last two builds wakes onto the new map.
+
 # Balance report: M7 · The Realm, treasure (Dec 14)
 
 The second build of gate 3: artifacts, the old graves they lie in, and a hero's four hands for them.

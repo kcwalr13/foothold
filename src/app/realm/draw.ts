@@ -6,7 +6,7 @@ import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/ty
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintBarrow, paintChest, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
   paintPeak, paintRock, paintTown, paintTree, type Banner,
 } from './art';
 import type { RealmGame } from './game';
@@ -209,6 +209,22 @@ export class RealmRenderer {
         this.stand(this.sprite(`barrow${s.tier}${look}${open ? 'o' : ''}`, 1.7, (p) => paintBarrow(p, s.tier, look, open)), px, py);
         break;
       }
+      case ST.Shrine: {
+        this.stand(this.sprite('shrine', 1.3, (p) => paintShrine(p)), px, py);
+        // Its light breathes.
+        const x = this.x, k = 0.5 + 0.5 * Math.sin(this.now / 700 + s.id);
+        x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        x.globalAlpha = 0.16 + 0.14 * k;
+        x.fillStyle = '#bff4ff';
+        x.beginPath();
+        x.arc(px + SHRINE_LIGHT[0] * z, py + SHRINE_LIGHT[1] * z, (0.3 + 0.08 * k) * z, 0, Math.PI * 2);
+        x.fill();
+        x.globalAlpha = 1;
+        break;
+      }
+      case ST.Well:
+        this.stand(this.sprite('well', 1.3, (p) => paintWell(p)), px, py);
+        break;
       default:
     }
   }

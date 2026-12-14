@@ -36,8 +36,9 @@ stack up waiting for him.
   (every number: `REALM`, a people's creatures and buildings, `GUARDS`, heroes' names), `map.ts`, `path.ts`,
   `state.ts`, `day.ts` (`order`, `runDay`, `forecast`), `fight.ts`.
 - **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `then`, `undo`,
-  `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`, `hand`, `drop`, `pick`. An
-  order touches only its own side, so the two sides' mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with
+  `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`, `hand`, `drop`, `pick`,
+  `learn`, `forget`, `ready`, `cast`. An order touches only its own side, so the two sides' mornings can't
+  interfere. **A day** is `runDay`: 120 ticks in which every hero with
   somewhere to go steps when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`),
   all judged by where everyone stood when the tick began; then heroes of different sides that stand next to
   each other fight (unless one is inside its own town); then arrivals at places; then, if anything moved,
@@ -120,6 +121,24 @@ stack up waiting for him.
   **New places go at the end of a map's list**: `wake` (`save.ts`) wakes a realm kept by an older build onto
   the map as it is now, with the new places as they would stand by then, as long as every place it knew is
   where it was.
+- **Magic** (gate 3, build 3). A spell is data (`SPELLS`): `kind` road or battle, its `cost` in mana, its
+  `circle`, and what it does. A hero has `mana` (`manaOf`: 12 and 2 a level; `REALM.manaNight` back at dusk,
+  all of it in a town of its side with a Mages' Tower, and at a well), knows `REALM.spells` (four) at most,
+  and has one battle spell `ready`. Road spells are cast in the morning (`cast`) and last the day: `Hero.wind`
+  (Tailwind: percent more march, read by `mpOf`) and `Hero.eye` (Hawk's Eye: tiles of sight, read by
+  `sightOf`) are cleared at dusk, and The Way Home moves the hero to its side's first town at once, alone. A
+  battle spell is skill picks for one fight: `partOf` adds them to the hero's skills when `castOf(h)` says it
+  has the spell ready and the mana (`FightPart.cast`), so a forecast counts it and the battlefield has no rule
+  for it; `settle` takes the mana, and reads First aid from the company's own skills (so Mending counts).
+  `taught(seed)` deals the first circle: two to a Mages' Tower's first level (`towerSpells`; `TB.tower` is the
+  eleventh building, at the end of the list, so an older town has no level for it), the other two to the
+  shrines (`ST.Shrine`, `Site.spell`, `shrined`); the tower's second level teaches the second circle. A hero
+  arriving at a shrine learns its spell if it has room (`shrine`), and at a well drinks (`ST.Well`, `well`);
+  both stay. `learn` works where `teachesAt` says: a town of its side with a tower, or a shrine it stands on.
+  The first battle spell a hero learns is made ready. Measured: the rival with its tower built before its
+  Stable beat Easy 84 of 144 (at 1200 gold and 2 crystal; 134 at 700 and 1), so it builds it after (142 of
+  144), and the first level is 800 gold and 1 crystal. It uses magic little: not shrines, wells, Hawk's Eye
+  or The Way Home.
 - **Every fight of a tick is fought by the blades and mail each side had when the tick began** (`forge` in
   `runDay`). Found in the lab when the classes went in: two rivals storming each other's towns on the same
   tick were not mirror images, because the first to be looked at took the other's town, and with it the
@@ -175,8 +194,13 @@ stack up waiting for him.
     each artifact (`Item`: its picture, `paintArtifact` by `key` and `artifactIcon`, its name, what it does)
     with whatever can be done with it this morning beside it: To another hero, Leave in town or here, and
     Take for what lies where it stands. A hero's card shows small pictures of what it carries; a barrow's card
-    says what lies in it before anyone fights for it; a town's sheet says when something is kept there. Spells
-    will live on the sheet too;
+    says what lies in it before anyone fights for it; a town's sheet says when something is kept there. The
+    sheet is the home of magic too: a mana bar under the experience, a line for each spell it knows
+    (`SpellLine`, `paintSpell`, `spellIcon`) with Cast, Make ready or Ready, and Forget, and "Taught here"
+    with Learn for what `teachesAt` offers. A hero's card has a blue mana bar once it knows a spell; a
+    shrine's card says its spell; a fight's card says what the picked hero will cast, and its result who cast
+    what. While a day plays the fog lifts by what each hero saw that morning (`sights`), since a Hawk's Eye
+    is gone from the realm by dusk;
   - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
     their own (`ToyBox` inks round everything, shadows included); the screen casts each one's shadow by the
     hour (`stand`) and flips it to face left. Team colours are `BANNERS` (you blue, the rival red, grey for
@@ -211,17 +235,18 @@ stack up waiting for him.
   Knights, Catapults, Dragons; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
   strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
   ever); an artifact (a trinket, a treasure, a relic) that a hero carries, an old grave (a barrow, a cairn, a
-  tomb) that it lies in; the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
+  tomb) that it lies in; mana, a spell (of the road, of battle), the Mages' Tower, a shrine, a well; the
+  rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
   Lower and Great Bridges.
 - Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
   game day by day, `--first=N` starts at another seed); `lab/_battle.ts` fights set battles; `lab/matrix.ts`
   sets every unit the battlefield knows against every other at equal cost; `lab/_realmmap.ts` prints the map
-  as letters (`B` a barrow). Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
+  as letters (`B` a barrow, `S` a shrine, `W` a well). Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
   has the browser play three whole games from their seeds and holds it to Node's checksum, day and winner; on
   GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (the rest of gate 3, and the later gates): spells, shrines and dwellings on the
-  map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
+- Not built yet (gate 3 is built and waits for Kyle; the later gates): spells that strike on the battlefield,
+  dwellings on the map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## The battlefield (`src/sim`)

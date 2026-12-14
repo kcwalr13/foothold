@@ -145,3 +145,8 @@
 .r-carried { display: inline-flex; gap: 1px; vertical-align: middle; }
 .r-carried img { width: 20px; height: 20px; object-fit: contain; }
 .r-home .r-carried img { width: 32px; height: 32px; }
+
+/* Magic: mana as a blue bar, on a hero's card under its march and on its sheet under its experience. */
+.r-mana { margin-top: 2px; }
+.r-mana i { background: linear-gradient(90deg, #4a8fe0, #8fd0ff) !important; }
+.r-manabar i { background: linear-gradient(90deg, #4a8fe0, #9bd6ff); }

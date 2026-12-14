@@ -22,13 +22,15 @@ What is in (gates 1 and 2 of five, passed Dec 13, 2026):
   together and fight side by side.
 - **Treasure**: old graves on the map, each with an artifact in it and something guarding it. A hero carries
   four, each does one thing while it is carried, and which grave holds what changes from game to game.
+- **Magic**: a Mages' Tower and wayside shrines teach six spells. Some are cast in the morning (march
+  further, see further, go home at once); one is made ready and the hero casts it in every fight. Mana comes
+  back by night, and at a well.
 - **Battles that fight themselves**: who beats whom, reach, armour, a hero beside its army. A card says how a
   fight would go before you commit to it.
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come: spells and the places that teach them, the other two peoples, sharper rivals, and a story of
-linked maps.
+Still to come: the other two peoples, sharper rivals, and a story of linked maps.
 
 Foothold began as a real-time game of toy soldiers on a paper map (Classic, and the four-corner Frenzy). The
 Realm took its place in December 2026; the old games are in the repository's history, and their rules engine

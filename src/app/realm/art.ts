@@ -713,6 +713,76 @@ export function paintArtifact(p: Pen, key: string): void {
   }
 }
 
+/** A shrine: a little stone house for a light that teaches a spell to whoever comes to it. */
+export function paintShrine(p: Pen): void {
+  p.b(STONE_D, 0, -0.04, 0.92, 0.12, 0.03);
+  p.b(STONE, 0, -0.14, 0.72, 0.1, 0.03);
+  p.b('#2c3350', 0, -0.48, 0.38, 0.6, 0.02);
+  for (const x of [-0.25, 0.25]) p.b(x < 0 ? STONE_L : STONE, x, -0.48, 0.13, 0.62, 0.03);
+  p.p(STONE_D, [-0.42, -0.78, 0, -1.08, 0.42, -0.78]);
+  p.p(STONE_L, [-0.42, -0.78, 0, -1.08, 0, -0.78]);
+  p.o('#7fe3f0', 0, -0.48, 0.1, 0.17);
+  p.o('#e3fbff', 0, -0.52, 0.045, 0.08);
+}
+/** Where a shrine's light is, for the glow the screen gives it. */
+export const SHRINE_LIGHT: readonly [number, number] = [0, -0.48];
+
+/** A well: a stone ring with water in it, under a little thatched roof, with a bucket on its rope. */
+export function paintWell(p: Pen): void {
+  p.b(STONE, 0, -0.16, 0.82, 0.32, 0.1);
+  p.o(STONE_L, 0, -0.31, 0.41, 0.13);
+  p.o('#3ea3c9', 0, -0.31, 0.3, 0.085);
+  p.o('#bfe9f5', -0.08, -0.32, 0.1, 0.028);
+  for (const x of [-0.37, 0.37]) p.l(WOOD_D, 0.06, [x, -0.3, x, -0.95]);
+  p.l(WOOD, 0.03, [0, -0.92, 0, -0.52]);
+  p.b(WOOD, 0, -0.47, 0.13, 0.13, 0.02);
+  p.p(THATCH, [-0.54, -0.9, 0, -1.2, 0.54, -0.9]);
+  p.p(THATCH_D, [0, -1.2, 0.54, -0.9, 0.14, -0.9]);
+}
+
+/** A spell, by its key: a small picture about (0, 0), as an artifact's is. */
+export function paintSpell(p: Pen, key: string): void {
+  switch (key) {
+    case 'tailwind':
+      for (const [y, off] of [[-0.24, 0.06], [0, -0.06], [0.24, 0.04]] as [number, number][]) {
+        p.l('#9cc9ea', 0.09, [-0.4 + off, y, 0.16 + off, y]);
+        p.r('#9cc9ea', 0.09, 0.16 + off, y - 0.1, 0.1, -Math.PI / 2, Math.PI * 0.75);
+      }
+      break;
+    case 'hawk':
+      p.s('#fff8e2', [-0.48, 0, 0, -0.34, 0.48, 0, 0, 0.34]);
+      p.o('#d9a92e', 0, 0, 0.18);
+      p.o(INK, 0, 0, 0.085);
+      p.o('#ffffff', -0.06, -0.06, 0.035);
+      break;
+    case 'fury':
+      p.s('#d8443a', [0, 0.44, -0.34, 0.12, -0.14, -0.1, -0.22, -0.44, 0.14, -0.14, 0.22, -0.32, 0.36, 0.14]);
+      p.s('#ffb04a', [0, 0.38, -0.16, 0.14, 0, -0.12, 0.18, 0.16]);
+      break;
+    case 'stoneskin':
+      p.p(STONE_D, [-0.32, -0.4, 0.32, -0.4, 0.38, 0, 0, 0.44, -0.38, 0]);
+      p.p(STONE, [-0.32, -0.4, 0, -0.4, 0, 0.44, -0.38, 0]);
+      p.l('#7f7868', 0.03, [-0.1, -0.4, -0.02, -0.16, -0.14, 0.02]);
+      p.l('#7f7868', 0.03, [0.14, -0.06, 0.06, 0.16]);
+      break;
+    case 'mending':
+      p.o('#3fae6a', -0.16, -0.12, 0.21);
+      p.o('#3fae6a', 0.16, -0.12, 0.21);
+      p.p('#3fae6a', [-0.35, -0.02, 0.35, -0.02, 0, 0.42]);
+      p.b('#f4f8fb', 0, 0, 0.1, 0.34, 0.02);
+      p.b('#f4f8fb', 0, 0, 0.34, 0.1, 0.02);
+      break;
+    case 'home':
+      p.b(STONE_L, 0, 0.16, 0.52, 0.42, 0.02);
+      p.p('#3f72d8', [-0.38, -0.04, 0, -0.42, 0.38, -0.04]);
+      p.b(WOOD_D, 0, 0.24, 0.15, 0.26, 0.02);
+      p.o('#ffe27a', 0.31, -0.34, 0.07);
+      break;
+    default:
+      p.o('#7fe3f0', 0, 0, 0.3);
+  }
+}
+
 // ---------------------------------------------------------------- the country
 
 const LEAF: readonly (readonly [string, string, string])[] = [

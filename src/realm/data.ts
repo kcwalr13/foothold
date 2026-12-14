@@ -38,6 +38,12 @@ export const REALM = {
   heroPrice: [0, 1200, 2400] as readonly number[],
   /** How many artifacts a hero can carry. */
   carry: 4,
+  /** Mana: what a hero of level 1 can hold, how much more a level, and what comes back every night. */
+  mana: 12,
+  manaLvl: 2,
+  manaNight: 3,
+  /** How many spells a hero can know. */
+  spells: 4,
   /** Logistics: percent more movement a pick. */
   logistics: 10,
   /** What a tile nobody has seen is taken to cost when a road is planned through it: slower than a meadow, so known country is preferred. */
@@ -89,7 +95,7 @@ export interface People {
 }
 
 /** Indexes into the humans' building list, by name, for the rules that read particular ones. */
-export const TB = { hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, workshop: 5, lair: 6, walls: 7, tavern: 8, smithy: 9 } as const;
+export const TB = { hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, workshop: 5, lair: 6, walls: 7, tavern: 8, smithy: 9, tower: 10 } as const;
 
 /** Gold a town's hall pays each morning, by its level. */
 export const HALL_PAY: readonly number[] = [0, 300, 600, 900];
@@ -117,6 +123,8 @@ const CASTLE: People = {
     { key: 'walls', name: 'Walls', says: 'Arrow towers stand with whoever defends the town', gold: [1000, 2200], crystal: [0, 2], needs: [], dwelling: -1 },
     { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 2, 5], needs: [], dwelling: -1 },
+    // (New buildings go at the end: a town kept by an older build has no level for them, which is none.)
+    { key: 'tower', name: "Mages' Tower", says: 'Heroes in town learn its spells, two a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], needs: [], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
@@ -200,6 +208,34 @@ export const ARTIFACTS: readonly Artifact[] = [
   { key: 'heart', name: 'Heart of the Mountain', says: 'One crystal every morning, and its army takes 6% less in battle', tier: 2, crystal: 1, skills: [[SK.defence, 2]] },
 ];
 export const TIER_NAMES: readonly string[] = ['A trinket', 'A treasure', 'A relic'];
+
+/**
+ * A spell. Those of the road are cast in the morning and last the day: `march` is percent more of a day's
+ * march, `sight` tiles further seen, `home` takes the hero to its side's town at once. Those of battle are made
+ * ready, and a hero casts the one it has ready at the start of every fight it has the mana for: `skills` is
+ * the skill picks the spell is worth for that fight ([skill, picks]), so the battlefield needs no rule for it
+ * and a forecast counts it. `circle` is the level of Mages' Tower that teaches it.
+ */
+export interface Spell {
+  key: string;
+  name: string;
+  says: string;
+  kind: 'road' | 'battle';
+  cost: number;
+  circle: number;
+  march?: number;
+  sight?: number;
+  home?: boolean;
+  skills?: readonly (readonly [number, number])[];
+}
+export const SPELLS: readonly Spell[] = [
+  { key: 'tailwind', name: 'Tailwind', says: 'It marches a third further today', kind: 'road', cost: 5, circle: 1, march: 33 },
+  { key: 'hawk', name: "Hawk's Eye", says: 'It sees four tiles further today', kind: 'road', cost: 3, circle: 1, sight: 4 },
+  { key: 'fury', name: 'Fury', says: 'In a fight its army hits 12% harder', kind: 'battle', cost: 5, circle: 1, skills: [[SK.offence, 3]] },
+  { key: 'stoneskin', name: 'Stoneskin', says: 'In a fight its army takes 9% less', kind: 'battle', cost: 5, circle: 1, skills: [[SK.defence, 3]] },
+  { key: 'mending', name: 'Mending', says: 'After a fight it wins, a quarter of its fallen get up again', kind: 'battle', cost: 6, circle: 2, skills: [[SK.firstAid, 2]] },
+  { key: 'home', name: 'The Way Home', says: 'It is in your town at once, wherever it was', kind: 'road', cost: 10, circle: 2, home: true },
+];
 
 /** Wild things that stand guard, by table: what a place's `guard` picks. Each is a week-one strength; they grow. */
 export const GUARDS: readonly (readonly Stack[])[] = [
