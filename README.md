@@ -16,9 +16,10 @@ What is in (gates 1 and 2 of five, passed Dec 13, 2026):
 - **A town of the Castle's people** that grows from a list, one building a morning: dwellings for Swordsmen,
   Archers, Pikemen, Knights, Catapults and Dragons, a Town Hall for gold, Walls, a Tavern for more heroes, a
   Smithy for better blades and mail. Creatures grow by the week.
-- **Heroes** that lead armies, learn from the fights they win, and pick one of two skills at each level. A
-  road has up to six stops and may run into the fog; heroes can share a town, travel together and fight side
-  by side.
+- **Heroes** with a face, a class and one thing each is known for (a Knight's blades, a Ranger's bows and
+  far sight, a Healer's morning after). They lead armies, learn from the fights they win, and pick one of two
+  skills at each level. A road has up to six stops and may run into the fog; heroes can share a town, travel
+  together and fight side by side.
 - **Battles that fight themselves**: who beats whom, reach, armour, a hero beside its army. A card says how a
   fight would go before you commit to it.
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every

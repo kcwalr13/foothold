@@ -136,9 +136,27 @@ test('the Realm: a road has stops and may run into the fog, and a hero walks its
 
 test('the Realm: two heroes share a town, either takes the recruits, and one can travel with the other', async ({ page: p }, info) => {
   await realm(p);
-  await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.give({ t: 'build', p: 0, town: 0, b: 8 }); m.give({ t: 'hire', p: 0, town: 0 }); }");
+  await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.give({ t: 'build', p: 0, town: 0, b: 8 }); }");
+  // The Tavern offers both heroes still to be had, each with its face and what it is known for.
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const tavern = p.getByRole('dialog', { name: 'Aldermere' });
+  await expect(tavern.getByRole('button', { name: 'Hire Brother Osric, Healer of Aldermere: 1200 gold' })).toContainText('one in five of the fallen');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-tavern.png') });
+  await tavern.getByRole('button', { name: 'Hire Maren, Ranger of the Greywood: 1200 gold' }).tap();
+  await tavern.getByRole('button', { name: 'Back to the map' }).tap();
   // The second hero was hired with the first still in town: both stand there, side by side.
   await expect(p.locator('.r-hero')).toHaveCount(2);
+  // A hero's face opens its own sheet: who it is, what it is known for, what it has learnt.
+  await p.getByRole('button', { name: 'About Maren' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'Maren' });
+  await expect(sheet).toContainText('Ranger of the Greywood');
+  await expect(sheet).toContainText('Archers under this banner shoot a tile further');
+  await expect(sheet).toContainText('Nothing yet');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-hero-sheet.png') });
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  await expect(sheet).toHaveCount(0);
   expect(await ask(p, '(m) => [m.g.heroes[2].x, m.g.heroes[2].y, m.beside(0) !== m.beside(2)]')).toEqual([8, 19, true]);
   await p.getByRole('button', { name: /^Maren, level 1/ }).tap();
   await noSmallButtons(p);

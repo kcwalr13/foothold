@@ -94,17 +94,37 @@ stack up waiting for him.
   the battlefield's rules do, and a change to them is to be said out loud (and the league run again).
 - Wild things (`K.Goblin`, `K.Wolf`, `K.Brigand`, `K.Ogre`) are units nobody trains; `cost` is their worth in a
   fight. Guards grow 12% a week.
+- **Heroes with character** (gate 3, build 1). A side's three heroes are a Knight, a Ranger and a Healer, in
+  that order (`CLASSES`, `classOf(hero.who)`), each with a name and title of its own (`heroCard`) and one thing
+  it is known for, which is data: `spec` (how the battlefield knows it: `SPECS` in `src/sim/data.ts`, read by
+  `known()` in `step.ts` for `reach` and `damage`: the Knight's Swordsmen, Pikemen and Knights hit 12% harder,
+  the Ranger's Archers shoot a tile further, each only for its own company and only while it stands),
+  `sight` (the Ranger sees two tiles further: `sightOf`, which the screen's `liftFog` uses too) and `mend` (a
+  fifth of a Healer's own fallen get up after a fight won: `settle`, on top of First aid). A fight without a
+  `spec` keeps the checksum it had. The Tavern hires whichever hero is asked for (`hire` with `who`,
+  `unhired`); the rival's are Lady Isolde, Corwin and Sister Edda, by the same rules.
+- **Every fight of a tick is fought by the blades and mail each side had when the tick began** (`forge` in
+  `runDay`). Found in the lab when the classes went in: two rivals storming each other's towns on the same
+  tick were not mirror images, because the first to be looked at took the other's town, and with it the
+  Smithy whose work the other's soldiers were fighting by at that very moment. A test holds it.
 - **The rival** (`src/ai/realm.ts`, `realmBot`) gives its orders through `order`, as the player does, and reads
   the realm only through what its side has seen (`known`, `inSight`; it does assume the other town is where
   its own would be with the map turned round, as a player would). It scores errands by worth over days, runs
   `forecast` before any fight, keeps a home guard after the first week, and marches on the other town once the
-  early pickings are in or it has beaten the hero that guards it. `whim` is its own taste: two rivals with
-  different whims are not mirror images. Levels are Easy and Normal (`BOT_LEVELS`). Two things learnt in the lab:
+  early pickings are in or it has beaten the hero that guards it. `whim` is its own taste, a tenth either way
+  on what a place is worth to it. Levels are Easy and Normal (`BOT_LEVELS`). Two things learnt in the lab:
   an opponent that walks home whenever "enough waits there" walks home for its own home guard for ever
   (`waiting` leaves the guard out); and two mirror-image opponents cross by different bridges and trade towns
-  for ever, so the league is only meaningful between different levels or whims (since ground reached for by
-  both is given to neither, two Easy rivals shadow each other and five games of twelve never end: Easy's
-  taste is too faint to break the mirror). The rival gives one stop a hero and leads one hero: it does not
+  for ever, so the league is only meaningful between different levels. Each unfairness taken out of the rules
+  (the order of arrivals, then the Smithy above) left two rivals of one level more nearly each other's mirror
+  image: a `whim` is too faint to tell them apart, and now ten games of twelve between two Normals are still
+  trading empty towns at day 70. That is the lab's two rivals, not the game: a person does not play the
+  rival's game back at it. Fairness between the two ends of the map is held by tests instead (mirrored
+  orders day for day, a battle with its seats swapped, contested ground, simultaneous assaults); a league
+  between equals will mean something again when gate 4 gives rivals plans of their own, as the old game's
+  opponents had. Trying to do it with a `whim` that also shifted the marching day by up to two days did not
+  finish more games and cost Normal a game in twelve against Easy; it was not kept.
+  The rival gives one stop a hero and leads one hero: it does not
   yet use stops or companies. A first try (walk on, after any errand without a fight, to the next best thing)
   lost 11 games of 12 to Easy, because a hero that walks on from its own town the day it gets home is never
   there in the morning for the recruits; a narrower one (only what else it could also reach that day) never
@@ -119,6 +139,12 @@ stack up waiting for him.
     of its own is drawn again only when what it is handed changes, not when its parent is. (The first build had
     a town sheet that never updated, and only in the production build: the tests found it.) And a bare
     `void m.rev.value;` may be dropped by the bundler: use the value;
+  - a hero rides the map and the battlefield as its class does (`paintHero`: plumed helm and sword, hood and
+    bow, cowl and staff; the field knows which by `e.spec`), and has a face of its own (`paintPortrait`,
+    `FACES`: six people, yours and the rival's). `portrait(who, owner)` is the picture for a panel. A hero's
+    card has two ways in: the card picks the hero, and its face (`.r-facebtn`, a button of its own laid over
+    the picture) opens the hero's sheet (`HeroSheet`, `RealmGame.sheet`): name, title and class, what it is
+    known for, how far to the next level, what it has learnt. Artifacts and spells will live there;
   - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
     their own (`ToyBox` inks round everything, shadows included); the screen casts each one's shadow by the
     hour (`stand`) and flips it to face left. Team colours are `BANNERS` (you blue, the rival red, grey for
@@ -161,8 +187,8 @@ stack up waiting for him.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
   has the browser play three whole games from their seeds and holds it to Node's checksum, day and winner; on
   GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (the later gates): spells, artifacts, shrines and dwellings on the map, hero classes and
-  portraits, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
+- Not built yet (the rest of gate 3, and the later gates): spells, artifacts, shrines and dwellings on the
+  map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## The battlefield (`src/sim`)

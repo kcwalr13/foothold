@@ -10,8 +10,8 @@ import { K, TILE, type Entity, type Faction, type GameMap, type Kind } from './t
 /** One company on a side of a battle: a hero and the army under its banner, or soldiers with nobody leading them. */
 export interface BattlePart {
   army: readonly { kind: Kind; n: number }[];
-  /** Who leads it, if anyone: its level and the skills it has picked (as a Classic hero's). */
-  hero?: { kind: Kind; lvl: number; skills: readonly number[] };
+  /** Who leads it, if anyone: its level, the skills it has picked, and what it is known for (one of `SPECS`; 0 or nothing for none). */
+  hero?: { kind: Kind; lvl: number; skills: readonly number[]; spec?: number };
 }
 
 export interface BattleSide {
@@ -123,6 +123,7 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
       e.lvl = Math.max(1, Math.trunc(h.lvl));
       e.lead = at.group + 1;
       e.skills = [...h.skills];
+      e.spec = h.spec ?? 0;
       e.hp = maxHp(e);
     }
     e.ax = e.x;

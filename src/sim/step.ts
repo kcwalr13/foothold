@@ -1,6 +1,6 @@
 // One tick of the rules. Players and the computer opponent act only through commands; everything
 // here runs the same on every device given the same commands.
-import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, def, heroDmg, heroPrice, isArms, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, SPECS, def, heroDmg, heroPrice, isArms, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
 import { updateFog } from './fog';
 import { castNow, castOk, frenzyDeaths, frenzyMix, frenzyResearch, frenzyTick, frenzyUnlock } from './frenzy';
 import { dist, isqrt } from './nav';
@@ -10,6 +10,7 @@ import {
 } from './state';
 import { boost, forgetBoosts, speedOf } from './tech';
 import { K, O, TILE, W, type Command, type Def, type Entity, type Kind } from './types';
+import type { Spec } from './data';
 
 // ---------------------------------------------------------------- formation slots
 
@@ -80,11 +81,23 @@ function nearFootprint(e: Entity, b: Entity, slack: number): boolean {
 }
 
 /** How far a weapon reaches against one target: high ground outranges low ground, for anything that shoots. */
+/**
+ * What a soldier's leader is known for, if it is one of those the leader names and the leader still stands:
+ * the Ranger's Archers, the Knight's blades. Nothing for anyone else.
+ */
+function known(g: Game, e: Entity): Spec | undefined {
+  if (e.group < 0 || e.group >= RULES.reserve || e.lead > 0 || e.owner < 0) return undefined;
+  const h = scratch(g).leaders[e.owner * RULES.groups + e.group];
+  if (!h || h.hp <= 0 || h.spec === 0) return undefined;
+  const s = SPECS[h.spec];
+  return s && s.kinds.includes(e.kind) ? s : undefined;
+}
+
 function reach(g: Game, e: Entity, t: Entity, d: Def): number {
   // A Frenzy base's Turrets (marked by `lvl`) reach further than ordinary ones.
   if (d.building && e.lvl > 0) return d.range + FRENZY.turretReach;
-  // Research can lend reach (Long Rifles, say); high ground lends more.
-  const r = d.range + boost(g, e.owner, e.kind).range;
+  // Research can lend reach (Long Rifles, say), and so can a leader; high ground lends more.
+  const r = d.range + boost(g, e.owner, e.kind).range + (known(g, e)?.range ?? 0);
   if (d.melee || d.air || def(t.kind).air) return r;
   const high = g.map.high;
   return onLayer(g, high, e.x, e.y) && !onLayer(g, high, t.x, t.y) ? r + RULES.highRange : r;
@@ -113,7 +126,7 @@ function inRange(g: Game, e: Entity, t: Entity, d: Def): boolean {
 // Otherwise whoever happens to be moved later in the tick sees a little further into the future.
 function reachThen(g: Game, e: Entity, t: Entity, d: Def): number {
   if (d.building && e.lvl > 0) return d.range + FRENZY.turretReach;
-  const r = d.range + boost(g, e.owner, e.kind).range;
+  const r = d.range + boost(g, e.owner, e.kind).range + (known(g, e)?.range ?? 0);
   if (d.melee || d.air || def(t.kind).air) return r;
   const high = g.map.high;
   return onLayer(g, high, e.x, e.y) && !onLayer(g, high, t.px, t.py) ? r + RULES.highRange : r;
@@ -1600,7 +1613,7 @@ function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 || t.camp > 0 ? 100 : d.vs[td.cls]!)) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
   // And a hero helps its own army, while it is near.
-  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg, SK.offence);
+  const up = (d.building ? 100 : 100 + g.players[by.owner]!.weapons * RULES.weaponStep) + boost(g, by.owner, by.kind).dmg + aura(g, by, RULES.auraDmg, SK.offence) + (known(g, by)?.dmg ?? 0);
   const down = (td.building ? 100 : 100 - g.players[t.owner]!.armour * RULES.armourStep) - boost(g, t.owner, t.kind).taken - aura(g, t, RULES.auraTaken, SK.defence);
   if (up === 100 && down === 100 && share === 100) return hit;
   // Splash is rounded down for each unit caught in it, so who stands where in the blast decides nothing else.

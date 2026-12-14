@@ -1,14 +1,14 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { REALM, SKILL_SAYS, TB, heroCard, howMany, people } from '../../realm/data';
+import { REALM, SKILL_SAYS, TB, classOf, heroCard, howMany, people } from '../../realm/data';
 import { buildBlock, hireBlock, type Forecast } from '../../realm/day';
-import { income, mpOf, offer, picksWaiting, skillOf } from '../../realm/state';
+import { income, mpOf, offer, picksWaiting, skillOf, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K } from '../../sim/types';
-import { INK, bannerOf, creatureFrame, paintCreature } from './art';
+import { INK, bannerOf, creatureFrame, paintCreature, paintPortrait } from './art';
 import { survivors } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
@@ -112,6 +112,21 @@ export function creatureIcon(kind: number, owner: number): string {
   return url;
 }
 
+/** A hero's portrait for a panel: its class's dress, its side's colours, its own face. */
+export function portrait(who: number, owner: number): string {
+  const cls = classOf(who).spec - 1, key = `face:${cls}:${owner}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    const c = box.picture(144, 1.12, (p) => {
+      p.x.translate(0, -0.04);
+      paintPortrait(p, cls, owner);
+    }, INK, 'top', 2.6);
+    url = c.toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
 export function Army({ army, owner, words }: { army: readonly Stack[]; owner: number; words?: boolean }) {
   if (army.length === 0) return <span class="r-army empty">nobody</span>;
   return (
@@ -196,6 +211,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const planned = pv ? (pv.nights[pv.nights.length - 1]! > 0 ? h.mp : Math.max(0, h.mp - pv.spare)) : 0;
   const lead = h.with >= 0 ? m.g.heroes[h.with] : undefined;
   return (
+    <div class="r-hwrap">
     <button
       class={`r-hero ${on ? 'on' : ''} ${h.down ? 'down' : ''}`} aria-pressed={on} aria-label={`${m.name(h)}, level ${h.lvl}`}
       onClick={() => {
@@ -207,7 +223,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
         m.bump();
       }}
     >
-      <img class="r-face" src={creatureIcon(h.kind, h.owner)} alt="" />
+      <img class="r-face" src={portrait(h.who, h.owner)} alt="" />
       <span class="r-who">
         <b>{m.name(h)} <i>lvl {h.lvl}{lead && !h.down ? ` · with ${m.name(lead).replace(/^(Sir|Lady|Brother|Sister) /, '')}` : ''}</i></b>
         {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} />}
@@ -219,6 +235,44 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
         )}
       </span>
     </button>
+    {/* The face is a way in of its own: who this hero is, what it is known for, what it has learnt. */}
+    <button class="r-facebtn" aria-label={`About ${m.name(h)}`} onClick={() => { m.sheet.value = h.id; }} />
+    </div>
+  );
+}
+
+/** A hero, looked at closely: its face and title, what it is known for, how far it is to the next level, what it has learnt. */
+function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
+  const card = heroCard(m.g.sides[h.owner]!.people, h.owner, h.who), cls = classOf(h.who);
+  const need = REALM.levelXp * h.lvl, top = h.lvl >= REALM.levelMax;
+  const learnt = h.skills.map((n, sk) => ({ sk, n })).filter((s) => s.n > 0);
+  const close = () => { m.sheet.value = -1; };
+  return (
+    <div class="r-veil" onClick={close}>
+      <div class="r-card r-herosheet" role="dialog" aria-label={card.name} onClick={(e) => e.stopPropagation()}>
+        <div class="r-hhead">
+          <img class="r-bigface" src={portrait(h.who, h.owner)} alt="" />
+          <div class="r-hname">
+            <b class="r-title">{card.name}</b>
+            <span class="r-sub">{card.title} · {cls.name}, level {h.lvl}</span>
+            {top
+              ? <span class="r-sub">There is nothing more for {card.name} to learn.</span>
+              : <span class="r-xp" aria-label={`${h.xp} of ${need} experience to level ${h.lvl + 1}`}><i style={{ width: `${Math.min(100, Math.round((h.xp * 100) / need))}%` }} /><small>{h.xp} of {need} to level {h.lvl + 1}</small></span>}
+          </div>
+          <button class="r-btn r-x" aria-label="Back to the map" onClick={close}>✕</button>
+        </div>
+        <div class="r-known"><span class="r-lbl">Known for</span><span>{cls.known}</span></div>
+        <div class="r-learnt">
+          <span class="r-lbl">Has learnt</span>
+          {learnt.length === 0 && <span class="r-sub">Nothing yet. At each new level it picks one of two skills.</span>}
+          {learnt.map(({ sk, n }) => <span class="r-skill" key={sk}><b>{SKILLS[sk]!.name}{n > 1 ? ` ${n}` : ''}.</b> {SKILL_SAYS[sk]}{n > 1 ? `, ${n} times over` : ''}.</span>)}
+        </div>
+        <div class="r-home">
+          <span class="r-lbl">{h.down ? `Back on day ${h.down}` : 'Leads'}</span>
+          {!h.down && <Army army={h.army} owner={h.owner} />}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -310,7 +364,6 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const hero = inside.find((h) => h.id === whom) ?? inside.find((h) => h.id === m.sel.value) ?? inside[0];
   const to = hero && !stay ? 1 : 0;
   const builtToday = t.builtOn === g.day;
-  const nextHero = heroCard(t.people, m.me, g.heroes.filter((h) => h.owner === m.me).length);
   const hireWhy = hireBlock(g, t);
   const canHire = (t.built[TB.tavern] ?? 0) > 0 && g.heroes.filter((h) => h.owner === m.me).length < REALM.heroMax;
   return (
@@ -390,11 +443,18 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                   {h.army.length > 0 && <button class="r-btn" aria-label={inside.length > 1 ? `${m.name(h)} leaves them all` : undefined} onClick={() => { for (const st of [...h.army]) m.give({ t: 'shift', p: m.me, town: site.id, kind: st.kind, n: st.n, to: 0, hero: h.id }); }}>Leave them all</button>}
                 </div>
               ))}
-              {canHire && (
-                <button class="r-btn r-hire" disabled={!!hireWhy} onClick={() => m.give({ t: 'hire', p: m.me, town: site.id })}>
-                  Hire {nextHero.name}, {nextHero.title}: {REALM.heroPrice[g.heroes.filter((h) => h.owner === m.me).length]} gold{hireWhy && !hireWhy.startsWith('Needs') ? ` (${hireWhy.toLowerCase()})` : ''}
-                </button>
-              )}
+              {canHire && unhired(g, m.me).map((who) => {
+                const c = heroCard(t.people, m.me, who), price = REALM.heroPrice[g.heroes.filter((h) => h.owner === m.me).length];
+                return (
+                  <button key={who} class="r-btn r-hire" disabled={!!hireWhy} aria-label={`Hire ${c.name}, ${c.title}: ${price} gold`} onClick={() => m.give({ t: 'hire', p: m.me, town: site.id, who })}>
+                    <img class="r-face" src={portrait(who, m.me)} alt="" />
+                    <span class="r-rname">
+                      <b>Hire {c.name}: {price} gold{hireWhy && !hireWhy.startsWith('Needs') ? ` (${hireWhy.toLowerCase()})` : ''}</b>
+                      <small>{c.title}. {classOf(who).known}</small>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -542,6 +602,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
+      {m.sheet.value >= 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
       <div class="r-heroes">
         {phase === 'morning' && picked && !picked.down && (
           <div class="r-chips" role="group" aria-label={`Orders for ${m.name(picked)}`}>

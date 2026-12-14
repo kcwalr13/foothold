@@ -937,6 +937,23 @@ export const GUARDS: readonly (readonly { kind: Kind; ox: number; oy: number }[]
   ],
 ];
 
+/**
+ * What a leader is known for on the field. While it stands, those of its own company that it names fight by
+ * it: `dmg` percent harder, `range` further (in sub-units). The first is nothing; the rest are the Realm's
+ * classes in order (the Knight, the Ranger, the Healer, whose gift is for after the fight).
+ */
+export interface Spec {
+  kinds: readonly number[];
+  dmg: number;
+  range: number;
+}
+export const SPECS: readonly Spec[] = [
+  { kinds: [], dmg: 0, range: 0 },
+  { kinds: [K.Swordsman, K.Pikeman, K.Knight], dmg: 12, range: 0 },
+  { kinds: [K.Archer], dmg: 0, range: TILE },
+  { kinds: [], dmg: 0, range: 0 },
+];
+
 export const LEADERS: Partial<Record<number, { hp: number; dmg: number }>> = {
   [K.Captain]: { hp: 260, dmg: 7 },
   [K.Alpha]: { hp: 300, dmg: 8 },

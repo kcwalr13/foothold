@@ -1,7 +1,7 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { REALM, TB, people } from './data';
+import { REALM, TB, classOf, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
@@ -201,7 +201,7 @@ export function order(g: Realm, o: Order): string {
       const why = hireBlock(g, t);
       if (why) return why;
       side.gold -= REALM.heroPrice[heroesOf(g, o.p).length]!;
-      addHero(g, o.p, t);
+      addHero(g, o.p, t, whole(o.who) ? o.who : undefined);
       reveal(g);
       return '';
     }
@@ -238,12 +238,19 @@ const merged = (parts: readonly FightPart[]): Stack[] => {
   return out;
 };
 
-const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: [...h.skills] }, army: copyArmy(h.army) });
+const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: [...h.skills], who: h.who }, army: copyArmy(h.army) });
 
-/** Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they fall back. */
-function seatOfHeroes(g: Realm, heroes: readonly Hero[]): FightSeat {
+/**
+ * Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they
+ * fall back. `forge` is each side's blades and mail as they were when the tick began: a town that changes hands
+ * on a tick does not take its Smithy's work off soldiers who are fighting on that same tick somewhere else.
+ */
+function seatOfHeroes(g: Realm, heroes: readonly Hero[], forge?: readonly number[]): FightSeat {
   const first = heroes[0]!, parts = heroes.map(partOf);
-  return { owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts, arms: arms(g, first.owner), towers: 0, stance: first.stance, lead: parts[0]!.lead };
+  return {
+    owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts,
+    arms: forge ? forge[first.owner]! : arms(g, first.owner), towers: 0, stance: first.stance, lead: parts[0]!.lead,
+  };
 }
 
 const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), parts: [{ hero: -1, army: copyArmy(s.guards) }], arms: 0, towers: 0, stance: 0 });
@@ -299,8 +306,8 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
       if (!h) return;
       const left = out.parts[k]![i]!;
       if (out.winner === k) {
-        // First aid: some of this hero's fallen get up again.
-        const aid = 12 * skillOf(h, SK.firstAid);
+        // First aid, and a Healer's own gift: some of this hero's fallen get up again.
+        const aid = 12 * skillOf(h, SK.firstAid) + classOf(h.who).mend;
         if (aid > 0) for (const b of pt.army) {
           const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
           if (back > 0) {
@@ -508,6 +515,8 @@ export function runDay(g: Realm): DayLog {
     now.sort((a, b) => (b.h.with >= 0 ? 1 : 0) - (a.h.with >= 0 ? 1 : 0));
     const stood = new Map<number, number>();
     for (const h of g.heroes) if (!h.down) stood.set(h.y * w + h.x, (stood.get(h.y * w + h.x) ?? 0) | (1 << h.owner));
+    // Each side's blades and mail, as they are when the tick begins: every fight of the tick is fought by them.
+    const forge = g.sides.map((side) => arms(g, side.id));
     // Ground that both sides would step onto this tick is given to neither: they fight for it from where they
     // stand, a place and its guards included, and whoever is left goes on. (Whoever came first by some order
     // of the rules' own would otherwise fight the guards alone, and be met tired by the other.) A hero inside
@@ -544,7 +553,7 @@ export function runDay(g: Realm): DayLog {
       if (a.id >= b.id || a.owner === b.owner || a.down || b.down || done.has(a.id) || done.has(b.id) || drawn.has(a.id * 64 + b.id)) continue;
       if (((Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1) && !clash.has(a.id * 64 + b.id)) || inOwnTown(g, a) || inOwnTown(g, b)) continue;
       const A = heroesAt(g, a.owner, a.x, a.y), B = heroesAt(g, b.owner, b.x, b.y);
-      const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(seatOfHeroes(g, A), seatOfHeroes(g, B)) };
+      const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(seatOfHeroes(g, A, forge), seatOfHeroes(g, B, forge)) };
       const first = g.heroes[setup.seats[0]!.hero]!;
       const r = settle(g, setup, first.x, first.y, -1, log, tick);
       // Two that fought to no end leave each other be until tomorrow.
@@ -572,7 +581,7 @@ export function runDay(g: Realm): DayLog {
         const was = site.owner, t = townOf(g, site.id)!;
         const foe = seatOfTown(g, site);
         if (foe) {
-          const mine = seatOfHeroes(g, party);
+          const mine = seatOfHeroes(g, party, forge);
           const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, foe) };
           const k = setup.seats[0] === mine ? 0 : 1;
           const r = settle(g, setup, site.x, site.y, site.id, log, tick);
@@ -594,7 +603,7 @@ export function runDay(g: Realm): DayLog {
       // A place where one of the other side stands is not walked onto: they are next to each other, and fight.
       if (g.heroes.some((o) => o.down === 0 && o.owner !== h.owner && o.x === s.x && o.y === s.y)) continue;
       if (site.guards.length > 0) {
-        const mine = seatOfHeroes(g, party);
+        const mine = seatOfHeroes(g, party, forge);
         const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, seatOfGuards(site)) };
         const k = setup.seats[0] === mine ? 0 : 1;
         const r = settle(g, setup, site.x, site.y, site.id, log, tick);

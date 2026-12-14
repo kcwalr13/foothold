@@ -5,7 +5,7 @@ import { sfx } from '../sound';
 import { REALM, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
-import { createRealm, heroAt, heroesAt, siteAt } from '../../realm/state';
+import { createRealm, heroAt, heroesAt, sightOf, siteAt } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
@@ -87,6 +87,8 @@ export class RealmGame {
   /** The place whose card is open, or -1; the town whose sheet is open, or -1. */
   readonly info = signal(-1);
   readonly town = signal(-1);
+  /** The hero whose sheet is open (who it is, what it is known for, what it has learnt), or -1. */
+  readonly sheet = signal(-1);
   readonly report = signal<DayLog | null>(null);
   /** The fight being watched, if one is. */
   readonly battle = signal<FightReport | null>(null);
@@ -446,6 +448,7 @@ export class RealmGame {
     this.rival?.(this.g);
     this.town.value = -1;
     this.info.value = -1;
+    this.sheet.value = -1;
     this.syncShown();
     this.syncPlaces();
     this.follow = true;
@@ -521,12 +524,12 @@ export class RealmGame {
 
   /** Lifts the fog round your heroes where they are drawn, as they walk. */
   private liftFog(): void {
-    const { w, h } = this.g.map, r = REALM.heroSight;
+    const { w, h } = this.g.map;
     let changed = false;
     this.g.heroes.forEach((hero, i) => {
       const s = this.shown[i];
       if (hero.owner !== this.me || !s || s.gone) return;
-      const cx = Math.round(s.x), cy = Math.round(s.y);
+      const cx = Math.round(s.x), cy = Math.round(s.y), r = sightOf(hero);
       for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
         const dx = x - cx, dy = y - cy;
         if (dx * dx + dy * dy > r * r + r) continue;

@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { GUARDS, HALL_PAY, REALM, TB, people } from './data';
+import { GUARDS, HALL_PAY, REALM, TB, classOf, people } from './data';
 import { greywater } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -92,7 +92,7 @@ export function reveal(g: Realm): void {
   const { w, h } = g.map;
   for (const side of g.sides) {
     side.vis.fill(0);
-    for (const hero of g.heroes) if (hero.owner === side.id && hero.down === 0) mark(side, w, h, hero.x, hero.y, REALM.heroSight);
+    for (const hero of g.heroes) if (hero.owner === side.id && hero.down === 0) mark(side, w, h, hero.x, hero.y, sightOf(hero));
     for (const s of g.sites) {
       if (s.owner !== side.id || s.gone) continue;
       mark(side, w, h, s.x, s.y, s.kind === ST.Town ? REALM.townSight : s.kind === ST.Lookout ? REALM.lookoutSight : REALM.mineSight);
@@ -109,13 +109,23 @@ function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y:
   return h;
 }
 
-/** A side's next hero, standing in one of its towns. The first comes with a full retinue; the hired, with half of one. */
-export function addHero(g: Realm, owner: number, town: Town): Hero {
+/** Which of a side's three heroes are not yet in its service, in order. */
+export const unhired = (g: Realm, owner: number): number[] => [0, 1, 2].filter((who) => !g.heroes.some((h) => h.owner === owner && h.who === who));
+
+/**
+ * A side's next hero, standing in one of its towns: the one asked for if it is still to be had, or else the
+ * next in line. The first of a side comes with a full retinue; the hired, with half of one.
+ */
+export function addHero(g: Realm, owner: number, town: Town, want?: number): Hero {
   const side = g.sides[owner]!, s = g.sites[town.site]!;
-  const who = heroesOf(g, owner).length;
-  const army = people(side.people).retinue.map((st) => ({ kind: st.kind, n: who === 0 ? st.n : Math.max(1, Math.trunc(st.n / 2)) }));
+  const free = unhired(g, owner), first = heroesOf(g, owner).length === 0;
+  const who = want !== undefined && free.includes(want) ? want : free[0] ?? heroesOf(g, owner).length;
+  const army = people(side.people).retinue.map((st) => ({ kind: st.kind, n: first ? st.n : Math.max(1, Math.trunc(st.n / 2)) }));
   return newHero(g, owner, side.people, who, s.x, s.y, army);
 }
+
+/** How far a hero sees on the road, in tiles: a Ranger further. */
+export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight;
 
 /** A new game: each side in its town with a hero, a week's swordsmen waiting, and the country under fog. */
 export function createRealm(seed: number, map: RealmMap = greywater(), peoples: readonly Faction[] = ['knight', 'knight']): Realm {

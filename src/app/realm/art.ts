@@ -41,7 +41,9 @@ interface Person {
   legs?: string;
   hat?: 'helm' | 'hood' | 'kettle' | 'hair' | 'bare' | 'crown';
   hatC?: string;
-  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'none';
+  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'none';
+  /** A plume on a helm, in this colour. */
+  plume?: string;
   shield?: Banner;
   cape?: string;
   /** How stout: 1 is a man. */
@@ -88,6 +90,7 @@ function person(p: Pen, o: Person): void {
     const hc = o.hatC ?? STEEL;
     switch (o.hat ?? 'hair') {
       case 'helm':
+        if (o.plume) p.s(o.plume, [0.0, -0.84, -0.06, -1.0, -0.22, -0.98, -0.26, -0.8, -0.12, -0.86]);
         p.s(hc, [-0.1, -0.68, -0.1, -0.82, 0.015, -0.84, 0.13, -0.82, 0.125, -0.7, 0.02, -0.73]);
         p.l(STEEL_D, 0.03, [0.1, -0.74, 0.1, -0.64]);
         break;
@@ -130,6 +133,14 @@ function person(p: Pen, o: Person): void {
         p.o(skin, 0.13, -0.44, 0.04);
         break;
       }
+      case 'staff':
+        // A healer's staff: a long pole with a gilt head.
+        p.l(WOOD, 0.035, [0.2, -0.08, 0.2, -0.98]);
+        p.o(GOLD, 0.2, -1.02, 0.06);
+        p.o('#fff3c4', 0.185, -1.035, 0.022);
+        p.l(o.tunicD, 0.075, [0.03, -0.53, 0.19, -0.5]);
+        p.o(skin, 0.2, -0.5, 0.04);
+        break;
       case 'lance':
         p.l(WOOD, 0.035, [-0.2, -0.38, 0.62, -0.62]);
         p.p(STEEL, [0.6, -0.65, 0.6, -0.58, 0.74, -0.655]);
@@ -289,6 +300,112 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
  * A creature's picture for a panel: how far from the middle to frame it, and how far down to move its feet
  * so that it sits in the middle of the frame.
  */
+/**
+ * A hero as it rides the map and the battlefield, by its class: a Knight in a plumed helm with a sword, a
+ * Ranger hooded on a bay with a bow, a Healer cowled on a grey with a staff. `cls` is 0, 1 or 2.
+ */
+export function paintHero(p: Pen, cls: number, team: Banner, pose = 0): void {
+  const rival = team === BANNERS[1];
+  switch (cls) {
+    case 1:
+      beast(p, { kind: 'horse', coat: rival ? '#5a4030' : '#b07c4c', coatD: rival ? '#36261b' : '#7c5431', high: 0.54, long: 0.33, deep: 0.16, pose, cloth: team, s: 1.12 });
+      person(p, { tunic: '#6f8a4a', tunicD: '#4d6433', hat: 'hood', hatC: '#4d6433', weapon: 'bow', cape: team.main, seat: 0.48, s: 1.1 });
+      break;
+    case 2:
+      beast(p, { kind: 'horse', coat: rival ? '#7b736a' : '#d9d3c6', coatD: rival ? '#544e47' : '#a9a294', high: 0.52, long: 0.32, deep: 0.16, pose, cloth: team, s: 1.1 });
+      person(p, { tunic: '#f0e8d2', tunicD: '#cdc2a4', hat: 'hood', hatC: '#f0e8d2', weapon: 'staff', cape: team.main, seat: 0.47, s: 1.08, legs: '#cdc2a4' });
+      break;
+    default:
+      beast(p, { kind: 'horse', coat: rival ? '#3a332e' : '#ece6da', coatD: rival ? '#201c19' : '#b9b1a2', high: 0.54, long: 0.33, deep: 0.16, pose, cloth: team, s: 1.12 });
+      person(p, { tunic: STEEL, tunicD: STEEL_D, hat: 'helm', plume: team.main, weapon: 'sword', cape: team.main, seat: 0.48, s: 1.1, legs: STEEL_D });
+  }
+}
+
+/** What marks one hero's face from another's of its class: yours and the rival's are different people. */
+const FACES: readonly { skin: string; hair: string; long: boolean; beard: boolean }[] = [
+  /* Sir Aldric    */ { skin: '#e8b98f', hair: '#8a5a34', long: false, beard: true },
+  /* Maren         */ { skin: '#e3ad84', hair: '#b5552d', long: true, beard: false },
+  /* Brother Osric */ { skin: '#d9a57c', hair: '#6b5a4a', long: false, beard: false },
+  /* Lady Isolde   */ { skin: '#efc7a4', hair: '#2e2620', long: true, beard: false },
+  /* Corwin        */ { skin: '#c99670', hair: '#3a2a1c', long: false, beard: true },
+  /* Sister Edda   */ { skin: '#edc3a0', hair: '#c9b27a', long: true, beard: false },
+];
+
+/**
+ * A hero's portrait: head and shoulders, in a square two units across about (0, 0). The class gives the dress
+ * (helm and gorget, hood and quiver, cowl and staff), the side its colours, and `FACES` the face under it.
+ */
+export function paintPortrait(p: Pen, cls: number, owner: number): void {
+  const team = bannerOf(owner), f = FACES[(owner === 0 ? 0 : 3) + (((cls % 3) + 3) % 3)]!;
+  const shade = 'rgba(58, 42, 28, 0.22)';
+  // Long hair falls behind the shoulders.
+  if (f.long && cls !== 0) p.s(f.hair, [-0.46, -0.3, -0.5, 0.5, -0.2, 0.62, 0.3, 0.6, 0.5, 0.45, 0.44, -0.3]);
+  if (cls === 1) {
+    // A quiver over the far shoulder.
+    p.b(LEATHER, 0.56, 0.3, 0.2, 0.62, 0.05, 0.3);
+    for (const dx of [-0.05, 0.03, 0.11]) p.l(BONE, 0.03, [0.62 + dx, 0.02, 0.7 + dx, -0.22]);
+    p.p(team.main, [0.6, -0.2, 0.68, -0.34, 0.73, -0.2]);
+  }
+  if (cls === 2) {
+    // The staff, held upright beside the face.
+    p.l(WOOD, 0.07, [0.72, 1.0, 0.72, -0.62]);
+    p.o(GOLD, 0.72, -0.7, 0.13);
+    p.o('#fff3c4', 0.69, -0.73, 0.05);
+  }
+  // Shoulders.
+  const cloth = cls === 0 ? STEEL : cls === 1 ? '#6f8a4a' : '#f0e8d2', clothD = cls === 0 ? STEEL_D : cls === 1 ? '#4d6433' : '#cdc2a4';
+  p.s(cloth, [-0.92, 1.1, -0.86, 0.5, -0.3, 0.3, 0.3, 0.3, 0.86, 0.5, 0.92, 1.1]);
+  p.s(clothD, [0.3, 0.34, 0.86, 0.52, 0.92, 1.1, 0.5, 1.1]);
+  // A tabard or a cloak in the side's colours.
+  if (cls === 0) {
+    p.s(team.main, [-0.3, 0.34, 0.3, 0.34, 0.36, 1.1, -0.36, 1.1]);
+    p.o(GOLD, 0, 0.72, 0.1);
+    p.b(STEEL_D, 0, 0.36, 0.66, 0.12, 0.05);
+  } else {
+    p.s(team.main, [-0.9, 1.1, -0.84, 0.52, -0.4, 0.34, -0.2, 0.6, -0.3, 1.1]);
+    p.o(GOLD, -0.3, 0.46, 0.07);
+  }
+  // Neck and head.
+  p.b(f.skin, 0, 0.26, 0.3, 0.26, 0.06);
+  p.o(shade, 0.02, 0.3, 0.15, 0.06);
+  p.o(f.skin, 0, -0.12, 0.36, 0.42);
+  p.o(f.skin, -0.36, -0.08, 0.06, 0.1);
+  // Hair, or what covers it.
+  if (cls === 0) {
+    // An open helm with a plume and cheek pieces; a lady's hair shows under it.
+    if (f.long) p.s(f.hair, [-0.42, -0.2, -0.5, 0.42, -0.3, 0.5, -0.26, 0.0]);
+    p.s(team.main, [0.0, -0.62, -0.1, -0.98, -0.5, -0.94, -0.62, -0.5, -0.3, -0.66]);
+    p.s(STEEL, [-0.42, -0.12, -0.44, -0.5, -0.2, -0.64, 0.2, -0.64, 0.44, -0.5, 0.42, -0.12, 0.3, -0.34, -0.3, -0.34]);
+    p.b(STEEL_D, 0, -0.33, 0.8, 0.07, 0.03);
+    p.b(STEEL, 0.02, -0.16, 0.07, 0.3, 0.03);
+    p.p(STEEL, [-0.42, -0.14, -0.4, 0.2, -0.28, 0.1, -0.3, -0.14]);
+    p.p(STEEL_D, [0.42, -0.14, 0.4, 0.2, 0.28, 0.1, 0.3, -0.14]);
+  } else if (cls === 1) {
+    // A hood, back off the brow.
+    p.s('#4d6433', [-0.46, 0.2, -0.52, -0.4, -0.2, -0.7, 0.24, -0.68, 0.5, -0.38, 0.46, 0.2, 0.36, -0.26, 0.0, -0.44, -0.36, -0.26]);
+    p.s(f.hair, [-0.34, -0.2, -0.3, -0.42, 0.0, -0.5, 0.3, -0.42, 0.34, -0.2, 0.1, -0.34, -0.12, -0.34]);
+  } else {
+    // A cowl; a brother's tonsure or a sister's veil under it.
+    p.s('#f0e8d2', [-0.5, 0.3, -0.56, -0.36, -0.22, -0.72, 0.24, -0.7, 0.54, -0.34, 0.5, 0.3, 0.38, -0.24, 0.0, -0.46, -0.38, -0.24]);
+    if (f.long) p.s('#fbf6e8', [-0.36, -0.2, -0.3, -0.46, 0.0, -0.52, 0.3, -0.46, 0.36, -0.2, 0.16, -0.36, -0.16, -0.36]);
+    else p.s(f.hair, [-0.33, -0.22, -0.28, -0.4, 0.0, -0.46, 0.28, -0.4, 0.33, -0.22, 0.1, -0.33, -0.1, -0.33]);
+  }
+  // The face: brows, eyes, nose, mouth, and a beard where there is one.
+  p.l(f.hair, 0.04, [-0.22, -0.2, -0.08, -0.22]);
+  p.l(f.hair, 0.04, [0.08, -0.22, 0.22, -0.2]);
+  p.o(INK, -0.14, -0.1, 0.035, 0.045);
+  p.o(INK, 0.14, -0.1, 0.035, 0.045);
+  p.l(shade, 0.035, [0.02, -0.08, 0.05, 0.06, -0.02, 0.07]);
+  if (f.beard) {
+    p.s(f.hair, [-0.33, 0.0, -0.3, 0.26, 0.0, 0.4, 0.3, 0.26, 0.33, 0.0, 0.16, 0.12, 0.0, 0.08, -0.16, 0.12]);
+    p.l(INK, 0.03, [-0.08, 0.17, 0.08, 0.17]);
+  } else {
+    p.l('#a8523f', 0.04, [-0.09, 0.17, 0.0, 0.19, 0.09, 0.17]);
+    p.o('rgba(214, 110, 90, 0.35)', -0.22, 0.06, 0.07, 0.05);
+    p.o('rgba(214, 110, 90, 0.35)', 0.22, 0.06, 0.07, 0.05);
+  }
+}
+
 export function creatureFrame(kind: number): readonly [number, number] {
   switch (kind) {
     case K.Dragon: return [1.5, 0.95];

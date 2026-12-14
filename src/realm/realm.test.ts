@@ -5,11 +5,11 @@ import { step } from '../sim/step';
 import { def } from '../sim/data';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
-import { REALM, people } from './data';
+import { REALM, classOf, heroCard, people } from './data';
 import { forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, picksWaiting, townsOf } from './state';
+import { createRealm, hashRealm, heroesOf, income, picksWaiting, sightOf, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -332,6 +332,77 @@ describe('who beats whom', () => {
   });
 });
 
+describe('heroes with character', () => {
+  const led = (who: number, army: [number, number][], lvl = 3): FightSeat => {
+    const stacks = army.map(([kind, n]) => ({ kind: kind as never, n }));
+    const lead = { kind: K.Champion, lvl, skills: [], who };
+    return { owner: who === 0 ? 0 : 1, hero: 0, people: 'knight', army: stacks, parts: [{ hero: 0, lead, army: stacks }], arms: 0, towers: 0, stance: 0, lead };
+  };
+  it('a side has a Knight, a Ranger and a Healer, and the Tavern hires whichever of them is asked for', () => {
+    const g = createRealm(7), t = townsOf(g, 0)[0]!;
+    expect(classOf(g.heroes[0]!.who).key).toBe('knight');
+    expect(classOf(g.heroes[1]!.who).key).toBe('knight');
+    g.sides[0]!.gold = 9000;
+    order(g, { t: 'build', p: 0, town: t.site, b: 8 });
+    expect(unhired(g, 0)).toEqual([1, 2]);
+    // The Healer is asked for first, though the Ranger is next in line.
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
+    const healer = heroesOf(g, 0)[1]!;
+    expect(classOf(healer.who).key).toBe('healer');
+    expect(heroCard('knight', 0, healer.who).name).toBe('Brother Osric');
+    // Nobody is hired twice: asked for again, the one still to be had comes.
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
+    expect(heroesOf(g, 0).map((h) => h.who)).toEqual([0, 2, 1]);
+    expect(unhired(g, 0)).toEqual([]);
+    expect(order(g, { t: 'hire', p: 0, town: t.site })).toBe('Three heroes at most');
+    // A Ranger sees further on the road.
+    const ranger = heroesOf(g, 0)[2]!;
+    expect(sightOf(ranger)).toBe(sightOf(g.heroes[0]!) + 2);
+  });
+  it('the Knight is known for blades: the same soldiers hit harder under a Knight than under a Healer', () => {
+    const blades: [number, number][] = [[K.Swordsman, 14], [K.Pikeman, 6]];
+    const a = fought({ seed: 1, seats: [led(0, blades), led(2, blades)] });
+    expect(a.winner).toBe(0);
+    // Turned round, the Knight still wins: it is the banner, not the end of the field.
+    const b = fought({ seed: 1, seats: [led(2, blades), led(0, blades)] });
+    expect(b.winner).toBe(1);
+    expect(b.after[1]).toEqual(a.after[0]);
+  });
+  it('the Ranger is known for the bow: Archers under a Ranger outshoot the same Archers under a Knight', () => {
+    const bows: [number, number][] = [[K.Archer, 16]];
+    const r = fought({ seed: 1, seats: [led(1, bows), led(0, bows)] });
+    expect(r.winner).toBe(0);
+    expect(r.after[0]![0]!.n).toBeGreaterThan(4);
+    // The bow is all the Ranger is known for: its Swordsmen are Swordsmen.
+    const plain = fought({ seed: 1, seats: [led(1, [[K.Swordsman, 12]]), led(2, [[K.Swordsman, 12]])] });
+    expect(plain.winner).toBeLessThan(0);
+  });
+  it('the Healer is known for the morning after: one in five of its fallen get up again', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    g.sides[0]!.seen.fill(1);
+    h.who = 2;
+    h.army = [{ kind: K.Swordsman, n: 30 }, { kind: K.Archer, n: 14 }, { kind: K.Pikeman, n: 10 }];
+    const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 2)!;
+    h.x = den.x - 1;
+    h.y = den.y;
+    order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+    const fight = runDay(g).events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight' && fight.fight.winner).toBe(0);
+    if (!fight || fight.t !== 'fight') return;
+    const f = fight.fight, had = f.setup.seats[0]!.army;
+    let fell = 0, due = 0;
+    for (const st of had) {
+      const mended = f.mended.find((m) => m.kind === st.kind)?.n ?? 0;
+      const lost = st.n - ((f.after[0]!.find((a) => a.kind === st.kind)?.n ?? 0) - mended);
+      fell += lost;
+      due += Math.trunc((lost * 20) / 100);
+    }
+    expect(fell).toBeGreaterThanOrEqual(5);
+    expect(f.mended.reduce((n, st) => n + st.n, 0)).toBe(due);
+    expect(due).toBeGreaterThan(0);
+  });
+});
+
 describe('fights and the rival', () => {
   it('stages a fight the same way twice: what the screen replays is what the rules fought', () => {
     const g = createRealm(7);
@@ -389,6 +460,32 @@ describe('fights and the rival', () => {
     expect(b.down > 0).toBe(a.down > 0);
     expect(b.army).toEqual(a.army);
     expect(bridge.gone).toBe(false);
+  });
+  it('two rivals that storm each other\'s towns on the same tick fight the same fight: neither loses its Smithy\'s work first', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    g.sides[1]!.seen.fill(1);
+    const [a, b] = g.heroes as [Hero, Hero];
+    for (const t of g.towns) {
+      t.built[9] = 1;
+      t.garrison = [{ kind: K.Swordsman, n: 10 }, { kind: K.Archer, n: 6 }];
+    }
+    const home = g.sites[townsOf(g, 0)[0]!.site]!, away = g.sites[townsOf(g, 1)[0]!.site]!;
+    for (const h of [a, b]) h.army = [{ kind: K.Swordsman, n: 16 }, { kind: K.Archer, n: 10 }];
+    a.x = away.x - 1;
+    a.y = away.y;
+    b.x = home.x + 1;
+    b.y = home.y;
+    order(g, { t: 'go', p: 0, hero: a.id, x: away.x, y: away.y });
+    order(g, { t: 'go', p: 1, hero: b.id, x: home.x, y: home.y });
+    const fights = runDay(g).events.flatMap((e) => (e.t === 'fight' ? [e.fight] : []));
+    expect(fights.length).toBe(2);
+    const [first, second] = fights as [typeof fights[0], typeof fights[0]];
+    // One is the other turned round: as long, and with as many left to whoever won it.
+    expect(second.ticks).toBe(first.ticks);
+    expect(second.winner).toBe(1 - first.winner);
+    expect(second.after[second.winner]).toEqual(first.after[first.winner]);
+    expect(b.army).toEqual(a.army);
   });
   it('a town with nobody home is taken by walking in, and a side with no town has lost', () => {
     const g = createRealm(7);

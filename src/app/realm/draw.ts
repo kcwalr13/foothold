@@ -1,11 +1,12 @@
 // Draws the Realm: the painted ground, everything that stands on it sorted so that nearer things overlap
 // further ones, the light of the hour, and parchment over country nobody has seen.
+import { classOf } from '../../realm/data';
 import { speck } from '../../realm/map';
 import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/types';
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintChest, paintCreature, paintDen, paintFir, paintLookout, paintMine,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintChest, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
   paintPeak, paintRock, paintTown, paintTree, type Banner,
 } from './art';
 import type { RealmGame } from './game';
@@ -243,7 +244,8 @@ export class RealmRenderer {
       x.lineWidth = 0.07 * z;
       x.stroke();
     }
-    const sp = this.sprite(`c${K.Champion}t${h.owner}p${pose}`, creatureHalf(K.Champion), (p) => paintCreature(p, K.Champion, team, pose));
+    const cls = classOf(h.who).spec - 1;
+    const sp = this.sprite(`h${cls}t${h.owner}p${pose}`, creatureHalf(K.Champion), (p) => paintHero(p, cls, team, pose));
     this.stand(sp, px, py - bob * z, s.face, HERO_SCALE);
     // Its banner, on a pole at its back.
     const bx = px - s.face * 0.34 * HERO_SCALE * z, by = py - (0.72 * HERO_SCALE + bob) * z;

@@ -4,7 +4,7 @@ import { SK, worth } from '../sim/data';
 import { createBattle, groupsOf, survivors, type BattleSide } from '../sim/battle';
 import type { Game } from '../sim/state';
 import { step } from '../sim/step';
-import { REALM } from './data';
+import { REALM, classOf } from './data';
 import { copyArmy, worthOf } from './state';
 import type { FightSeat, FightSetup, Stack } from './types';
 
@@ -14,7 +14,10 @@ function sideOf(s: FightSeat): BattleSide {
     // On a battlefield a hero's Offence, Defence and Vitality count. The rest of what it knows is for the road.
     parts: s.parts.map((pt) => ({
       army: pt.army,
-      hero: pt.lead ? { kind: pt.lead.kind, lvl: pt.lead.lvl, skills: [pt.lead.skills[SK.offence] ?? 0, pt.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, pt.lead.skills[SK.vitality] ?? 0] } : undefined,
+      hero: pt.lead ? {
+        kind: pt.lead.kind, lvl: pt.lead.lvl, spec: pt.lead.who === undefined ? 0 : classOf(pt.lead.who).spec,
+        skills: [pt.lead.skills[SK.offence] ?? 0, pt.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, pt.lead.skills[SK.vitality] ?? 0],
+      } : undefined,
     })),
   };
 }

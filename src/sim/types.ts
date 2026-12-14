@@ -243,6 +243,8 @@ export interface Entity {
   riled: number;
   /** A Classic hero's skills: how many times it has picked each (`SKILLS` in data.ts). Empty for everything else. */
   skills: number[];
+  /** What a leader is known for: which of `SPECS` its own company fights by while it stands. 0 for none, and for everything else. */
+  spec: number;
 }
 
 /** A Classic hero that has fallen, waiting to come back at a Headquarters. */

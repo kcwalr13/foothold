@@ -8,7 +8,7 @@ import { stage } from '../../realm/fight';
 import { BIO, type FightReport } from '../../realm/types';
 import { sfx, type Voice } from '../sound';
 import { Pen, ToyBox, kick, type Sprite } from '../toys';
-import { INK, bannerOf, creatureHalf, paintCreature, type Banner } from './art';
+import { INK, bannerOf, creatureHalf, paintCreature, paintHero, type Banner } from './art';
 import { seeded } from './paint';
 
 interface Anim {
@@ -254,7 +254,10 @@ export class BattleShow {
       const px = sx(ex + lx), py = sy(ey + 0.35);
       this.shadow(px, py, dd.radius / TILE + 0.1);
       const wing = dd.air ? 1 + (Math.floor(now / 160 + e.id) % 2) : pose;
-      const sp = this.sprite(`c${e.kind}o${own}p${wing}`, creatureHalf(e.kind), (p) => paintCreature(p, e.kind, team, wing));
+      // A hero rides as its class does: the field knows it by what it is known for.
+      const sp = e.lead > 0 && e.spec > 0
+        ? this.sprite(`h${e.spec - 1}o${own}p${wing}`, creatureHalf(e.kind), (p) => paintHero(p, e.spec - 1, team, wing))
+        : this.sprite(`c${e.kind}o${own}p${wing}`, creatureHalf(e.kind), (p) => paintCreature(p, e.kind, team, wing));
       const bob = a.moving ? Math.abs(Math.sin((a.walked + moved * frac) * Math.PI * 3.4)) * 0.04 : 0;
       this.put(sp, px, py - (lift + bob) * z, a.face, big);
       if (e.lead > 0) {

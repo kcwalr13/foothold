@@ -1,3 +1,49 @@
+# Balance report: M7 · The Realm, heroes with character (Dec 14)
+
+The first build of gate 3: every hero has a face, a class, and one thing it is known for.
+
+| A side's heroes | Class | Known for | In numbers |
+|---|---|---|---|
+| Sir Aldric · Lady Isolde | Knight | Blades | Swordsmen, Pikemen and Knights under the banner hit 12% harder |
+| Maren · Corwin | Ranger | The bow, and a far eye | Archers under the banner shoot 1 tile further; sees 2 tiles further on the road |
+| Brother Osric · Sister Edda | Healer | The morning after | After a fight won, 20% of its own fallen get up again |
+
+Each holds for the hero's own company only, and on the field only while the hero stands. The Tavern now hires
+whichever of the two still to be had you ask for, so who comes second is a decision.
+
+What the numbers do, measured on the battlefield with level 3 heroes and the same soldiers on both sides:
+14 Swordsmen and 6 Pikemen under a Knight beat the same under a Healer; 16 Archers under a Ranger beat 16
+under a Knight with more than a quarter of them left; and a Ranger's Swordsmen are just Swordsmen (12 against
+12 under a Healer ends with nobody the winner). The Healer's fifth is on top of First aid's eighth a pick.
+
+| 12 games each | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy | 12 | 0 | 0 | 30 | 12 to 0, 30 days |
+| Easy against Normal | 0 | 12 | 0 | 30 | 0 to 12, 30 days |
+| Normal against Normal | 1 | 1 | 10 | 69 | 5 to 6, 1 unfinished |
+
+- **Normal still beats Easy every time, in the same number of days.** Both rivals lead a Knight, so what the
+  class adds is the same on both sides.
+- **The league found another place where the rules favoured whoever they looked at first, and it is fixed.**
+  With the classes in, two Normal rivals stayed each other's mirror image for thirty days, stormed each
+  other's towns on the same tick, and side 0 won 12 games of 12: the first assault to be looked at took the
+  town, and with it the Smithy whose blades and mail the other side's soldiers were fighting by at that very
+  moment, so the second assault was fought a level down. Every fight of a tick is now fought by what each side
+  had when the tick began, and a test holds two such assaults to being mirror images.
+- **Two Normal rivals no longer finish, and that row of the table has stopped measuring anything.** With that
+  fixed there is nothing left in the rules to tell the two ends of the map apart, and a rival's own taste (a
+  tenth either way on what a place is worth) is too faint to: they clear the same bridges on the same day,
+  fight each other to nobody's win, and then trade empty towns. Ten games of twelve are still doing it at day
+  70. I tried giving the taste a say in the day a rival marches (up to two days either way): no more games
+  finished, and Normal lost one in twelve to Easy, so it was not kept. Fairness between the ends is now held
+  by tests (mirrored orders day for day, a battle with seats swapped, contested ground, simultaneous
+  assaults). A league between equals will mean something again when rivals have plans of their own, which is
+  gate 4's work.
+
+Checks on this build: 38 unit tests (5 new: the three classes, hiring by name, the simultaneous assaults); 33
+runs on three phone-sized screens, the Tavern's choice and the hero's sheet among them; the same-realm check
+(a browser plays three whole games to Node's checksum) still holds with the classes in.
+
 # Balance report: M7 · The Realm, with the toy box taken out (Dec 13)
 
 Kyle passed the Realm's second gate on Dec 13, so Classic and Frenzy came out of the build, as he had decided.

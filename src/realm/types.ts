@@ -173,7 +173,8 @@ export type Order =
    * `hero` says which, when more than one of yours is in town (the first of them otherwise).
    */
   | { t: 'shift'; p: number; town: number; kind: number; n: number; to: number; hero?: number }
-  | { t: 'hire'; p: number; town: number }
+  /** Hire a hero at a town with a Tavern: `who` says which of those not yet hired (the next in line otherwise). */
+  | { t: 'hire'; p: number; town: number; who?: number }
   /** The hero takes the first (0) or second (1) of the two skills its next pick offers. */
   | { t: 'skill'; p: number; hero: number; pick: number }
   /** What the hero takes from the first chest it has waiting: gold (0) or experience (1). */
@@ -200,8 +201,8 @@ export type DayEvent =
 export interface FightPart {
   /** The hero's id, or -1. */
   hero: number;
-  /** The hero as the battlefield knows it. */
-  lead?: { kind: Kind; lvl: number; skills: number[] };
+  /** The hero as the battlefield knows it: `who` says which hero of its side it is, and so its class. */
+  lead?: { kind: Kind; lvl: number; skills: number[]; who?: number };
   army: Stack[];
 }
 
@@ -217,7 +218,7 @@ export interface FightSeat {
   /** The same people by company: heroes that stand together fight together, each leading its own. */
   parts: FightPart[];
   /** Its first hero as the battlefield knows it. */
-  lead?: { kind: Kind; lvl: number; skills: number[] };
+  lead?: { kind: Kind; lvl: number; skills: number[]; who?: number };
   /** Blades and mail, and a town's towers standing with it. */
   arms: number;
   towers: number;

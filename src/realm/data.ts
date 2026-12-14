@@ -127,6 +127,27 @@ export interface HeroCard {
   name: string;
   title: string;
 }
+
+/**
+ * A hero's class, and the one thing it is known for. `spec` is how the battlefield knows it (`SPECS` in the
+ * rules engine); `sight` is how much further it sees on the road, in tiles; `mend` is the share of its own
+ * fallen, in percent, that get up again after a fight it wins. A side's heroes are a Knight, a Ranger and a
+ * Healer, in that order (`classOf`).
+ */
+export interface HeroClass {
+  key: 'knight' | 'ranger' | 'healer';
+  name: string;
+  known: string;
+  spec: number;
+  sight: number;
+  mend: number;
+}
+export const CLASSES: readonly HeroClass[] = [
+  { key: 'knight', name: 'Knight', known: 'Swordsmen, Pikemen and Knights under this banner hit an eighth harder.', spec: 1, sight: 0, mend: 0 },
+  { key: 'ranger', name: 'Ranger', known: 'Archers under this banner shoot a tile further, and the Ranger sees two tiles further through the fog.', spec: 2, sight: 2, mend: 0 },
+  { key: 'healer', name: 'Healer', known: 'After a fight won, one in five of the fallen under this banner get up again.', spec: 3, sight: 0, mend: 20 },
+];
+export const classOf = (who: number): HeroClass => CLASSES[((who % 3) + 3) % 3]!;
 export const HEROES: Partial<Record<Faction, readonly HeroCard[]>> = {
   knight: [
     { name: 'Sir Aldric', title: 'Knight of the Vale' },
