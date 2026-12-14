@@ -1,3 +1,61 @@
+# Balance report: M7 · The Realm, treasure (Dec 14)
+
+The second build of gate 3: artifacts, the old graves they lie in, and a hero's four hands for them.
+
+| | Trinkets (two graves a side) | Treasures (one a side) | Relics (one a side) |
+|---|---|---|---|
+| What they are | Grinder's Whetstone, Oakheart Shield, Wayfarer's Boots, Brass Spyglass, Lucky Purse, Herbwife's Satchel | Sword of the Dawn, Dwarf-wrought Mail, Horn of the Marches, Banner of the Old Kingdom, Scholar's Lantern | Crown of the Old Kings, Heart of the Mountain |
+| What one is worth | One skill pick, or 2 tiles of sight, or 75 gold a morning | Two skill picks | Five picks (the Crown), or two and a crystal every morning (the Heart) |
+| Where | Alder Barrow, six tiles from town; the Frost Cairn, in the far corner of the snow | The Hollow Tomb, in a dell behind the south-western ridge with one pass in | The King's Barrow, on the river bank south of the Great Bridge |
+| Its guards, week 1 | 8 Goblins (worth 240); 10 Goblins and 5 Wolves (525) | 2 Ogres and 14 Goblins (1020) | 4 Ogres, 12 Brigands, 8 Wolves (2160): the Great Bridge's own |
+| When it can be had | Day 1 or 2, with the army a hero starts with | A fair fight for about 2400 of army (week 3), easy for 3400 | A fair fight for about 3450 (week 4) |
+
+Each tier is shuffled by the game's seed and dealt to its graves, so which trinket is at Alder Barrow changes
+from game to game (twelve seeds bury twelve different sets), and a grave and its twin across the river hold the
+same thing. Guards grow 12% a week like all wild things, so a relic left for week 5 costs more than one taken
+in week 4.
+
+An artifact is worth skill picks, and the rules read a hero's skills in one place, so nothing about the
+battlefield changed: the five pinned battles keep their checksums.
+
+| | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy, 72 games | 70 | 2 | 0 | 32 | 12 to 0 of 12, 30 days |
+| Easy against Normal, 72 games | 0 | 72 | 0 | 32 | 0 to 12 of 12, 30 days |
+| Normal against Normal, 12 games | 3 | 4 | 5 | 45 | 1 to 1, 10 unfinished |
+
+- **Twelve games were too few to see what the graves did to the rival, so this build's league is 72 a side.**
+  On the new map with both rivals told to leave the graves alone, Normal beat Easy 216 games of 216. With both
+  digging it lost between 3% and 9% of them, whichever way the digging was limited: at its usual daring (2
+  lost of 72), only where the fight looked easy (5 of 72), only what fitted in before its march (5 of 144),
+  only what was within a day (10 of 144) or two (12 of 144). Two things were going on. Easy got more out of an
+  artifact than Normal did, because Easy stays at home for four weeks and has the time to dig. And Normal's
+  own detours moved its whole timetable: in one game it lost it never flagged its second gold mine, and then
+  met the other hero on the first morning of a week, just after that hero's recruits had come in.
+- **So digging is now part of what a level is.** Easy leaves the old graves alone, which also leaves more for
+  whoever crosses the river. Normal digs with the daring it has for everything else (a fair fight is worth
+  taking, at seven tenths of its worth). That is the table above: 142 games of 144. Normal digging only where
+  the fight looked easy did no better (141, with two unfinished).
+- **The two games Normal lost.** In one its hero, the stronger of the two, left to flag a mine and march on
+  Thornwall while Easy's walked into Aldermere, in plain sight of the town for two days: a race it does not
+  know it is in. In the other it took a fair fight for the treasure early, was caught thin by Easy's hero on
+  day 19, and never got its crystal mine: it ended with 15,000 gold and nothing to build. A rival that turns
+  back for its own town, and one that counts what a fight leaves it with, belong to gate 4's sharper rival,
+  with the rest of what it does not do yet (stops, companies, a second hero).
+- **Two Normal rivals finish more often than they did** (7 games of 12, from 2): a grave is one more thing
+  for two mirror images to disagree about. It is still not a measure of anything.
+- **Both rulers now decide at dawn.** The lab used to ask side 0 for its orders and then side 1, on the same
+  realm, so side 1 could see what side 0 had recruited that morning if it could see the town; and the game
+  asked the rival after you had finished your morning, so it could see yours. Now each side's orders are
+  worked out on a copy of the realm as it stood at dawn (`dawnOrders`) and given together. Between Normal and
+  Easy it changed one game of 48 looked at, and that one by a day: they are seldom looking into each other's
+  towns on the morning it matters. Between two Normals it changed 9 games of 24, because those two are.
+- **Checks.** 43 unit tests (5 new: what is buried where; a grave taken and the boots that came out of it;
+  what each kind of artifact does, and that a beaten hero keeps its things; four hands, swapping, handing on,
+  leaving in a town; a realm kept by the last build waking onto the new map). 36 touch runs on three screens
+  (3 new: a grave's card, the fight, the hero's sheet, leaving and taking in town). The same-realm check
+  plays three whole games, graves and all, to Node's checksum.
+
 # Balance report: M7 · The Realm, heroes with character (Dec 14)
 
 The first build of gate 3: every hero has a face, a class, and one thing it is known for.

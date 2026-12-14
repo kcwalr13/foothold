@@ -2,12 +2,12 @@
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
 import { SK } from '../sim/data';
-import { TB, people } from '../realm/data';
-import { buildBlock, forecast, hireBlock, order } from '../realm/day';
+import { REALM, TB, people } from '../realm/data';
+import { buildBlock, forecast, hireBlock, order as carry } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { heroAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
-import { ST, type Hero, type Realm, type Site, type Town } from '../realm/types';
+import { cloneRealm, heroAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
+import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /** What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can. */
 const BUILD: readonly (readonly [number, number])[] = [
@@ -36,11 +36,38 @@ export interface BotLevel {
   build: readonly (readonly [number, number])[];
   /** It hires a second hero from this day on (0 for never). */
   second: number;
+  /** Whether it goes after what lies in old graves. Easy leaves them be: the more for whoever crosses the river. */
+  digs: boolean;
 }
 export const BOT_LEVELS: readonly BotLevel[] = [
-  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0 },
-  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0 },
+  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0, digs: false },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0, digs: true },
 ];
+
+/** Every order the opponent gives goes through here, so that `dawnOrders` can write them down. */
+let said: Order[] | null = null;
+function order(g: Realm, o: Order): string {
+  said?.push(o);
+  return carry(g, o);
+}
+
+/**
+ * What side `p` would order this morning, worked out on a copy of the realm as it stands now: the realm itself
+ * is not touched. Both rulers decide at dawn, and neither sees what the other does with its morning: the game
+ * asks for the rival's orders before the player has given any, and gives them when the morning ends; the lab
+ * asks for both sides' before giving either. (Asked in turn on the realm itself, whoever was asked second saw
+ * what the first had recruited that morning, and the first walked into a town that was fuller than it looked.)
+ */
+export function dawnOrders(g: Realm, p: number, level = 1, whim = 0): Order[] {
+  const out: Order[] = [];
+  said = out;
+  try {
+    realmBot(cloneRealm(g), p, level, whim);
+  } finally {
+    said = null;
+  }
+  return out;
+}
 
 /**
  * Gives side `p` its orders for the morning. `whim` is this opponent's own taste (0 for none): it leans a
@@ -187,6 +214,11 @@ function choose(
       case ST.Crystal: if (s.owner !== p) offerUp(s.x, s.y, 2400, guarded); break;
       case ST.Chest: offerUp(s.x, s.y, 350 + 350 * s.tier, guarded); break;
       case ST.Lookout: if (s.owner !== p) offerUp(s.x, s.y, 200, guarded); break;
+      // An artifact is worth a walk, to a hero with a hand free to carry it, but not an army: it digs only where
+      // the fight looks easy. (Taking a fair fight for a relic and then another for a bridge left it too thin to
+      // meet the other hero: it lost two games in twelve to Easy that way.)
+      // An artifact is worth a fight to a ruler who digs, if a hero has a hand free to carry it.
+      case ST.Barrow: if (L.digs && h.items.length < REALM.carry && s.items.length > 0) offerUp(s.x, s.y, 800 + 1000 * s.tier, guarded); break;
       // A crossing is worth opening once there is little left to take at home, and only for the leader.
       case ST.Den: if (leader) offerUp(s.x, s.y, 250 + 250 * s.tier + (g.day > 10 ? 600 : 0), true); break;
       case ST.Town:

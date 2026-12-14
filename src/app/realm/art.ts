@@ -571,6 +571,148 @@ export function paintDen(p: Pen): void {
 /** Where its fire burns. */
 export const DEN_FIRE: readonly [number, number] = [0.22, 0.03];
 
+/**
+ * A barrow: a turfed mound with a stone doorway, and the gleam of what lies inside until someone carries it off.
+ * The richer the grave the bigger the mound: a treasure's has a kerb of stones, a relic's has standing stones
+ * either side. `look` is the country it stands in (0 meadow, 1 snow, 2 heath); `open` once it is empty.
+ */
+export function paintBarrow(p: Pen, tier: number, look: number, open: boolean): void {
+  const turf = look === 1 ? '#dfe7ea' : look === 2 ? '#b9a25e' : '#7fae56', turfD = look === 1 ? '#b7c4cb' : look === 2 ? '#97813f' : '#5d8a3e';
+  const turfL = look === 1 ? '#f6fafb' : look === 2 ? '#d6c486' : '#a5cc74';
+  scaled(p, 1 + tier * 0.16, () => {
+    if (tier === 2) for (const [x, h] of [[-0.98, 0.52], [0.95, 0.62]] as [number, number][]) {
+      p.s(STONE_D, [x - 0.12, 0, x - 0.1, -h, x + 0.05, -h - 0.06, x + 0.12, 0]);
+      p.s(STONE_L, [x - 0.09, -0.04, x - 0.08, -h + 0.04, x, -h, x - 0.01, -0.04]);
+    }
+    p.s(turfD, [-0.86, 0, -0.62, -0.5, 0, -0.76, 0.62, -0.5, 0.86, 0]);
+    p.s(turf, [-0.8, 0, -0.58, -0.44, -0.05, -0.69, 0.46, -0.46, 0.6, 0]);
+    p.s(turfL, [-0.56, -0.36, -0.22, -0.6, 0.12, -0.57, -0.2, -0.44]);
+    if (tier > 0) for (const x of [-0.7, -0.52, 0.5, 0.68]) p.o(STONE, x, -0.02, 0.075, 0.055);
+    // The doorway: two uprights, a lintel, and the dark between them.
+    p.p(INK, [-0.18, 0.01, -0.18, -0.38, 0.18, -0.38, 0.18, 0.01]);
+    p.b(STONE, -0.23, -0.19, 0.12, 0.42, 0.025);
+    p.b(STONE_D, 0.23, -0.19, 0.12, 0.42, 0.025);
+    p.b(STONE_L, 0, -0.43, 0.66, 0.11, 0.03);
+    if (open) p.b(STONE_D, 0.5, 0.03, 0.34, 0.1, 0.025, 0.16);
+    else {
+      p.o(GOLD, 0, -0.11, 0.06);
+      p.o('#fff3b0', 0.012, -0.125, 0.026);
+    }
+  });
+}
+
+/**
+ * An artifact, by its key: a small picture about the point (0, 0), within half a tile each way, for a panel.
+ * Each is one plain thing that can be told from the others at the size of a fingernail.
+ */
+export function paintArtifact(p: Pen, key: string): void {
+  const turned = (a: number, fn: () => void) => {
+    p.x.save();
+    p.x.rotate(a);
+    fn();
+    p.x.restore();
+  };
+  switch (key) {
+    case 'whetstone':
+      p.b('#7f8891', 0, 0.1, 0.7, 0.3, 0.07, -0.22);
+      p.b('#b9c0c8', -0.02, 0.05, 0.56, 0.13, 0.05, -0.22);
+      p.p('#ffe27a', [0.24, -0.4, 0.29, -0.27, 0.42, -0.24, 0.3, -0.17, 0.33, -0.04, 0.23, -0.13, 0.11, -0.07, 0.17, -0.19, 0.07, -0.28, 0.2, -0.28]);
+      break;
+    case 'shield':
+      p.p(WOOD, [-0.34, -0.38, 0.34, -0.38, 0.34, 0.02, 0, 0.44, -0.34, 0.02]);
+      p.p('#a8744a', [-0.34, -0.38, 0, -0.38, 0, 0.44, -0.34, 0.02]);
+      p.l(STEEL, 0.06, [-0.34, -0.38, 0.34, -0.38, 0.34, 0.02, 0, 0.44, -0.34, 0.02, -0.34, -0.38]);
+      p.s('#5d8a3e', [0, -0.26, 0.16, -0.1, 0.1, 0.1, 0, 0.2, -0.1, 0.1, -0.16, -0.1]);
+      p.l('#a5cc74', 0.03, [0, -0.2, 0, 0.16]);
+      break;
+    case 'boots':
+      p.p('#f4f8fb', [-0.12, -0.02, -0.44, -0.24, -0.32, -0.02, -0.42, 0.06, -0.12, 0.12]);
+      p.p(LEATHER, [-0.14, -0.4, 0.14, -0.4, 0.14, 0.06, 0.42, 0.18, 0.42, 0.34, -0.14, 0.34]);
+      p.b('#a8744a', 0, -0.36, 0.34, 0.13, 0.03);
+      p.b(WOOD_D, 0.14, 0.38, 0.6, 0.08, 0.02);
+      p.l(GOLD, 0.035, [-0.1, -0.12, 0.1, -0.12]);
+      break;
+    case 'spyglass':
+      turned(-0.6, () => {
+        p.b(WOOD, -0.36, 0, 0.14, 0.15, 0.02);
+        p.b('#b8862f', -0.08, 0, 0.46, 0.14, 0.02);
+        p.b('#e3bd5c', 0.26, 0, 0.26, 0.2, 0.03);
+        p.o('#bfe9f5', 0.39, 0, 0.035, 0.09);
+      });
+      break;
+    case 'purse':
+      p.p('#a8744a', [-0.16, -0.16, -0.26, -0.42, 0, -0.32, 0.26, -0.42, 0.16, -0.16]);
+      p.s(LEATHER, [-0.3, 0.4, -0.4, 0.02, -0.16, -0.22, 0.16, -0.22, 0.4, 0.02, 0.3, 0.4]);
+      p.l(GOLD, 0.05, [-0.17, -0.19, 0.17, -0.19]);
+      p.o(GOLD, 0.02, 0.12, 0.12);
+      p.o('#ffe27a', 0, 0.1, 0.065);
+      break;
+    case 'satchel':
+      p.r(LEATHER, 0.06, 0, -0.14, 0.27, Math.PI, Math.PI * 2);
+      p.b('#6f8f4a', 0, 0.1, 0.7, 0.52, 0.1);
+      p.s('#57753a', [-0.36, -0.18, 0.36, -0.18, 0.32, 0.12, 0, 0.22, -0.32, 0.12]);
+      p.b(GOLD, 0, 0.16, 0.09, 0.11, 0.02);
+      p.s('#b7e08a', [0.12, -0.04, 0.28, -0.12, 0.24, 0.04]);
+      break;
+    case 'sword':
+      turned(0.62, () => {
+        p.p('#f4f1e4', [-0.06, 0.1, -0.06, -0.4, 0, -0.52, 0.06, -0.4, 0.06, 0.1]);
+        p.l('#ffd65c', 0.03, [0, -0.42, 0, 0.08]);
+        p.b(GOLD, 0, 0.13, 0.32, 0.075, 0.02);
+        p.b(LEATHER, 0, 0.26, 0.075, 0.2, 0.02);
+        p.o(GOLD, 0, 0.39, 0.06);
+      });
+      break;
+    case 'mail':
+      p.p(STEEL, [-0.2, -0.4, 0.2, -0.4, 0.44, -0.2, 0.34, 0.02, 0.23, -0.08, 0.25, 0.42, -0.25, 0.42, -0.23, -0.08, -0.34, 0.02, -0.44, -0.2]);
+      p.o(INK, 0, -0.4, 0.11, 0.06);
+      for (const y of [-0.18, -0.04, 0.1, 0.24]) p.l(STEEL_D, 0.022, [-0.22, y, 0.22, y]);
+      p.l(GOLD, 0.045, [-0.25, 0.4, 0.25, 0.4]);
+      break;
+    case 'horn':
+      p.r(BONE, 0.2, 0, -0.34, 0.46, 0.4, 2.62);
+      p.o(GOLD, 0.44, -0.17, 0.08, 0.15, 0.4);
+      p.o(GOLD, -0.4, -0.1, 0.055);
+      p.l(GOLD, 0.05, [0.17, -0.02, 0.26, 0.17]);
+      p.l(GOLD, 0.05, [-0.2, 0.0, -0.3, 0.16]);
+      break;
+    case 'banner':
+      p.l(WOOD_D, 0.055, [-0.3, 0.46, -0.3, -0.42]);
+      p.p('#7b3fa0', [-0.28, -0.4, 0.4, -0.34, 0.3, -0.1, 0.4, 0.14, -0.28, 0.12]);
+      p.p('#9a5cc0', [-0.28, -0.4, 0.4, -0.34, 0.33, -0.18, -0.28, -0.2]);
+      p.l(GOLD, 0.04, [-0.28, 0.12, 0.4, 0.14]);
+      p.p(GOLD, [-0.08, -0.02, -0.08, -0.2, -0.01, -0.12, 0.06, -0.22, 0.13, -0.12, 0.2, -0.2, 0.2, -0.02]);
+      p.o(GOLD, -0.3, -0.45, 0.055);
+      break;
+    case 'lantern':
+      p.r(STEEL_D, 0.04, 0, -0.39, 0.075);
+      p.p(WOOD_D, [-0.22, -0.2, 0, -0.34, 0.22, -0.2]);
+      p.b('#ffe27a', 0, 0.05, 0.36, 0.48, 0.04);
+      p.s('#ff9a3a', [0, 0.22, -0.09, 0.08, 0, -0.12, 0.09, 0.08]);
+      for (const x of [-0.18, 0.18]) p.l(WOOD_D, 0.04, [x, -0.2, x, 0.3]);
+      p.b(WOOD_D, 0, 0.33, 0.44, 0.09, 0.02);
+      break;
+    case 'crown':
+      p.p(GOLD, [-0.36, 0.1, -0.36, -0.3, -0.18, -0.06, 0, -0.38, 0.18, -0.06, 0.36, -0.3, 0.36, 0.1]);
+      p.b('#d9a92e', 0, 0.17, 0.72, 0.2, 0.03);
+      p.o('#d8443a', 0, 0.17, 0.065);
+      p.o('#3f72d8', -0.23, 0.17, 0.045);
+      p.o('#3fae6a', 0.23, 0.17, 0.045);
+      for (const [x, y] of [[-0.36, -0.3], [0, -0.38], [0.36, -0.3]] as [number, number][]) p.o('#fff3b0', x, y, 0.05);
+      break;
+    case 'heart':
+      p.p('#5cc8e6', [0, -0.46, 0.32, -0.14, 0.2, 0.38, -0.2, 0.38, -0.32, -0.14]);
+      p.p('#a5f0f7', [0, -0.46, 0.32, -0.14, 0, -0.02]);
+      p.p('#e3fbff', [0, -0.46, -0.32, -0.14, 0, -0.02]);
+      p.p('#3ea3c9', [-0.32, -0.14, 0, -0.02, -0.2, 0.38]);
+      p.o('#ff6a5c', 0, 0.12, 0.085);
+      p.o('#ffc2b8', -0.02, 0.1, 0.035);
+      break;
+    default:
+      p.o(GOLD, 0, 0, 0.3);
+  }
+}
+
 // ---------------------------------------------------------------- the country
 
 const LEAF: readonly (readonly [string, string, string])[] = [

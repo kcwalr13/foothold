@@ -1,7 +1,7 @@
 // The Realm's league: the opponent against itself, to see how long a game is and what happens in one.
 //   npx tsx lab/realm.ts [games] [levelA] [levelB] [--trace]
-import { realmBot } from '../src/ai/realm';
-import { runDay } from '../src/realm/day';
+import { dawnOrders } from '../src/ai/realm';
+import { order, runDay } from '../src/realm/day';
 import { createRealm, hashRealm, income, townsOf, worthOf } from '../src/realm/state';
 import { ST } from '../src/realm/types';
 
@@ -15,8 +15,8 @@ for (let i = first; i < first + games; i++) {
   const t0 = performance.now();
   let fights = 0;
   while (g.winner === -1 && g.day <= 70) {
-    realmBot(g, 0, la, 1000 + i);
-    realmBot(g, 1, lb, 2000 + i);
+    // Both decide at dawn, each without sight of the other's morning.
+    for (const o of [...dawnOrders(g, 0, la, 1000 + i), ...dawnOrders(g, 1, lb, 2000 + i)]) order(g, o);
     const log = runDay(g);
     fights += log.events.filter((e) => e.t === 'fight').length;
     if (trace && i === first) {

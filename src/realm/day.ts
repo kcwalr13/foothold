@@ -1,11 +1,11 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { REALM, TB, classOf, people } from './data';
+import { ARTIFACTS, REALM, TB, classOf, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, take, townOf, townsOf, worthOf,
+  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, worthOf,
 } from './state';
 import { ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
 
@@ -62,6 +62,27 @@ export function hireBlock(g: Realm, t: Town): string {
   if (have >= REALM.heroMax) return 'Three heroes at most';
   if (side.gold < REALM.heroPrice[have]!) return `Needs ${REALM.heroPrice[have]} gold`;
   return '';
+}
+
+/**
+ * Where a hero may leave an artifact, and take up one that lies: the place it stands on, if that is a town of
+ * its own side or a barrow that is open (its guards gone).
+ */
+export function lyingAt(g: Realm, h: Hero): Site | undefined {
+  const s = h.down ? undefined : siteAt(g, h.x, h.y);
+  if (!s) return undefined;
+  if (s.kind === ST.Town) return s.owner === h.owner ? s : undefined;
+  return s.kind === ST.Barrow && s.guards.length === 0 ? s : undefined;
+}
+
+/**
+ * A hero's march, worked out again when what it carries has changed in the morning: boots handed over go on
+ * the other hero's feet today.
+ */
+function refit(h: Hero): void {
+  const was = h.mpMax;
+  h.mpMax = mpOf(h);
+  h.mp = Math.max(0, h.mp + h.mpMax - was);
 }
 
 /** Gives an order. Returns '' if it was carried out, or why it was not. */
@@ -227,6 +248,42 @@ export function order(g: Realm, o: Order): string {
       } else learn(g, h, REALM.chestXp[tier]!);
       return '';
     }
+    case 'hand': {
+      const h = heroOf(o.hero), to = heroOf(o.to);
+      if (!h || h.down || !to || to.down || to.id === h.id) return 'No such hero';
+      if (!whole(o.slot) || ARTIFACTS[h.items[o.slot] ?? -1] === undefined) return 'Nothing to hand over';
+      if (to.x !== h.x || to.y !== h.y) return 'They must stand together';
+      if (to.items.length >= REALM.carry) return 'It carries all it can';
+      to.items.push(...h.items.splice(o.slot, 1));
+      refit(h);
+      refit(to);
+      reveal(g);
+      return '';
+    }
+    case 'drop': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      if (!whole(o.slot) || ARTIFACTS[h.items[o.slot] ?? -1] === undefined) return 'Nothing to leave';
+      const s = lyingAt(g, h);
+      if (!s) return 'Only in a town of yours, or an open barrow';
+      s.items.push(...h.items.splice(o.slot, 1));
+      refit(h);
+      reveal(g);
+      return '';
+    }
+    case 'pick': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      const s = lyingAt(g, h);
+      if (!s || !whole(o.i) || ARTIFACTS[s.items[o.i] ?? -1] === undefined) return 'Nothing lies here';
+      if (h.items.length >= REALM.carry) return 'It carries all it can';
+      h.items.push(...s.items.splice(o.i, 1));
+      // A barrow with nothing left in it is a hole in the ground.
+      if (s.kind === ST.Barrow && s.items.length === 0) s.gone = true;
+      refit(h);
+      reveal(g);
+      return '';
+    }
   }
 }
 
@@ -238,7 +295,8 @@ const merged = (parts: readonly FightPart[]): Stack[] => {
   return out;
 };
 
-const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: [...h.skills], who: h.who }, army: copyArmy(h.army) });
+// (What a hero carries counts on the battlefield as what it has learnt does.)
+const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), who: h.who }, army: copyArmy(h.army) });
 
 /**
  * Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they
@@ -627,6 +685,16 @@ export function runDay(g: Realm): DayLog {
         side.stats.gold += gold;
         side.stats.crystal += crystal;
         log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal });
+      } else if (site.kind === ST.Barrow) {
+        // What lies here goes to whoever of the party has room for it, the first of them first. What nobody
+        // can carry lies here still, and the barrow stands open for whoever comes with a free hand.
+        for (const q of party) while (q.down === 0 && site.items.length > 0 && q.items.length < REALM.carry) {
+          const item = site.items.shift()!;
+          q.items.push(item);
+          log.push({ t: 'found', tick, hero: q.id, site: site.id, item, last: site.items.length === 0 });
+        }
+        if (site.items.length === 0) site.gone = true;
+        else log.push({ t: 'full', tick, hero: h.id, site: site.id });
       } else if (site.owner !== h.owner) {
         const was = site.owner;
         site.owner = h.owner;

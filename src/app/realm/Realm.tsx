@@ -1,18 +1,18 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { REALM, SKILL_SAYS, TB, classOf, heroCard, howMany, people } from '../../realm/data';
-import { buildBlock, hireBlock, type Forecast } from '../../realm/day';
-import { income, mpOf, offer, picksWaiting, skillOf, unhired } from '../../realm/state';
+import { ARTIFACTS, REALM, SKILL_SAYS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
+import { buildBlock, hireBlock, lyingAt, type Forecast } from '../../realm/day';
+import { income, learntOf, mpOf, offer, picksWaiting, skillOf, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K } from '../../sim/types';
-import { INK, bannerOf, creatureFrame, paintCreature, paintPortrait } from './art';
+import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait } from './art';
 import { survivors } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
-import { realmBot } from '../../ai/realm';
+import { dawnOrders, realmBot } from '../../ai/realm';
 import { RealmGame, type PathView, type Stop } from './game';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
@@ -127,6 +127,30 @@ export function portrait(who: number, owner: number): string {
   return url;
 }
 
+/** An artifact's picture for a panel. */
+export function artifactIcon(id: number): string {
+  const key = `art:${id}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    url = box.picture(96, 0.6, (p) => paintArtifact(p, ARTIFACTS[id]?.key ?? ''), INK, 'top', 2.4).toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
+/** An artifact in a line: its picture, its name, what it does, and whatever can be done with it just now. */
+function Item({ id, children }: { id: number; children?: preact.ComponentChildren }) {
+  const a = ARTIFACTS[id];
+  if (!a) return null;
+  return (
+    <div class="r-item">
+      <img src={artifactIcon(id)} alt="" />
+      <span class="r-rname"><b>{a.name}</b><small>{TIER_NAMES[a.tier]}. {a.says}.</small></span>
+      {children}
+    </div>
+  );
+}
+
 export function Army({ army, owner, words }: { army: readonly Stack[]; owner: number; words?: boolean }) {
   if (army.length === 0) return <span class="r-army empty">nobody</span>;
   return (
@@ -148,6 +172,7 @@ const SITE_WORDS: Record<number, string> = {
   [ST.Chest]: 'Gold, or experience for the hero who opens it',
   [ST.Lookout]: 'A lookout: its flag shows you the country for a long way round',
   [ST.Den]: 'Wild things hold the crossing. Nobody passes while they stand',
+  [ST.Barrow]: 'An old grave. What lies in it is for the hero who gets to it',
 };
 
 const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
@@ -182,6 +207,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
       <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}</span>
+      {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
       {stop?.fight && <FightLines m={m} f={stop.fight} foe={s.owner} />}
       {pv && stop && <span class="r-eta">{eta(pv, stop)}</span>}
@@ -196,6 +222,7 @@ function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
     <div class="r-card r-site" role="status">
       <b class="r-title">{o ? `${m.name(o)}, level ${o.lvl}` : "The rival's hero"}</b>
       <span>The rival's hero. It will have moved by the time you get there: heroes that meet on the road fight.</span>
+      {o && o.items.length > 0 && <span class="r-guard">It carries <span class="r-carried" aria-label={o.items.map((id) => ARTIFACTS[id]?.name).join(', ')}>{o.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span> {o.items.map((id) => ARTIFACTS[id]?.name).join(', ')}</span>}
       <FightLines m={m} f={stop.fight!} foe={o ? o.owner : 1} />
       <span class="r-eta">{eta(pv, stop)}</span>
     </div>
@@ -227,6 +254,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
       <span class="r-who">
         <b>{m.name(h)} <i>lvl {h.lvl}{lead && !h.down ? ` · with ${m.name(lead).replace(/^(Sir|Lady|Brother|Sister) /, '')}` : ''}</i></b>
         {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} />}
+        {h.items.length > 0 && <span class="r-carried" aria-label={`Carries ${h.items.map((id) => ARTIFACTS[id]?.name).join(', ')}`}>{h.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span>}
         {!h.down && (
           <span class="r-mp" aria-label={pv ? `Today's march: ${Math.round((planned * 100) / full)}% of it is spoken for` : 'Movement left today'}>
             <i style={{ width: `${Math.round((h.mp * 100) / full)}%` }} />
@@ -247,6 +275,12 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const need = REALM.levelXp * h.lvl, top = h.lvl >= REALM.levelMax;
   const learnt = h.skills.map((n, sk) => ({ sk, n })).filter((s) => s.n > 0);
   const close = () => { m.sheet.value = -1; };
+  // What can be done with what it carries, this morning: handed to a hero of yours standing with it, left in a
+  // town of yours or an open barrow, and what lies there taken up.
+  const morning = m.phase.value === 'morning' && !h.down;
+  const here = morning ? lyingAt(m.g, h) : undefined;
+  const beside = morning ? m.mineOn(h.x, h.y).filter((q) => q.id !== h.id) : [];
+  const full = h.items.length >= REALM.carry;
   return (
     <div class="r-veil" onClick={close}>
       <div class="r-card r-herosheet" role="dialog" aria-label={card.name} onClick={(e) => e.stopPropagation()}>
@@ -262,6 +296,28 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
           <button class="r-btn r-x" aria-label="Back to the map" onClick={close}>✕</button>
         </div>
         <div class="r-known"><span class="r-lbl">Known for</span><span>{cls.known}</span></div>
+        <div class="r-learnt r-items">
+          <span class="r-lbl">Carries {h.items.length} of {REALM.carry}</span>
+          {h.items.length === 0 && <span class="r-sub">Nothing yet. Artifacts lie in old graves, behind whatever guards them.</span>}
+          {h.items.map((id, slot) => (
+            <Item key={`${slot}:${id}`} id={id}>
+              {beside.map((q) => (
+                <button key={q.id} class="r-btn" disabled={q.items.length >= REALM.carry} aria-label={`Hand the ${ARTIFACTS[id]!.name} to ${m.name(q)}`} onClick={() => m.give({ t: 'hand', p: m.me, hero: h.id, slot, to: q.id })}>To {m.name(q).replace(/^(Sir|Lady|Brother|Sister) /, '')}</button>
+              ))}
+              {here && <button class="r-btn" aria-label={`Leave the ${ARTIFACTS[id]!.name} ${here.kind === ST.Town ? `in ${here.name}` : 'here'}`} onClick={() => m.give({ t: 'drop', p: m.me, hero: h.id, slot })}>Leave {here.kind === ST.Town ? 'in town' : 'here'}</button>}
+            </Item>
+          ))}
+        </div>
+        {here && here.items.length > 0 && (
+          <div class="r-learnt r-items">
+            <span class="r-lbl">{here.kind === ST.Town ? `Kept in ${here.name}` : `Lying in ${here.name}`}</span>
+            {here.items.map((id, i) => (
+              <Item key={`${i}:${id}`} id={id}>
+                <button class="r-btn" disabled={full} aria-label={`Take the ${ARTIFACTS[id]!.name}${full ? ': it carries all it can' : ''}`} onClick={() => m.give({ t: 'pick', p: m.me, hero: h.id, i })}>Take</button>
+              </Item>
+            ))}
+          </div>
+        )}
         <div class="r-learnt">
           <span class="r-lbl">Has learnt</span>
           {learnt.length === 0 && <span class="r-sub">Nothing yet. At each new level it picks one of two skills.</span>}
@@ -298,7 +354,7 @@ function Picks({ m }: { m: RealmGame; rev: number }) {
       <b class="r-title">{m.name(h)} has a skill to learn</b>
       <div class="r-two">
         {[a, b].map((sk, i) => (
-          <button class="r-btn" key={sk} onClick={() => m.give({ t: 'skill', p: m.me, hero: h.id, pick: i })}><b>{SKILLS[sk]!.name}{skillOf(h, sk) > 0 ? ` ${skillOf(h, sk) + 1}` : ''}</b><small>{SKILL_SAYS[sk]}</small></button>
+          <button class="r-btn" key={sk} onClick={() => m.give({ t: 'skill', p: m.me, hero: h.id, pick: i })}><b>{SKILLS[sk]!.name}{learntOf(h, sk) > 0 ? ` ${learntOf(h, sk) + 1}` : ''}</b><small>{SKILL_SAYS[sk]}</small></button>
         ))}
       </div>
     </div>
@@ -436,6 +492,13 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                   </button>
                 )}
               </div>
+              {site.items.length > 0 && (
+                <div class="r-home">
+                  <span class="r-lbl">Kept here</span>
+                  <span class="r-carried" aria-label={`Kept here: ${site.items.map((id) => ARTIFACTS[id]?.name).join(', ')}`}>{site.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span>
+                  <small class="r-sub">A hero in town takes them up from its own sheet: tap its face.</small>
+                </div>
+              )}
               {inside.map((h) => (
                 <div class="r-home" key={h.id}>
                   <span class="r-lbl">With {m.name(h)}</span>
@@ -521,6 +584,8 @@ function line(m: RealmGame, e: DayEvent): string | null {
     case 'flag': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} raised your flag over ${g.sites[e.site]!.name}.` : e.was === m.me ? `You lost ${g.sites[e.site]!.name}.` : null;
     case 'chest': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} opened ${g.sites[e.site]!.name}.` : null;
     case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
+    case 'found': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name} in ${g.sites[e.site]!.name}.` : null;
+    case 'full': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} carries all it can: what lies in ${g.sites[e.site]!.name} lies there still.` : null;
     case 'level': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} reached level ${e.lvl}.` : null;
     case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
     case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;
@@ -689,8 +754,14 @@ export function RealmScreen({ seed, look, level, saved, onQuit }: { seed: number
       game.cam = { ...saved.cam };
       if (from.heroes[saved.sel]?.owner === game.me) game.sel.value = saved.sel;
     }
-    // The rival gives its orders as you end your morning: the same rules, through the same door.
-    if (!look) game.rival = (g) => realmBot(g, 1, game.level, game.whim);
+    // The rival decides at dawn and gives its orders as you end your morning: the same rules, through the same
+    // door, and without sight of what you did with the morning. (A realm put down in the middle of a morning
+    // kept what the rival had decided at that dawn.)
+    if (!look) {
+      game.rival = (g) => dawnOrders(g, 1, game.level, game.whim);
+      if (saved && from && Array.isArray(saved.plot)) game.plot = saved.plot;
+      else game.dawn();
+    }
     return game;
   });
   useEffect(() => {
@@ -704,7 +775,7 @@ export function RealmScreen({ seed, look, level, saved, onQuit }: { seed: number
     // not kept: picked up, it starts again from that morning.)
     const keep = () => {
       const ph = m.phase.value;
-      if (!m.look && (ph === 'morning' || ph === 'dusk')) saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit);
+      if (!m.look && (ph === 'morning' || ph === 'dusk')) saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit, ph === 'morning' ? m.plot : null);
     };
     const hide = () => { if (document.hidden) keep(); };
     const unsub = m.phase.subscribe((ph) => { if (ph === 'morning' || ph === 'dusk') keep(); else if (ph === 'over') clearRealm(); });

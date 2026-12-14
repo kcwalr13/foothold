@@ -186,6 +186,62 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   await p.screenshot({ path: info.outputPath('realm-company.png') });
 });
 
+test('the Realm: an old grave holds an artifact for the hero who gets to it, and its sheet is where it is carried and left', async ({ page: p }, info) => {
+  await realm(p);
+  // Alder Barrow lies west of the town, under parchment until someone has been near: here the map is known, and
+  // the hero has soldiers enough for the goblins that guard it.
+  const b = await ask<{ id: number; x: number; y: number }>(p, `(m) => {
+    const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    h.army = [{ kind: h.army[0].kind, n: 30 }];
+    m.cam.x = 7; m.cam.y = 17; m.cam.zoom = 30; m.clamp(); m.bump();
+    return { id: b.id, x: b.x, y: b.y };
+  }`);
+  await tapTile(p, b.x, b.y);
+  // The card says what lies in it before anyone fights for it.
+  const card = p.locator('.r-site');
+  await expect(card).toContainText('Alder Barrow');
+  await expect(card).toContainText('An old grave');
+  await expect(card).toContainText('A trinket.');
+  await expect(card).toContainText('Guarded by');
+  await expect(card).toContainText('There today');
+  await p.screenshot({ path: info.outputPath('realm-barrow.png') });
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  expect(await ask(p, `(m) => [m.g.heroes[0].items.length, m.g.sites[${b.id}].gone, m.gone[${b.id}], m.g.heroes[0].x, m.g.heroes[0].y]`)).toEqual([1, true, true, b.x, b.y]);
+  await expect(p.locator('.r-dusk')).toContainText('Sir Aldric found the');
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  // Its card shows what it carries, and its sheet says what that is. On the road there is nothing to do with it.
+  await expect(p.locator('.r-hero .r-carried img')).toHaveCount(1);
+  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
+  await expect(sheet).toContainText('Carries 1 of 4');
+  await expect(sheet.locator('.r-item')).toHaveCount(1);
+  await expect(sheet.locator('.r-item')).toContainText('A trinket.');
+  const what = (await sheet.locator('.r-item b').first().textContent())!;
+  await expect(sheet.getByRole('button', { name: `Leave the ${what} in Aldermere` })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  // Home again (by fiat: the walk is another test's business), it can be left in the town's keeping and taken up.
+  await ask(p, '(m) => { const h = m.g.heroes[0]; h.x = 8; h.y = 19; m.syncShown(); m.bump(); }');
+  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  await noSmallButtons(p);
+  await sheet.getByRole('button', { name: `Leave the ${what} in Aldermere` }).tap();
+  await expect(sheet).toContainText('Carries 0 of 4');
+  await expect(sheet).toContainText('Kept in Aldermere');
+  expect(await ask(p, '(m) => [m.g.heroes[0].items.length, m.g.sites[0].items.length]')).toEqual([0, 1]);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-kept.png') });
+  await sheet.getByRole('button', { name: `Take the ${what}` }).tap();
+  await expect(sheet).toContainText('Carries 1 of 4');
+  await expect(sheet).not.toContainText('Kept in Aldermere');
+  await p.screenshot({ path: info.outputPath('realm-carried.png') });
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  // The town's own sheet says when something is kept there.
+  await ask(p, "(m) => { m.give({ t: 'drop', p: 0, hero: 0, slot: 0 }); }");
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  await expect(p.getByRole('dialog', { name: 'Aldermere' })).toContainText('Kept here');
+});
+
 test('the Realm: the whole map can be looked over, drawn near and far with nothing going wrong', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

@@ -182,6 +182,15 @@ export function greywater(): RealmMap {
   d.site(ST.Lookout, 22, 17, 'Watch Knoll', 'Beacon Rise');
   d.site(ST.Den, 27, 9, 'the Upper Bridge', 'the Lower Bridge', 1, 4);
   d.site(ST.Den, 30, 19, 'the Great Bridge', 'the Great Bridge', 2, 6);
+  // Old graves, each with something in it worth a fight (new places go at the end of the list, so that a realm
+  // kept by an older build finds every place it knew where it was). One near home; one in the far corner of
+  // the snow; one in a hidden dell behind the south-western ridge, with one pass in; and a king's, on the bank
+  // of the Greywater within reach of the Great Bridge, for whoever is strong enough.
+  d.set(3, 34, GR.Open);
+  d.site(ST.Barrow, 2, 15, 'Alder Barrow', 'Thorn Barrow', 0, 0);
+  d.site(ST.Barrow, 3, 3, 'the Frost Cairn', 'the Heath Cairn', 0, 2);
+  d.site(ST.Barrow, 4, 36, 'the Hollow Tomb', 'the Sealed Tomb', 1, 5);
+  d.site(ST.Barrow, 28, 24, "the King's Barrow", "the Queen's Barrow", 2, 6);
   d.clearings();
   // Snow in the north, heath in the south, meadow between: looks only.
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -208,7 +217,7 @@ export function mapText(m: RealmMap): string {
     let r = '';
     for (let x = 0; x < m.w; x++) {
       const s = m.sites.find((q) => q.x === x && q.y === y);
-      r += s ? 'T$*c!D'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
+      r += s ? 'T$*c!DB'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
     }
     rows.push(r);
   }

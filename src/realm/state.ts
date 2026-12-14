@@ -1,8 +1,8 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { GUARDS, HALL_PAY, REALM, TB, classOf, people } from './data';
-import { greywater } from './map';
+import { ARTIFACTS, GUARDS, HALL_PAY, REALM, TB, classOf, people } from './data';
+import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
 /** A whole number from 0 to n - 1 off the realm's dice. */
@@ -25,7 +25,16 @@ export function inOwnTown(g: Realm, h: Hero): boolean {
   return !!s && s.kind === ST.Town && s.owner === h.owner;
 }
 
-export const skillOf = (h: Hero, i: number): number => h.skills[i] ?? 0;
+/** How many times a hero has picked a skill itself. */
+export const learntOf = (h: Hero, i: number): number => h.skills[i] ?? 0;
+/** How good a hero is at a skill: what it has learnt, and what the artifacts it carries are worth. Every rule reads this. */
+export function skillOf(h: Hero, i: number): number {
+  let n = h.skills[i] ?? 0;
+  for (const id of h.items) for (const [sk, picks] of ARTIFACTS[id]?.skills ?? []) if (sk === i) n += picks;
+  return n;
+}
+/** A hero's eight skills as the battlefield is told them: learnt and carried together. */
+export const skillsOf = (h: Hero): number[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => skillOf(h, i));
 export const picked = (h: Hero): number => h.skills.reduce((s, v) => s + v, 0);
 /** Skill picks a hero has waiting: one for each level past the first, less those it has made. */
 export const picksWaiting = (h: Hero): number => Math.max(0, h.lvl - 1 - picked(h));
@@ -73,6 +82,11 @@ export function income(g: Realm, p: number): { gold: number; crystal: number } {
     if (s.kind === ST.Gold) gold += REALM.goldMine;
     else if (s.kind === ST.Crystal) crystal += REALM.crystalMine;
   }
+  // What its heroes carry: a purse that is never empty, a stone that grows crystal.
+  for (const h of g.heroes) if (h.owner === p) for (const id of h.items) {
+    gold += ARTIFACTS[id]?.gold ?? 0;
+    crystal += ARTIFACTS[id]?.crystal ?? 0;
+  }
   return { gold, crystal };
 }
 
@@ -103,7 +117,7 @@ export function reveal(g: Realm): void {
 function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y: number, army: readonly Stack[]): Hero {
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
-    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [],
+    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
   };
   g.heroes.push(h);
   return h;
@@ -124,8 +138,38 @@ export function addHero(g: Realm, owner: number, town: Town, want?: number): Her
   return newHero(g, owner, side.people, who, s.x, s.y, army);
 }
 
-/** How far a hero sees on the road, in tiles: a Ranger further. */
-export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight;
+/** How far a hero sees on the road, in tiles: a Ranger further, and further still with a spyglass. */
+export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
+
+/**
+ * What lies in each barrow of a map in a game with this seed, by place. Each tier's artifacts are shuffled by
+ * the seed and dealt in turn to the barrows of that tier, so two games bury different things; and a barrow and
+ * its twin across the map hold the same thing, so the two sides have the same country to dig in.
+ */
+export function buried(map: RealmMap, seed: number): number[][] {
+  const out: number[][] = map.sites.map(() => []);
+  const dealt = [0, 0, 0];
+  map.sites.forEach((d, id) => {
+    if (d.kind !== ST.Barrow) return;
+    if (d.turn === 2) {
+      // The twin of the barrow before it in the list.
+      out[id] = [...out[id - 1]!];
+      return;
+    }
+    const pool = ARTIFACTS.map((a, i) => ({ a, i })).filter(({ a }) => a.tier === d.tier).map(({ i }) => i);
+    pool.sort((a, b) => speck(a, d.tier, seed) - speck(b, d.tier, seed) || a - b);
+    if (pool.length > 0) out[id] = [pool[dealt[d.tier]!++ % pool.length]!];
+  });
+  return out;
+}
+
+/** A place as it stands on the first morning. */
+export function newSite(d: RealmMap['sites'][number], id: number, items: readonly number[]): Site {
+  return {
+    id, kind: d.kind, x: d.x, y: d.y, tier: d.tier, owner: d.kind === ST.Town ? d.side : -1, gone: false, name: d.name, turn: d.turn,
+    guards: d.guard >= 0 ? GUARDS[d.guard]!.map((s) => ({ kind: s.kind, n: s.n })) : [], items: [...items],
+  };
+}
 
 /** A new game: each side in its town with a hero, a week's swordsmen waiting, and the country under fog. */
 export function createRealm(seed: number, map: RealmMap = greywater(), peoples: readonly Faction[] = ['knight', 'knight']): Realm {
@@ -137,12 +181,8 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
       stats: { gold: 0, crystal: 0, fights: 0, won: 0, lost: 0, taken: 0 },
     })),
   };
-  map.sites.forEach((d, id) => {
-    g.sites.push({
-      id, kind: d.kind, x: d.x, y: d.y, tier: d.tier, owner: d.kind === ST.Town ? d.side : -1, gone: false, name: d.name, turn: d.turn,
-      guards: d.guard >= 0 ? GUARDS[d.guard]!.map((s) => ({ kind: s.kind, n: s.n })) : [],
-    });
-  });
+  const lies = buried(map, seed);
+  map.sites.forEach((d, id) => g.sites.push(newSite(d, id, lies[id]!)));
   for (const s of g.sites) {
     if (s.kind !== ST.Town) continue;
     const P = people(g.sides[Math.max(0, s.owner)]!.people);
@@ -158,6 +198,13 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   }
   reveal(g);
   return g;
+}
+
+/** A realm copied whole, to be tried things on: everything but its map, which nothing changes. */
+export function cloneRealm(g: Realm): Realm {
+  const copy = (v: unknown): unknown =>
+    v instanceof Uint8Array ? v.slice() : Array.isArray(v) ? v.map(copy) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v;
+  return { ...(copy({ ...g, map: null }) as Realm), map: g.map };
 }
 
 /** A checksum of everything the rules go by. Two realms that agree on it are the same realm. */
@@ -186,6 +233,7 @@ export function hashRealm(g: Realm): number {
   for (const s of g.sites) {
     mix(s.owner + 2 + (s.gone ? 8 : 0));
     army(s.guards);
+    for (const it of s.items) mix(it + 29);
   }
   for (const t of g.towns) {
     for (const b of t.built) mix(b);
@@ -203,6 +251,7 @@ export function hashRealm(g: Realm): number {
     mix(hero.down * 4 + hero.stance);
     for (const v of hero.skills) mix(v ?? 0);
     for (const c of hero.chests) mix(c + 7);
+    for (const it of hero.items) mix(it + 61);
     army(hero.army);
   }
   return h >>> 0;

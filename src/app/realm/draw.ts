@@ -6,7 +6,7 @@ import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/ty
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintChest, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintBarrow, paintChest, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
   paintPeak, paintRock, paintTown, paintTree, type Banner,
 } from './art';
 import type { RealmGame } from './game';
@@ -203,6 +203,12 @@ export class RealmRenderer {
         fire(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.25 + DEN_FIRE[1]) * z, 0.7, s.id);
         home(this.st);
         break;
+      case ST.Barrow: {
+        // An emptied barrow stays on the map as it was left: open, and dark inside.
+        const b = this.m.g.map.biome[s.y * this.m.g.map.w + s.x], look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0, open = !!this.m.gone[s.id];
+        this.stand(this.sprite(`barrow${s.tier}${look}${open ? 'o' : ''}`, 1.7, (p) => paintBarrow(p, s.tier, look, open)), px, py);
+        break;
+      }
       default:
     }
   }
@@ -493,10 +499,10 @@ export class RealmRenderer {
     const left = m.cam.x - m.view.w / 2 / z - 2.2, right = m.cam.x + m.view.w / 2 / z + 2.2;
     const things: { y: number; draw: () => void }[] = [];
     for (const s of m.g.sites) {
-      if (m.gone[s.id] || s.y < top - 1 || s.y > bottom || s.x < left - 1 || s.x > right + 1) continue;
+      if ((m.gone[s.id] && s.kind !== ST.Barrow) || s.y < top - 1 || s.y > bottom || s.x < left - 1 || s.x > right + 1) continue;
       if (m.seen[s.y * map.w + s.x] === 0) continue;
       things.push({ y: s.y + (s.kind === ST.Town ? 0.5 : 0.72), draw: () => this.drawSite(s) });
-      if ((m.guards[s.id] ?? s.guards).length > 0) things.push({ y: s.y + 1.1, draw: () => this.drawGuards(s) });
+      if (!m.gone[s.id] && (m.guards[s.id] ?? s.guards).length > 0) things.push({ y: s.y + 1.1, draw: () => this.drawGuards(s) });
     }
     m.g.heroes.forEach((h, i) => {
       const s = m.shown[i];

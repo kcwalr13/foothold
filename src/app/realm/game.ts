@@ -2,7 +2,7 @@
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
 import { signal } from '@preact/signals';
 import { sfx } from '../sound';
-import { REALM, heroCard } from '../../realm/data';
+import { ARTIFACTS, REALM, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { createRealm, heroAt, heroesAt, sightOf, siteAt } from '../../realm/state';
@@ -97,8 +97,13 @@ export class RealmGame {
   readonly watch = signal(remembered('foothold.realm.watch', '1') === '1');
   /** Looking only: no fog, no opponent, nothing to lose. */
   look = false;
-  /** Fills in the other side's morning: set by whoever starts the game. */
-  rival: ((g: Realm) => void) | null = null;
+  /** Works out the other side's orders for a morning without giving them: set by whoever starts the game. */
+  rival: ((g: Realm) => Order[]) | null = null;
+  /**
+   * The rival's orders for this morning: decided at dawn, before you have given any of yours, and given when
+   * you end your morning. Both rulers decide without sight of what the other does with the morning.
+   */
+  plot: Order[] | null = null;
 
   /**
    * The realm as the screen shows it. In the morning that is the realm itself. During a day the rules have
@@ -445,7 +450,8 @@ export class RealmGame {
   /** Ends the morning: the other side gives its orders, the rules play the day, and the screen starts to show it. */
   endMorning(): void {
     if (this.phase.value !== 'morning' || this.g.winner !== -1) return;
-    this.rival?.(this.g);
+    for (const o of this.plot ?? this.rival?.(this.g) ?? []) order(this.g, o);
+    this.plot = null;
     this.town.value = -1;
     this.info.value = -1;
     this.sheet.value = -1;
@@ -496,6 +502,14 @@ export class RealmGame {
       case 'clear':
         this.gone[e.site] = true;
         if (mine(e.hero)) this.say(`${this.g.sites[e.site]!.name} is open: ${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}`);
+        break;
+      case 'found':
+        if (e.last) this.gone[e.site] = true;
+        if (mine(e.hero)) sfx.play('level', 0.6);
+        if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name}`);
+        break;
+      case 'full':
+        if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} carries all it can: tap its face to choose what to leave`);
         break;
       case 'fight': {
         const f = e.fight, seats = f.setup.seats;
@@ -595,10 +609,17 @@ export class RealmGame {
     this.bump();
   }
 
+  /** Dawn: the rival makes up its mind for the day, on the realm as it stands before you have touched it. */
+  dawn(): void {
+    this.plot = this.rival && this.g.winner === -1 ? this.rival(this.g) : null;
+  }
+
   /** From the dusk report to the next morning. */
   morning(): void {
     if (this.phase.value !== 'dusk') return;
     this.report.value = null;
+    // (Before the morning is announced: a realm is kept as each morning begins, and the rival's mind with it.)
+    this.dawn();
     this.phase.value = 'morning';
     this.fresh.clear();
     const h = this.hero();

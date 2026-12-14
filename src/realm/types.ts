@@ -23,6 +23,8 @@ export const ST = {
   Lookout: 5,
   /** Wild things on their own, barring a road or a bridge. Beaten, they are gone and leave what they had. */
   Den: 6,
+  /** An old grave: an artifact lies in it (`Site.items`) for the hero who gets to it. */
+  Barrow: 7,
 } as const;
 export type SiteKind = (typeof ST)[keyof typeof ST];
 
@@ -69,10 +71,15 @@ export interface Site {
   /** The side whose flag it flies, or -1. */
   owner: number;
   guards: Stack[];
-  /** A chest that has been taken, a den that has been cleared: nothing stands here any more. */
+  /** A chest that has been taken, a den that has been cleared, a barrow that has been emptied: nothing stands here any more. */
   gone: boolean;
   name: string;
   turn: number;
+  /**
+   * Artifacts lying here (indexes into `ARTIFACTS`): what a barrow holds until it is carried off, and what
+   * heroes have left in a town's keeping. They go with the place, whoever holds it.
+   */
+  items: number[];
 }
 
 export interface Town {
@@ -124,6 +131,8 @@ export interface Hero {
   down: number;
   /** Chests it has opened and not yet chosen between gold and experience for: their tiers, in order. */
   chests: number[];
+  /** The artifacts it carries (indexes into `ARTIFACTS`), `REALM.carry` at most. A beaten hero keeps them. */
+  items: number[];
 }
 
 export interface Side {
@@ -178,7 +187,13 @@ export type Order =
   /** The hero takes the first (0) or second (1) of the two skills its next pick offers. */
   | { t: 'skill'; p: number; hero: number; pick: number }
   /** What the hero takes from the first chest it has waiting: gold (0) or experience (1). */
-  | { t: 'chest'; p: number; hero: number; pick: number };
+  | { t: 'chest'; p: number; hero: number; pick: number }
+  /** The hero hands the artifact in `slot` to another of your heroes (`to`) standing where it stands. */
+  | { t: 'hand'; p: number; hero: number; slot: number; to: number }
+  /** The hero leaves the artifact in `slot` where it stands: in a town of yours, or in a barrow that is open. */
+  | { t: 'drop'; p: number; hero: number; slot: number }
+  /** The hero takes up the `i`th artifact lying where it stands. */
+  | { t: 'pick'; p: number; hero: number; i: number };
 
 /** What happened in a day, in the order it happened: the screen plays it back, and the dusk report reads from it. */
 export type DayEvent =
@@ -191,6 +206,10 @@ export type DayEvent =
   | { t: 'fall'; tick: number; hero: number; back: number }
   | { t: 'town'; tick: number; site: number; owner: number; was: number }
   | { t: 'clear'; tick: number; hero: number; site: number; gold: number; crystal: number }
+  /** A hero took an artifact from a place; `last` if nothing is left there. */
+  | { t: 'found'; tick: number; hero: number; site: number; item: number; last: boolean }
+  /** A hero came to artifacts it had no room to carry: they lie there still. */
+  | { t: 'full'; tick: number; hero: number; site: number }
   | { t: 'level'; tick: number; hero: number; lvl: number }
   | { t: 'income'; tick: number; p: number; gold: number; crystal: number }
   | { t: 'week'; tick: number; week: number }

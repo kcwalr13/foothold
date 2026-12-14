@@ -1,4 +1,5 @@
 // The Realm's numbers: every balance figure of the slow game lives here, as src/sim/data.ts holds the battlefield's.
+import { SK } from '../sim/data';
 import { K, type Faction, type Kind } from '../sim/types';
 import { GR, type Stack } from './types';
 
@@ -35,6 +36,8 @@ export const REALM = {
   heroMax: 3,
   /** What the second and third hero cost. */
   heroPrice: [0, 1200, 2400] as readonly number[],
+  /** How many artifacts a hero can carry. */
+  carry: 4,
   /** Logistics: percent more movement a pick. */
   logistics: 10,
   /** What a tile nobody has seen is taken to cost when a road is planned through it: slower than a meadow, so known country is preferred. */
@@ -163,6 +166,40 @@ export const RIVALS: readonly HeroCard[] = [
 ];
 export const heroCard = (people: Faction, owner: number, who: number): HeroCard =>
   owner === 0 ? (HEROES[people] ?? HEROES.knight!)[who % 3]! : RIVALS[who % 3]!;
+
+/**
+ * An artifact: a thing a hero carries, that does one thing for it while it is carried. What it does is data, in
+ * the terms the rules already have: `skills` is the skill picks it is worth ([skill, picks]: the hero is as good
+ * as one who had learnt them, on the road and on the battlefield alike), `sight` is tiles further seen, and
+ * `gold` and `crystal` are what it brings its side every morning. `tier` is how rare it is: 0 a trinket, 1 a
+ * treasure, 2 a relic. `says` is the one line a panel shows.
+ */
+export interface Artifact {
+  key: string;
+  name: string;
+  says: string;
+  tier: number;
+  skills?: readonly (readonly [number, number])[];
+  sight?: number;
+  gold?: number;
+  crystal?: number;
+}
+export const ARTIFACTS: readonly Artifact[] = [
+  { key: 'whetstone', name: "Grinder's Whetstone", says: 'Its army hits 4% harder in battle', tier: 0, skills: [[SK.offence, 1]] },
+  { key: 'shield', name: 'Oakheart Shield', says: 'Its army takes 3% less in battle', tier: 0, skills: [[SK.defence, 1]] },
+  { key: 'boots', name: "Wayfarer's Boots", says: 'It marches 10% further every day', tier: 0, skills: [[SK.logistics, 1]] },
+  { key: 'spyglass', name: 'Brass Spyglass', says: 'It sees two tiles further through the fog', tier: 0, sight: 2 },
+  { key: 'purse', name: 'Lucky Purse', says: '75 gold every morning', tier: 0, gold: 75 },
+  { key: 'satchel', name: "Herbwife's Satchel", says: 'After a fight it wins, an eighth of its fallen get up again', tier: 0, skills: [[SK.firstAid, 1]] },
+  { key: 'sword', name: 'Sword of the Dawn', says: 'Its army hits 8% harder in battle', tier: 1, skills: [[SK.offence, 2]] },
+  { key: 'mail', name: 'Dwarf-wrought Mail', says: 'Its army takes 6% less in battle', tier: 1, skills: [[SK.defence, 2]] },
+  { key: 'horn', name: 'Horn of the Marches', says: 'It marches 20% further every day', tier: 1, skills: [[SK.logistics, 2]] },
+  { key: 'banner', name: 'Banner of the Old Kingdom', says: 'Four volunteers join it every week', tier: 1, skills: [[SK.leadership, 2]] },
+  { key: 'lantern', name: "Scholar's Lantern", says: 'It learns half as much again from every fight and chest', tier: 1, skills: [[SK.learning, 2]] },
+  { key: 'crown', name: 'Crown of the Old Kings', says: 'Its army hits 8% harder and takes 6% less, and it has 30% more health in battle', tier: 2, skills: [[SK.offence, 2], [SK.defence, 2], [SK.vitality, 1]] },
+  { key: 'heart', name: 'Heart of the Mountain', says: 'One crystal every morning, and its army takes 6% less in battle', tier: 2, crystal: 1, skills: [[SK.defence, 2]] },
+];
+export const TIER_NAMES: readonly string[] = ['A trinket', 'A treasure', 'A relic'];
 
 /** Wild things that stand guard, by table: what a place's `guard` picks. Each is a week-one strength; they grow. */
 export const GUARDS: readonly (readonly Stack[])[] = [

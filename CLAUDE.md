@@ -36,8 +36,8 @@ stack up waiting for him.
   (every number: `REALM`, a people's creatures and buildings, `GUARDS`, heroes' names), `map.ts`, `path.ts`,
   `state.ts`, `day.ts` (`order`, `runDay`, `forecast`), `fight.ts`.
 - **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `then`, `undo`,
-  `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`. An order touches only its own
-  side, so the two sides' mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with
+  `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`, `hand`, `drop`, `pick`. An
+  order touches only its own side, so the two sides' mornings can't interfere. **A day** is `runDay`: 120 ticks in which every hero with
   somewhere to go steps when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`),
   all judged by where everyone stood when the tick began; then heroes of different sides that stand next to
   each other fight (unless one is inside its own town); then arrivals at places; then, if anything moved,
@@ -103,6 +103,23 @@ stack up waiting for him.
   fifth of a Healer's own fallen get up after a fight won: `settle`, on top of First aid). A fight without a
   `spec` keeps the checksum it had. The Tavern hires whichever hero is asked for (`hire` with `who`,
   `unhired`); the rival's are Lady Isolde, Corwin and Sister Edda, by the same rules.
+- **Treasure** (gate 3, build 2). An artifact is data (`ARTIFACTS` in `src/realm/data.ts`): the skill picks it
+  is worth (`skills`), tiles further seen (`sight`), gold or crystal every morning, and a `tier` (trinket,
+  treasure, relic). `skillOf(h, i)` is what a hero has learnt *and* what it carries, and every rule reads it
+  (movement, First aid, Learning, Treasure, Leadership; `skillsOf` is what the battlefield is told), so an
+  artifact needs no rule of its own; `learntOf` is the picks alone (what the next pick is numbered by). A hero
+  carries `REALM.carry` (four). Artifacts lie in **barrows** (`ST.Barrow`, `Site.items`), each guarded:
+  `buried(map, seed)` shuffles each tier by the seed and deals it to that tier's barrows, a barrow and its twin
+  getting the same thing, so two games bury different things and the two sides the same. Whoever beats the
+  guards takes what the party has hands for, the first hero first (`found`); what nobody can carry lies there
+  still and the barrow stays open (`full`). In the morning a hero standing on an open barrow or in a town of
+  its own (`lyingAt`) may `drop` a thing there and `pick` one up, and may `hand` one to a hero of its side on
+  the same tile: a town keeps what is left in it (`Site.items` too), whoever holds the town. `refit` works a
+  hero's march out again when what it carries changes in the morning. A barrow emptied is `gone` (the screen
+  still draws it, open). A beaten hero keeps what it carries: Claude's call, and on Kyle's list.
+  **New places go at the end of a map's list**: `wake` (`save.ts`) wakes a realm kept by an older build onto
+  the map as it is now, with the new places as they would stand by then, as long as every place it knew is
+  where it was.
 - **Every fight of a tick is fought by the blades and mail each side had when the tick began** (`forge` in
   `runDay`). Found in the lab when the classes went in: two rivals storming each other's towns on the same
   tick were not mirror images, because the first to be looked at took the other's town, and with it the
@@ -112,13 +129,23 @@ stack up waiting for him.
   its own would be with the map turned round, as a player would). It scores errands by worth over days, runs
   `forecast` before any fight, keeps a home guard after the first week, and marches on the other town once the
   early pickings are in or it has beaten the hero that guards it. `whim` is its own taste, a tenth either way
-  on what a place is worth to it. Levels are Easy and Normal (`BOT_LEVELS`). Two things learnt in the lab:
+  on what a place is worth to it. Levels are Easy and Normal (`BOT_LEVELS`). **Both rulers decide at dawn**:
+  `dawnOrders(g, p, level, whim)` works a side's orders out on a copy of the realm and returns them, and
+  nothing is changed. The game asks for the rival's as a morning begins (`RealmGame.dawn`, `plot`; kept with a
+  realm put down mid-morning) and gives them when the player ends it; the lab and `playRealm` ask for both
+  sides' before giving either. Asked in turn on the realm itself, whoever came second saw what the first had
+  recruited that morning. Normal goes after what lies in barrows, with the daring it has for anything else
+  (`digs`); Easy leaves them be. Measured over 72 games a side, since 12 were too few to see it: with nobody
+  digging Normal beat Easy 216 of 216; with both digging, however the digging was limited, it lost 3% to 9%
+  (Easy sits at home and has time to dig; Normal's detours moved its timetable); with only Normal digging,
+  142 of 144, and the two it lost were a base race it did not turn back from and a fair fight for a treasure
+  that left it thin. Both are gate 4's. Two things learnt in the lab earlier:
   an opponent that walks home whenever "enough waits there" walks home for its own home guard for ever
   (`waiting` leaves the guard out); and two mirror-image opponents cross by different bridges and trade towns
   for ever, so the league is only meaningful between different levels. Each unfairness taken out of the rules
   (the order of arrivals, then the Smithy above) left two rivals of one level more nearly each other's mirror
-  image: a `whim` is too faint to tell them apart, and now ten games of twelve between two Normals are still
-  trading empty towns at day 70. That is the lab's two rivals, not the game: a person does not play the
+  image: a `whim` is too faint to tell them apart, and ten games of twelve between two Normals were still
+  trading empty towns at day 70 (five of twelve since the graves went in: one more thing to disagree about). That is the lab's two rivals, not the game: a person does not play the
   rival's game back at it. Fairness between the two ends of the map is held by tests instead (mirrored
   orders day for day, a battle with its seats swapped, contested ground, simultaneous assaults); a league
   between equals will mean something again when gate 4 gives rivals plans of their own, as the old game's
@@ -144,7 +171,12 @@ stack up waiting for him.
     `FACES`: six people, yours and the rival's). `portrait(who, owner)` is the picture for a panel. A hero's
     card has two ways in: the card picks the hero, and its face (`.r-facebtn`, a button of its own laid over
     the picture) opens the hero's sheet (`HeroSheet`, `RealmGame.sheet`): name, title and class, what it is
-    known for, how far to the next level, what it has learnt. Artifacts and spells will live there;
+    known for, what it carries, how far to the next level, what it has learnt. What it carries is a line for
+    each artifact (`Item`: its picture, `paintArtifact` by `key` and `artifactIcon`, its name, what it does)
+    with whatever can be done with it this morning beside it: To another hero, Leave in town or here, and
+    Take for what lies where it stands. A hero's card shows small pictures of what it carries; a barrow's card
+    says what lies in it before anyone fights for it; a town's sheet says when something is kept there. Spells
+    will live on the sheet too;
   - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
     their own (`ToyBox` inks round everything, shadows included); the screen casts each one's shadow by the
     hour (`stand`) and flips it to face left. Team colours are `BANNERS` (you blue, the rival red, grey for
@@ -178,16 +210,17 @@ stack up waiting for him.
   Archery Range, Pike Yard, Stable, Workshop, Dragon's Lair, Walls, Tavern, Smithy; Swordsmen, Archers, Pikemen,
   Knights, Catapults, Dragons; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
   strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
-  ever); the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
+  ever); an artifact (a trinket, a treasure, a relic) that a hero carries, an old grave (a barrow, a cairn, a
+  tomb) that it lies in; the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
   Lower and Great Bridges.
 - Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
   game day by day, `--first=N` starts at another seed); `lab/_battle.ts` fights set battles; `lab/matrix.ts`
   sets every unit the battlefield knows against every other at equal cost; `lab/_realmmap.ts` prints the map
-  as letters. Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
+  as letters (`B` a barrow). Links: `?realm=1&seed=7` (the number is the rival's level plus one), `?realm=look`.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
   has the browser play three whole games from their seeds and holds it to Node's checksum, day and winner; on
   GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (the rest of gate 3, and the later gates): spells, artifacts, shrines and dwellings on the
+- Not built yet (the rest of gate 3, and the later gates): spells, shrines and dwellings on the
   map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
@@ -238,8 +271,9 @@ stack up waiting for him.
 ## Checks before a build goes to Kyle
 
 `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e` (**build before e2e: the suite
-serves `dist`**), then `npx tsx lab/realm.ts 12 1 0`, `12 0 1` and `12 1 1`. The unit tests take two seconds
-and the touch tests about four minutes, now that the toy box's are gone. Look at the screen, too: start the dev
+serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (a minute and a half each: twelve
+games between Normal and Easy were too few to see a change of a few games in a hundred). The unit tests take
+two seconds and the touch tests about four minutes, now that the toy box's are gone. Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's Realm tab. Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

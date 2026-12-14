@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { realmBot } from '../ai/realm';
+import { dawnOrders, realmBot } from '../ai/realm';
 import { survivors } from '../sim/battle';
 import { step } from '../sim/step';
 import { def } from '../sim/data';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
-import { REALM, classOf, heroCard, people } from './data';
+import { wake } from '../app/realm/save';
+import { ARTIFACTS, REALM, classOf, heroCard, people } from './data';
 import { forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, picksWaiting, sightOf, townsOf, unhired } from './state';
+import { createRealm, hashRealm, heroesOf, income, picksWaiting, sightOf, skillOf, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -403,6 +404,148 @@ describe('heroes with character', () => {
   });
 });
 
+describe('treasure', () => {
+  const art = (key: string) => ARTIFACTS.findIndex((a) => a.key === key);
+  const barrow = (g: Realm, name: string) => g.sites.find((s) => s.kind === ST.Barrow && s.name === name)!;
+  it('buries one thing in every barrow, of its own rarity, the same in a barrow and its twin, and not the same in every game', () => {
+    const g = createRealm(7), barrows = g.sites.filter((s) => s.kind === ST.Barrow);
+    expect(barrows.length).toBe(8);
+    for (const s of barrows) {
+      expect(s.items.length).toBe(1);
+      expect(ARTIFACTS[s.items[0]!]!.tier).toBe(s.tier);
+      expect(s.guards.length).toBeGreaterThan(0);
+      const t = twin(g, s.x, s.y);
+      expect(g.sites.find((q) => q.x === t.x && q.y === t.y)!.items).toEqual(s.items);
+    }
+    // The two trinkets on a side are two different things.
+    expect(new Set(barrows.filter((s) => s.turn === 0 && s.tier === 0).map((s) => s.items[0])).size).toBe(2);
+    const games = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) games.add(createRealm(seed).sites.filter((s) => s.kind === ST.Barrow && s.turn === 0).map((s) => s.items[0]).join());
+    expect(games.size).toBeGreaterThan(5);
+    // Every artifact says what it does, and is of a rarity a barrow can have.
+    for (const a of ARTIFACTS) expect(a.says.length > 0 && a.tier >= 0 && a.tier <= 2).toBe(true);
+  });
+  it('a hero that beats a barrow\'s guards carries off what lies in it, and marches further for a pair of boots', () => {
+    const g = createRealm(7), h = g.heroes[0]!, b = barrow(g, 'Alder Barrow');
+    g.sides[0]!.seen.fill(1);
+    b.items = [art('boots')];
+    h.army = [{ kind: K.Swordsman, n: 30 }];
+    h.x = b.x + 1;
+    h.y = b.y;
+    expect(forecast(g, h, b.x, b.y)!.what).toBe('guards');
+    order(g, { t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+    const log = runDay(g).events;
+    expect(log.some((e) => e.t === 'fight')).toBe(true);
+    expect(log.find((e) => e.t === 'found')).toMatchObject({ hero: 0, site: b.id, item: art('boots'), last: true });
+    expect(b.gone).toBe(true);
+    expect(h.items).toEqual([art('boots')]);
+    expect([h.x, h.y]).toEqual([b.x, b.y]);
+    // The next morning it has a tenth more of a day's march, as if it had learnt Logistics, though it has learnt nothing.
+    expect(h.mpMax).toBe(Math.trunc((REALM.mp * 110) / 100));
+    expect(h.mp).toBe(h.mpMax);
+    expect(picksWaiting(h)).toBe(Math.max(0, h.lvl - 1));
+  });
+  it('what a hero carries counts: a spyglass on the road, a purse every morning, a sword in battle', () => {
+    const g = createRealm(7), a = g.heroes[0]!, b = g.heroes[1]!;
+    g.sides[0]!.seen.fill(1);
+    g.sides[0]!.vis.fill(1);
+    const far = sightOf(a), pay = income(g, 0);
+    a.items = [art('spyglass'), art('purse'), art('heart')];
+    expect(sightOf(a)).toBe(far + 2);
+    expect(income(g, 0)).toEqual({ gold: pay.gold + 75, crystal: pay.crystal + 1 });
+    expect(income(g, 1)).toEqual(pay);
+    // Two heroes alike, with armies alike, met on a road: nobody would win. The Sword of the Dawn settles it.
+    a.items = [];
+    a.army = [{ kind: K.Swordsman, n: 20 }];
+    b.army = [{ kind: K.Swordsman, n: 20 }];
+    b.x = a.x + 3;
+    b.y = a.y;
+    expect(forecast(g, a, b.x, b.y)!.verdict).toBeGreaterThanOrEqual(3);
+    a.items = [art('sword')];
+    expect(skillOf(a, 0)).toBe(2);
+    expect(forecast(g, a, b.x, b.y)!.verdict).toBeLessThan(3);
+    order(g, { t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+    const fight = runDay(g).events.find((e) => e.t === 'fight');
+    expect(fight && fight.t === 'fight' && fight.fight.winner).toBe(0);
+    // And the one it beat comes home with what it carried: a beaten hero keeps its things.
+    b.items = [art('shield')];
+    expect(b.down).toBeGreaterThan(0);
+    for (let d = 0; d < 3; d++) runDay(g);
+    expect(b.down).toBe(0);
+    expect(b.items).toEqual([art('shield')]);
+  });
+  it('a hero carries four: a fifth lies where it was found until a hand is free, and things can be swapped, handed on, or left in a town', () => {
+    const g = createRealm(7), h = g.heroes[0]!, b = barrow(g, 'Alder Barrow'), t = townsOf(g, 0)[0]!, town = g.sites[t.site]!;
+    g.sides[0]!.seen.fill(1);
+    g.sides[0]!.gold = 9000;
+    order(g, { t: 'build', p: 0, town: t.site, b: 8 });
+    order(g, { t: 'hire', p: 0, town: t.site, who: 1 });
+    const m = heroesOf(g, 0)[1]!;
+    b.guards = [];
+    b.items = [art('whetstone')];
+    h.items = [art('boots'), art('shield'), art('spyglass'), art('purse')];
+    h.x = b.x + 1;
+    h.y = b.y;
+    order(g, { t: 'go', p: 0, hero: h.id, x: b.x, y: b.y });
+    const log = runDay(g).events;
+    expect(log.some((e) => e.t === 'full' && e.site === b.id)).toBe(true);
+    expect(log.some((e) => e.t === 'found')).toBe(false);
+    expect(b.gone).toBe(false);
+    expect(b.items).toEqual([art('whetstone')]);
+    expect([h.x, h.y]).toEqual([b.x, b.y]);
+    expect(h.mpMax).toBe(1650);
+    // In the morning: no hand free. One thing put down, the other taken up, and the barrow holds what was left.
+    expect(order(g, { t: 'pick', p: 0, hero: h.id, i: 0 })).toBe('It carries all it can');
+    expect(order(g, { t: 'drop', p: 0, hero: h.id, slot: 1 })).toBe('');
+    expect(order(g, { t: 'pick', p: 0, hero: h.id, i: 0 })).toBe('');
+    expect(h.items).toEqual([art('boots'), art('spyglass'), art('purse'), art('whetstone')]);
+    expect(b.items).toEqual([art('shield')]);
+    expect(b.gone).toBe(false);
+    // Handing on: only to a hero of yours standing with it. The boots go on the other's feet this morning.
+    expect(order(g, { t: 'hand', p: 0, hero: h.id, slot: 0, to: m.id })).toBe('They must stand together');
+    expect(order(g, { t: 'hand', p: 0, hero: h.id, slot: 0, to: g.heroes[1]!.id })).toBe('No such hero');
+    m.x = h.x;
+    m.y = h.y;
+    expect(order(g, { t: 'hand', p: 0, hero: h.id, slot: 0, to: m.id })).toBe('');
+    expect(m.items).toEqual([art('boots')]);
+    expect([h.mpMax, h.mp, m.mpMax, m.mp]).toEqual([1500, 1500, 1650, 1650]);
+    // The other takes the last thing out of the barrow, and the barrow is a hole in the ground.
+    expect(order(g, { t: 'pick', p: 0, hero: m.id, i: 0 })).toBe('');
+    expect(b.gone).toBe(true);
+    // Nothing is left by the roadside; in a town of yours it is, for whoever of yours comes for it.
+    m.x = town.x + 2;
+    m.y = town.y;
+    expect(order(g, { t: 'drop', p: 0, hero: m.id, slot: 0 })).toBe('Only in a town of yours, or an open barrow');
+    m.x = town.x;
+    expect(order(g, { t: 'drop', p: 0, hero: m.id, slot: 1 })).toBe('');
+    expect(town.items).toEqual([art('shield')]);
+    expect(order(g, { t: 'pick', p: 0, hero: h.id, i: 0 })).toBe('Nothing lies here');
+    h.x = town.x;
+    h.y = town.y;
+    expect(order(g, { t: 'pick', p: 0, hero: h.id, i: 0 })).toBe('');
+    expect(town.items).toEqual([]);
+    expect(town.gone).toBe(false);
+    // Nobody reaches into the other side's pockets, or into a slot with nothing in it.
+    expect(order(g, { t: 'drop', p: 1, hero: h.id, slot: 0 })).toBe('No such hero');
+    expect(order(g, { t: 'drop', p: 0, hero: h.id, slot: 7 })).toBe('Nothing to leave');
+  });
+  it('a realm kept before the barrows were dug wakes with them on the map, grown as they would have by now', () => {
+    const g = createRealm(7);
+    for (let d = 0; d < 9; d++) runDay(g);
+    const realm = JSON.parse(JSON.stringify({ ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: '', vis: '' })) }));
+    realm.sites = realm.sites.filter((s: { kind: number }) => s.kind !== ST.Barrow).map(({ items: _i, ...s }: { items: number[] }) => s);
+    realm.heroes = realm.heroes.map(({ items: _i, ...h }: { items: number[] }) => h);
+    const woke = wake({ v: 1, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 })!;
+    expect(woke.sites.length).toBe(g.sites.length);
+    expect(woke.sites.map((s) => [s.kind, s.x, s.y, s.items, s.guards])).toEqual(g.sites.map((s) => [s.kind, s.x, s.y, s.items, s.guards]));
+    expect(woke.heroes.every((h) => Array.isArray(h.items) && h.items.length === 0)).toBe(true);
+    expect(runDay(woke).day).toBe(10);
+    // A realm from some other map altogether is not woken at all.
+    realm.sites[3].x += 1;
+    expect(wake({ v: 1, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 })).toBe(null);
+  });
+});
+
 describe('fights and the rival', () => {
   it('stages a fight the same way twice: what the screen replays is what the rules fought', () => {
     const g = createRealm(7);
@@ -530,8 +673,7 @@ describe('fights and the rival', () => {
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);
     for (let d = 0; d < 10; d++) {
-      realmBot(g, 0, 1, 0);
-      realmBot(g, 1, 1, 0);
+      for (const o of [...dawnOrders(g, 0, 1, 0), ...dawnOrders(g, 1, 1, 0)]) order(g, o);
       runDay(g);
       const [h0, h1] = g.heroes as [typeof g.heroes[0], typeof g.heroes[0]];
       expect({ x: h1.x, y: h1.y }, `day ${g.day}`).toEqual(twin(g, h0.x, h0.y));
