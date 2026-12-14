@@ -557,7 +557,10 @@ describe('magic', () => {
   const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
   it('a game teaches the same magic at both ends: two spells at a tower, the other two of the first circle at the shrines', () => {
     const g = createRealm(7), t = taught(7);
-    expect(t.tower[0]!.length).toBe(2);
+    // Two of the four dealt, and the Fireball, which every tower teaches.
+    expect(t.tower[0]!.length).toBe(3);
+    expect(t.tower[0]![2]).toBe(SPELLS.findIndex((q) => q.key === 'fireball'));
+    expect(t.shrines.length).toBe(2);
     expect([...t.tower[0]!, ...t.shrines].sort()).toEqual(SPELLS.map((q, i) => (q.circle === 1 ? i : -1)).filter((i) => i >= 0));
     expect(t.tower[1]!.every((i) => SPELLS[i]!.circle === 2)).toBe(true);
     const shrines = g.sites.filter((s) => s.kind === ST.Shrine);
@@ -569,6 +572,7 @@ describe('magic', () => {
     expect(g.sites.filter((s) => s.kind === ST.Well).length).toBe(2);
     const towers = new Set<string>();
     for (let seed = 1; seed <= 12; seed++) towers.add([...taught(seed).tower[0]!].sort().join());
+    for (let seed = 1; seed <= 12; seed++) expect(taught(seed).shrines.some((i) => SPELLS[i]!.strike)).toBe(false);
     expect(towers.size).toBeGreaterThan(2);
     // Both towns' towers teach alike, a level at a time.
     for (const town of g.towns) {

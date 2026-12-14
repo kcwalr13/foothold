@@ -254,12 +254,13 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
   await expect(sheet).toContainText('12 of 12 mana');
   await expect(sheet).toContainText('Taught here');
-  await expect(sheet.getByRole('button', { name: /^Learn / })).toHaveCount(2);
+  // Two spells dealt by the game, and the Fireball that every tower teaches.
+  await expect(sheet.getByRole('button', { name: /^Learn / })).toHaveCount(3);
+  await expect(sheet.getByRole('button', { name: 'Learn Fireball' })).toBeVisible();
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-tower.png') });
-  await sheet.getByRole('button', { name: /^Learn / }).first().tap();
-  await sheet.getByRole('button', { name: /^Learn / }).first().tap();
-  await expect(sheet).toContainText('Knows 2 of 4 spells');
+  for (let i = 0; i < 3; i++) await sheet.getByRole('button', { name: /^Learn / }).first().tap();
+  await expect(sheet).toContainText('Knows 3 of 4 spells');
   await expect(sheet).not.toContainText('Taught here');
   // Whatever this game's tower teaches, here it knows a Tailwind and Fury.
   await ask(p, '(m) => { const h = m.g.heroes[0]; h.spells = [0, 2]; h.ready = -1; m.bump(); }');
@@ -291,6 +292,40 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   await dusk(p);
   // Five for the Tailwind, five for Fury, three back in the night; and the wind has dropped.
   expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].wind, m.g.heroes[0].items.length]')).toEqual([5, 0, 1]);
+});
+
+test('the Realm: a spell that strikes is cast in the battle you watch, and the fight pays for it', async ({ page: p }, info) => {
+  await realm(p);
+  // Sir Aldric knows a Fireball and has it ready; Alder Barrow's goblins are a day's march away.
+  const b = await ask<{ x: number; y: number }>(p, `(m) => {
+    const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    h.spells = [6]; h.ready = 6;
+    m.cam.x = 7; m.cam.y = 17; m.cam.zoom = 30; m.clamp(); m.bump();
+    return { x: b.x, y: b.y };
+  }`);
+  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
+  await expect(sheet).toContainText('Fireball');
+  await expect(sheet.getByRole('button', { name: /^Fireball is ready/ })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  await tapTile(p, b.x, b.y);
+  await expect(p.locator('.r-site')).toContainText('Sir Aldric will cast Fireball.');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await ask(p, '(m) => { m.speed.value = 30; }');
+  // The battle is shown, and in it the hero throws its fire: the rules say when it has landed.
+  await p.waitForFunction(() => {
+    const show = (window as Any).__battle;
+    return !!show && show.g.ents.some((e: Any) => e.spell === 1 && e.spellAt === -1);
+  });
+  expect(await p.evaluate(() => (window as Any).__battle.g.ents.filter((e: Any) => e.owner === 1 && e.hp < 45).length)).toBeGreaterThan(0);
+  await p.screenshot({ path: info.outputPath('realm-fireball.png') });
+  await p.getByRole('button', { name: 'Skip to the end' }).tap();
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Sir Aldric cast Fireball.');
+  await p.getByRole('button', { name: 'Go on' }).tap();
+  await dusk(p);
+  // Six for the Fireball, three back in the night.
+  expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].items.length]')).toEqual([9, 1]);
 });
 
 test('the Realm: the whole map can be looked over, drawn near and far with nothing going wrong', async ({ page: p }, info) => {

@@ -245,6 +245,16 @@ export interface Entity {
   skills: number[];
   /** What a leader is known for: which of `SPECS` its own company fights by while it stands. 0 for none, and for everything else. */
   spec: number;
+  /**
+   * The spell a leader strikes with in a battle: which of `STRIKES`, or 0 for none (and for everything else).
+   * `spellAt` is 0 until it is cast, then the tick it lands on, then -1; `sx`, `sy` is where it was aimed, and
+   * `stgt` the one it was aimed at, for a spell that follows its mark.
+   */
+  spell: number;
+  spellAt: number;
+  sx: number;
+  sy: number;
+  stgt: number;
 }
 
 /** A Classic hero that has fallen, waiting to come back at a Headquarters. */
@@ -380,6 +390,10 @@ export type Command =
 
 export type GameEvent =
   | { t: 'shot'; from: number; to: number; kind: Kind; x1: number; y1: number; x2: number; y2: number; owner: number }
+  /** A leader has cast a spell that strikes (`STRIKES[strike]`): from where it stands to where it will land, `delay` ticks from now. */
+  | { t: 'spell'; from: number; owner: number; strike: number; x1: number; y1: number; x2: number; y2: number; r: number; delay: number }
+  /** That spell has landed. */
+  | { t: 'struck'; owner: number; strike: number; x: number; y: number; r: number }
   | { t: 'death'; kind: Kind; owner: number; x: number; y: number; fx: number; fy: number }
   | { t: 'hurt'; owner: number; x: number; y: number; kind: Kind }
   | { t: 'done'; owner: number; kind: Kind; x: number; y: number }

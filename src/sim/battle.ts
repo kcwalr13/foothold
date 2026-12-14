@@ -11,7 +11,7 @@ import { K, TILE, type Entity, type Faction, type GameMap, type Kind } from './t
 export interface BattlePart {
   army: readonly { kind: Kind; n: number }[];
   /** Who leads it, if anyone: its level, the skills it has picked, and what it is known for (one of `SPECS`; 0 or nothing for none). */
-  hero?: { kind: Kind; lvl: number; skills: readonly number[]; spec?: number };
+  hero?: { kind: Kind; lvl: number; skills: readonly number[]; spec?: number; strike?: number };
 }
 
 export interface BattleSide {
@@ -124,6 +124,7 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
       e.lead = at.group + 1;
       e.skills = [...h.skills];
       e.spec = h.spec ?? 0;
+      e.spell = h.strike ?? 0;
       e.hp = maxHp(e);
     }
     e.ax = e.x;

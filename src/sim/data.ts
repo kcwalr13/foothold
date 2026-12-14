@@ -911,6 +911,28 @@ export const SKILLS = [
   { key: 'treasure', name: 'Treasure hunting', per: 30, says: 'a chest taken with it near holds 30% more' },
   { key: 'vitality', name: 'Vitality', per: 30, says: 'it has 30% more health' },
 ] as const;
+/**
+ * A spell that strikes on the battlefield, cast by a leader that has it (`Entity.spell`) once the enemy is
+ * within `range` of it, and landing `delay` ticks later. It does `dmg` and `per` more for each of the leader's
+ * levels past the first, to every enemy soldier within `radius` of where it lands (`radius` 0: to the one it
+ * was aimed at, wherever that one has got to). Heroes and towers are not struck: a spell is for an army.
+ */
+export interface Strike {
+  key: string;
+  dmg: number;
+  per: number;
+  radius: number;
+  range: number;
+  delay: number;
+}
+export const STRIKES: readonly Strike[] = [
+  { key: 'none', dmg: 0, per: 0, radius: 0, range: 0, delay: 0 },
+  { key: 'fireball', dmg: 30, per: 4, radius: 384, range: 2816, delay: 7 },
+  { key: 'bolt', dmg: 150, per: 25, radius: 0, range: 3328, delay: 3 },
+];
+/** What a strike does at a leader's level. */
+export const strikeDmg = (s: Strike, lvl: number): number => s.dmg + s.per * Math.max(0, lvl - 1);
+
 export const SK = { offence: 0, defence: 1, logistics: 2, leadership: 3, firstAid: 4, learning: 5, treasure: 6, vitality: 7 } as const;
 /** The two skills each pick offers, in order: Offence or Defence three times over, Logistics or Leadership twice. */
 export const SKILL_PICKS: readonly (readonly [number, number])[] = [

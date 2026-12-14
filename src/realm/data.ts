@@ -124,7 +124,7 @@ const CASTLE: People = {
     { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 2, 5], needs: [], dwelling: -1 },
     // (New buildings go at the end: a town kept by an older build has no level for them, which is none.)
-    { key: 'tower', name: "Mages' Tower", says: 'Heroes in town learn its spells, two a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], needs: [], dwelling: -1 },
+    { key: 'tower', name: "Mages' Tower", says: 'Heroes in town learn its spells, three a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], needs: [], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
@@ -227,6 +227,8 @@ export interface Spell {
   sight?: number;
   home?: boolean;
   skills?: readonly (readonly [number, number])[];
+  /** A battle spell that strikes: which of the battlefield's `STRIKES` the hero casts once the enemy is in reach. */
+  strike?: number;
 }
 export const SPELLS: readonly Spell[] = [
   { key: 'tailwind', name: 'Tailwind', says: 'It marches a third further today', kind: 'road', cost: 5, circle: 1, march: 33 },
@@ -235,6 +237,9 @@ export const SPELLS: readonly Spell[] = [
   { key: 'stoneskin', name: 'Stoneskin', says: 'In a fight its army takes 9% less', kind: 'battle', cost: 5, circle: 1, skills: [[SK.defence, 3]] },
   { key: 'mending', name: 'Mending', says: 'After a fight it wins, a quarter of its fallen get up again', kind: 'battle', cost: 6, circle: 2, skills: [[SK.firstAid, 2]] },
   { key: 'home', name: 'The Way Home', says: 'It is in your town at once, wherever it was', kind: 'road', cost: 10, circle: 2, home: true },
+  // (New spells go at the end: a realm kept by an older build knows its spells by their place in this list.)
+  { key: 'fireball', name: 'Fireball', says: 'It hurls fire where the enemy stands thickest: 30 harm, and 4 more for each of its levels, to every soldier within a tile and a half', kind: 'battle', cost: 6, circle: 1, strike: 1 },
+  { key: 'bolt', name: 'Thunderbolt', says: 'It calls lightning down on the dearest soldier of the enemy: 150 harm, and 25 more for each of its levels', kind: 'battle', cost: 6, circle: 2, strike: 2 },
 ];
 
 /** Wild things that stand guard, by table: what a place's `guard` picks. Each is a week-one strength; they grow. */

@@ -90,7 +90,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999, skills: [], spec: 0,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999, skills: [], spec: 0, spell: 0, spellAt: 0, sx: 0, sy: 0, stgt: 0,
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -442,6 +442,10 @@ export function hash(g: Game): number {
       for (let i = 0; i < e.skills.length; i++) if (e.skills[i]) mix(131072 + i * 8 + e.skills[i]!);
       // And what it is known for, if anything: a fight without it keeps the checksum it had.
       if (e.spec) mix(524288 + e.spec);
+      if (e.spell) {
+        mix(1048576 + e.spell * 4 + (e.spellAt < 0 ? 3 : e.spellAt > 0 ? 1 : 0));
+        if (e.spellAt > 0) mix(e.sx * 31 + e.sy + e.stgt * 7);
+      }
     }
     if (e.join || e.guard) mix(e.id + e.join * 131072 + e.guard * 262144);
   }

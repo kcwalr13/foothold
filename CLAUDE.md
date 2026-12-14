@@ -139,6 +139,20 @@ stack up waiting for him.
   Stable beat Easy 84 of 144 (at 1200 gold and 2 crystal; 134 at 700 and 1), so it builds it after (142 of
   144), and the first level is 800 gold and 1 crystal. It uses magic little: not shrines, wells, Hawk's Eye
   or The Way Home.
+- **Spells that strike** (asked for by Kyle when he passed gate 3: "ones that they cast during battle (ex:
+  fireball)"). A battle spell with `strike` (Fireball, Thunderbolt) is cast on the battlefield itself:
+  `sideOf` hands the hero's ready spell to the battle as `strike` (one of `STRIKES` in `src/sim/data.ts`),
+  and `spells` in `step.ts` has a leader cast it once, when an enemy soldier is within its `range` (not in
+  the first second), to land `delay` ticks later (`Entity.spell`, `spellAt`, `sx`/`sy`, `stgt`; events
+  `spell` and `struck`). A Fireball is aimed at the soldier about whom it would do the most harm (each one
+  caught counted for no more than it has left) and lands where it was thrown; a Thunderbolt at the dearest
+  soldier and of those the healthiest, and follows it. Ties: the nearer to the caster, then the lower id
+  (compared within one side only). Heroes and towers are not struck, and everything landing on a tick lands
+  in one `land`. `battle.test.ts` holds it to the seat swap, and a fight with no spell keeps its checksum.
+  `taught` gives the first-circle strike to every tower's first level (three spells a level now); new spells
+  go at the end of `SPELLS`, since a kept realm knows its spells by their place. The watched battle draws
+  them from the events (`fireball`, `burst`, `bolt`, and the spell's name over the caster). Measured, the
+  four battle spells are of a size, each with its army: `docs/BALANCE.md`.
 - **Every fight of a tick is fought by the blades and mail each side had when the tick began** (`forge` in
   `runDay`). Found in the lab when the classes went in: two rivals storming each other's towns on the same
   tick were not mirror images, because the first to be looked at took the other's town, and with it the
@@ -235,8 +249,8 @@ stack up waiting for him.
   Knights, Catapults, Dragons; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
   strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
   ever); an artifact (a trinket, a treasure, a relic) that a hero carries, an old grave (a barrow, a cairn, a
-  tomb) that it lies in; mana, a spell (of the road, of battle), the Mages' Tower, a shrine, a well; the
-  rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
+  tomb) that it lies in; mana, a spell (of the road, of battle), Fireball and Thunderbolt, the Mages' Tower,
+  a shrine, a well; the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall, the Greywater, the Upper,
   Lower and Great Bridges.
 - Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
   game day by day, `--first=N` starts at another seed); `lab/_battle.ts` fights set battles; `lab/matrix.ts`
@@ -245,8 +259,7 @@ stack up waiting for him.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
   has the browser play three whole games from their seeds and holds it to Node's checksum, day and winner; on
   GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (gate 3 is built and waits for Kyle; the later gates): spells that strike on the battlefield,
-  dwellings on the map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
+- Not built yet (gate 3 was passed on Dec 14; the later gates): dwellings on the map, neutral towns, the other two peoples, Hard and Brutal rivals, a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## The battlefield (`src/sim`)

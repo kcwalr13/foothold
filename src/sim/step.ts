@@ -1,6 +1,6 @@
 // One tick of the rules. Players and the computer opponent act only through commands; everything
 // here runs the same on every device given the same commands.
-import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, SPECS, def, heroDmg, heroPrice, isArms, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
+import { DEFS, FACTIONS, FRENZY, RULES, SK, SKILLS, SKILL_PICKS, SPECS, STRIKES, strikeDmg, def, heroDmg, heroPrice, isArms, isHall, isRefinery, isResearch, isWorker, leaderDmg, picksWaiting, researchCost, researchOf, skill, skillsPicked, techLevel, worth } from './data';
 import { updateFog } from './fog';
 import { castNow, castOk, frenzyDeaths, frenzyMix, frenzyResearch, frenzyTick, frenzyUnlock } from './frenzy';
 import { dist, isqrt } from './nav';
@@ -1728,6 +1728,71 @@ function shooting(g: Game, b: Buckets): void {
   land(g, hits);
 }
 
+/**
+ * Spells that strike. A leader with one casts it once, as soon as an enemy soldier is within its range (and
+ * not in the first second, while the lines are still being looked over); it lands a few ticks later, on
+ * whoever is there by then. Every choice is made as the rest of the battlefield makes its own, so that the
+ * same two armies with their seats swapped fight the same fight: a fireball is aimed at the soldier about
+ * whom it would do the most harm (what each one caught has left to lose, no more), a bolt at the dearest
+ * soldier and of those the healthiest; of two as good, the nearer to the caster, and then the older (ids are
+ * compared only within one side). All the spells that land on a tick land at once.
+ */
+function spells(g: Game): void {
+  let hits: Hit[] | undefined;
+  for (const h of g.ents) {
+    if (h.spell === 0 || h.spellAt < 0 || h.lead === 0) continue;
+    const s = STRIKES[h.spell];
+    if (!s || s.dmg === 0) continue;
+    const struck = (e: Entity): boolean => e.owner >= 0 && e.owner !== h.owner && e.hp > 0 && e.lead === 0 && !def(e.kind).building;
+    if (h.spellAt === 0) {
+      // A fallen leader casts nothing; one that has cast already is waiting for it to land.
+      if (h.hp <= 0 || g.tick < 10) continue;
+      const dmg = strikeDmg(s, h.lvl);
+      const foes = g.ents.filter(struck);
+      if (!foes.some((e) => dist(h.x, h.y, e.x, e.y) <= s.range)) continue;
+      let best: Entity | undefined, bestScore = -1, bestNear = 0;
+      for (const e of foes) {
+        const near = dist(h.x, h.y, e.x, e.y);
+        if (near > s.range) continue;
+        let score = 0;
+        if (s.radius > 0) {
+          for (const o of foes) if (dist(e.x, e.y, o.x, o.y) - def(o.kind).radius <= s.radius) score += Math.min(o.hp, dmg);
+        } else score = worth(e.kind) * 4096 + Math.min(4095, e.hp);
+        if (score > bestScore || (score === bestScore && (near < bestNear || (near === bestNear && e.id < best!.id)))) {
+          best = e;
+          bestScore = score;
+          bestNear = near;
+        }
+      }
+      if (!best) continue;
+      h.spellAt = g.tick + s.delay;
+      h.sx = best.x;
+      h.sy = best.y;
+      // (A bolt follows the one it was called down on; a fireball goes where it was thrown.)
+      h.stgt = best.id;
+      g.events.push({ t: 'spell', from: h.id, owner: h.owner, strike: h.spell, x1: h.x, y1: h.y, x2: best.x, y2: best.y, r: s.radius, delay: s.delay });
+      continue;
+    }
+    if (h.spellAt !== g.tick) continue;
+    const dmg = strikeDmg(s, h.lvl);
+    hits ??= [];
+    if (s.radius > 0) {
+      for (const e of g.ents) if (struck(e) && dist(h.sx, h.sy, e.x, e.y) - def(e.kind).radius <= s.radius) hits.push({ t: e, dmg, by: h.owner });
+    } else {
+      const t = g.byId.get(h.stgt);
+      if (t && struck(t)) {
+        hits.push({ t, dmg, by: h.owner });
+        h.sx = t.x;
+        h.sy = t.y;
+      }
+    }
+    h.stgt = 0;
+    h.spellAt = -1;
+    g.events.push({ t: 'struck', owner: h.owner, strike: h.spell, x: h.sx, y: h.sy, r: s.radius });
+  }
+  if (hits) land(g, hits);
+}
+
 // ---------------------------------------------------------------- bookkeeping
 
 function cleanup(g: Game): void {
@@ -1936,6 +2001,7 @@ export function step(g: Game): void {
   units(g, s.all);
   separate(g, s.mobile);
   shooting(g, s.all);
+  if (g.mode === 'battle') spells(g);
   cleanup(g);
   mend(g);
   if (g.tick % 2 === 0) updateFog(g);

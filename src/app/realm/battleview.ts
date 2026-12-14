@@ -23,7 +23,7 @@ interface Anim {
 }
 
 interface Fx {
-  t: 'arrow' | 'stone' | 'fire' | 'slash' | 'dust' | 'fallen';
+  t: 'arrow' | 'stone' | 'fire' | 'slash' | 'dust' | 'fallen' | 'fireball' | 'burst' | 'bolt' | 'word';
   x1: number;
   y1: number;
   x2: number;
@@ -188,6 +188,24 @@ export class BattleShow {
         if (t === 'stone') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + 620, life: 420, kind: ev.kind, owner: ev.owner, face: 1 });
         const s = SOUND[ev.kind];
         if (s) this.hear(s[0], ev.x1, s[1]);
+      } else if (ev.t === 'spell') {
+        // A spell is thrown: the caster turns to it, its name goes up over its head, and fire is in the air for
+        // as long as the rules say it takes to land.
+        const a = this.anims.get(ev.from);
+        if (a) {
+          a.struck = now;
+          a.tx = ev.x2;
+          a.ty = ev.y2;
+          if (ev.x2 !== ev.x1) a.face = ev.x2 > ev.x1 ? 1 : -1;
+        }
+        const life = (ev.delay * 100) / (1.15 * this.speed);
+        if (ev.strike === 1) this.fx.push({ t: 'fireball', x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life, kind: 0, owner: ev.owner, face: 1 });
+        this.fx.push({ t: 'word', x1: ev.x1, y1: ev.y1, x2: ev.x1, y2: ev.y1, born: now, life: 1500, kind: ev.strike, owner: ev.owner, face: 1 });
+        this.hear('whoosh', ev.x1, ev.strike === 1 ? 0.8 : 1.4);
+      } else if (ev.t === 'struck') {
+        if (ev.strike === 1) this.fx.push({ t: 'burst', x1: ev.x, y1: ev.y, x2: ev.x + ev.r, y2: ev.y, born: now, life: 560, kind: 0, owner: ev.owner, face: 1 });
+        else this.fx.push({ t: 'bolt', x1: ev.x, y1: ev.y, x2: ev.x, y2: ev.y, born: now, life: 420, kind: 0, owner: ev.owner, face: 1 });
+        this.hear(ev.strike === 1 ? 'boom' : 'crash', ev.x, ev.strike === 1 ? 1 : 1.5);
       } else if (ev.t === 'death') {
         this.fx.push({ t: 'fallen', x1: ev.x, y1: ev.y, x2: ev.x, y2: ev.y, born: now, life: 4000, kind: ev.kind, owner: ev.owner, face: ev.fx >= 0 ? 1 : -1 });
         if (def(ev.kind).building || ev.kind === K.Ogre || ev.kind === K.Dragon) this.hear('crash', ev.x, 1);
@@ -327,6 +345,74 @@ export class BattleShow {
         x.beginPath();
         x.arc(bx, by - 0.1 * z, 0.26 * z, -1.2 + k * 1.6, 0.4 + k * 1.6);
         x.stroke();
+        x.globalAlpha = 1;
+      } else if (f.t === 'fireball') {
+        // A ball of fire on a low arc, with its tail behind it.
+        for (let i = 4; i >= 0; i--) {
+          const q = Math.max(0, k - i * 0.05), px = ax + (bx - ax) * q, py = ay + (by - ay) * q - Math.sin(q * Math.PI) * 1.1 * z;
+          x.globalAlpha = i === 0 ? 1 : 0.5 - i * 0.09;
+          x.fillStyle = i === 0 ? '#ffd65c' : i < 3 ? '#ff9a3a' : '#e8531c';
+          x.beginPath();
+          x.arc(px, py, (i === 0 ? 0.2 : 0.26 - i * 0.03) * z, 0, Math.PI * 2);
+          x.fill();
+          if (i === 0) {
+            x.strokeStyle = '#e8531c';
+            x.lineWidth = Math.max(1.5, z * 0.06);
+            x.stroke();
+          }
+        }
+        x.globalAlpha = 1;
+      } else if (f.t === 'burst') {
+        // Where it lands: a ring of fire as wide as the spell reaches, and flames inside it.
+        const r = Math.abs(bx - ax), grow = Math.min(1, k * 2.2);
+        x.globalAlpha = (1 - k) * 0.55;
+        x.fillStyle = '#ffb52e';
+        x.beginPath();
+        x.ellipse(ax, ay + 0.3 * z, r * grow, r * grow * 0.6, 0, 0, Math.PI * 2);
+        x.fill();
+        x.globalAlpha = 1 - k;
+        x.strokeStyle = '#e8531c';
+        x.lineWidth = Math.max(2, z * 0.12 * (1 - k));
+        x.stroke();
+        for (let i = 0; i < 9; i++) {
+          const a = i * 2.4, rr = r * grow * (0.25 + (i % 3) * 0.25);
+          x.fillStyle = i % 2 ? '#ffd65c' : '#ff7a2a';
+          x.beginPath();
+          x.arc(ax + Math.cos(a) * rr, ay + 0.3 * z + Math.sin(a) * rr * 0.6 - k * 0.7 * z, (0.22 - k * 0.14) * z, 0, Math.PI * 2);
+          x.fill();
+        }
+        x.globalAlpha = 1;
+      } else if (f.t === 'bolt') {
+        // Lightning: a jagged line down from the top of the field, twice, and a flash where it strikes.
+        x.globalAlpha = k < 0.5 ? 1 : (1 - k) * 2;
+        for (const pass of [0, 1]) {
+          x.strokeStyle = pass === 0 ? '#5b8fe8' : '#f4fbff';
+          x.lineWidth = Math.max(pass === 0 ? 5 : 2, z * (pass === 0 ? 0.22 : 0.09));
+          x.lineJoin = 'miter';
+          x.beginPath();
+          x.moveTo(ax + 1.2 * z, ay - 9 * z);
+          for (let i = 1; i <= 6; i++) x.lineTo(ax + (1.2 * (6 - i)) / 6 * z + (i < 6 ? (i % 2 ? -0.45 : 0.4) * z : 0), ay - 9 * z + ((9.3 * i) / 6) * z);
+          x.stroke();
+        }
+        x.fillStyle = '#f4fbff';
+        x.beginPath();
+        x.ellipse(ax, ay + 0.3 * z, (0.5 + k) * z, (0.3 + k * 0.6) * z, 0, 0, Math.PI * 2);
+        x.fill();
+        x.globalAlpha = 1;
+      } else if (f.t === 'word') {
+        // The spell's name, rising over whoever cast it.
+        const text = f.kind === 1 ? 'Fireball' : 'Thunderbolt';
+        x.globalAlpha = k < 0.75 ? 1 : (1 - k) * 4;
+        x.font = `italic bold ${Math.round(Math.max(13, z * 0.5))}px Georgia, 'Times New Roman', serif`;
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.lineJoin = 'round';
+        x.strokeStyle = INK;
+        x.lineWidth = Math.max(3, z * 0.12);
+        const ty = ay - (1.9 + k * 0.6) * z;
+        x.strokeText(text, ax, ty);
+        x.fillStyle = f.kind === 1 ? '#ffd65c' : '#cfe6ff';
+        x.fillText(text, ax, ty);
         x.globalAlpha = 1;
       } else if (f.t === 'dust') {
         x.globalAlpha = (1 - k) * 0.6;

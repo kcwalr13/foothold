@@ -22,8 +22,9 @@ What is in (gates 1 and 2 of five, passed Dec 13, 2026):
   together and fight side by side.
 - **Treasure**: old graves on the map, each with an artifact in it and something guarding it. A hero carries
   four, each does one thing while it is carried, and which grave holds what changes from game to game.
-- **Magic**: a Mages' Tower and wayside shrines teach six spells. Some are cast in the morning (march
-  further, see further, go home at once); one is made ready and the hero casts it in every fight. Mana comes
+- **Magic**: a Mages' Tower and wayside shrines teach eight spells. Some are cast in the morning (march
+  further, see further, go home at once); one is made ready and the hero casts it in every fight: a boon for
+  its army, or a Fireball or a Thunderbolt that you watch land. Mana comes
   back by night, and at a well.
 - **Battles that fight themselves**: who beats whom, reach, armour, a hero beside its army. A card says how a
   fight would go before you commit to it.

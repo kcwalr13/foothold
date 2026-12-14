@@ -1,3 +1,53 @@
+# Balance report: M7 · The Realm, spells that strike (Dec 14)
+
+Kyle passed gate 3 ("Latest version plays great! I like the characters") and asked for spells that strike
+before the other peoples go in, "or ones that they cast during battle (ex: fireball)". This build is those.
+
+| Spell | Mana | What it does | Taught |
+|---|---|---|---|
+| Fireball | 6 | Once the enemy is within 11 tiles the hero throws it, and seven tenths of a second later it lands: 30 harm, and 4 more for each of the hero's levels past the first, to every enemy soldier within a tile and a half of where it was aimed | Every Mages' Tower, first level |
+| Thunderbolt | 6 | Once the enemy is within 13 tiles: 150 harm, and 25 more a level, to the dearest soldier of the enemy, wherever it has got to three tenths of a second later | Every Mages' Tower, second level |
+
+- **They are battle spells like the others**: one is made ready, the hero casts it once in each fight it has
+  the mana for, and a fight's forecast counts it, because the forecast is the fight. What is new is that the
+  battlefield has a rule for them (`spells` in `src/sim/step.ts`), where the boons had none.
+- **Where the fire goes.** At the soldier about whom it would do the most harm, counting for each one caught
+  no more than it has left to lose: so at a crowd, and at a crowd it can kill before one it can only singe. A
+  Thunderbolt goes for the dearest soldier, and of those the healthiest. Heroes and towers are not struck.
+- **Fair to both ends.** Of two targets as good, the nearer to the caster, then the older (ids are compared
+  only within one side, as the battlefield does everywhere). All spells that land on a tick land at once.
+  Four pairs of armies that strike, fought with their seats swapped, fight the same fight turned round to
+  the tick and the last soldier; two armies alike with a Fireball each end with nobody the winner. A fight
+  with no spell in it keeps its checksum: the five pinned battles are unchanged.
+- **How strong.** Two armies alike, heroes of the same level, one side with one spell: what the side with
+  the spell has left of its army when it has won.
+
+| Army (hero level 3) | Fury | Stoneskin | Fireball | Thunderbolt |
+|---|---|---|---|---|
+| 20 Swordsmen, 10 Archers | 21% | 47% | 21% | 30% |
+| 8 Swordsmen, 22 Archers | 32% | 29% | 48% | 29% |
+| 8 Swordsmen, 8 Pikemen, 5 Knights | 28% | 31% | 19% | 34% |
+| A late army with Catapults and a Dragon | 29% | 43% | 31% | 9% |
+
+  So the four are of a size, and each has its army: a Fireball against bows (which stand close and have 40
+  health, where the fire does 30 to 50), a Thunderbolt against a few dear things, the boons against anything.
+  A Fireball grows with the hero: at level 6, against the bows, it leaves 70%. Against Goblins (45 health) it
+  is the difference between losing a few and losing nobody.
+
+| | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy, 72 games | 70 | 2 | 0 | 30 | 70 to 2 |
+| Easy against Normal, 72 games | 0 | 72 | 0 | 28 | 0 to 72 |
+| Normal against Normal, 12 games | 2 | 5 | 5 | 45 | 2 to 5, 5 unfinished |
+
+- **The league did not move**, which says the rival still uses magic little, not that the spells are weak:
+  it keeps the first battle spell it learns ready, and that is a boon when its tower deals one and the
+  Fireball when it does not.
+- **Checks.** 54 unit tests (5 new, on the battlefield: a Fireball cast once and landing where it was thrown;
+  aimed at the crowd and never at a hero or a tower; a Thunderbolt on the dearest and healthiest; seats
+  swapped; a fight without a spell unchanged). 42 touch runs on three screens (3 new: the Fireball ready on
+  the sheet, on the fight's card, cast in the watched battle and paid for).
+
 # Balance report: M7 · The Realm, magic (Dec 14)
 
 The third build of gate 3: mana, six spells, the Mages' Tower, two shrines and a well a side.

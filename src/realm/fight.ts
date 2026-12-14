@@ -4,7 +4,7 @@ import { SK, worth } from '../sim/data';
 import { createBattle, groupsOf, survivors, type BattleSide } from '../sim/battle';
 import type { Game } from '../sim/state';
 import { step } from '../sim/step';
-import { REALM, classOf } from './data';
+import { REALM, SPELLS, classOf } from './data';
 import { copyArmy, worthOf } from './state';
 import type { FightSeat, FightSetup, Stack } from './types';
 
@@ -16,6 +16,8 @@ function sideOf(s: FightSeat): BattleSide {
       army: pt.army,
       hero: pt.lead ? {
         kind: pt.lead.kind, lvl: pt.lead.lvl, spec: pt.lead.who === undefined ? 0 : classOf(pt.lead.who).spec,
+        // The spell it has ready, if that is one that strikes: the battlefield casts it.
+        strike: pt.cast === undefined ? 0 : SPELLS[pt.cast]?.strike ?? 0,
         skills: [pt.lead.skills[SK.offence] ?? 0, pt.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, pt.lead.skills[SK.vitality] ?? 0],
       } : undefined,
     })),

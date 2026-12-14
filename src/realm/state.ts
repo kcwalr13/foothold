@@ -54,8 +54,9 @@ export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl -
  */
 export function taught(seed: number): { tower: number[][]; shrines: number[] } {
   const circle = (c: number) => SPELLS.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.circle === c).map(({ i }) => i);
-  const first = circle(1).sort((a, b) => speck(a, 91, seed) - speck(b, 91, seed) || a - b);
-  return { tower: [first.slice(0, 2), circle(2)], shrines: first.slice(2) };
+  // A spell that strikes is always the tower's to teach: every game has its Fireball. The rest are dealt.
+  const strikes = circle(1).filter((i) => SPELLS[i]!.strike), first = circle(1).filter((i) => !SPELLS[i]!.strike).sort((a, b) => speck(a, 91, seed) - speck(b, 91, seed) || a - b);
+  return { tower: [[...first.slice(0, 2), ...strikes], circle(2)], shrines: first.slice(2) };
 }
 
 /** The spells a town's Mages' Tower teaches, at the level it stands at. */
