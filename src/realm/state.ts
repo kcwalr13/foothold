@@ -42,7 +42,7 @@ export const picksWaiting = (h: Hero): number => Math.max(0, h.lvl - 1 - picked(
 export const offer = (h: Hero): readonly [number, number] => SKILL_PICKS[picked(h) % SKILL_PICKS.length]!;
 
 /** A day's march: Logistics, what it carries, and a Tailwind if one was cast this morning. */
-export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind)) / 100);
+export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind + classOf(h.kind, h.who).march)) / 100);
 /** The mana a hero can hold: more with every level. */
 export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1);
 
@@ -142,6 +142,8 @@ function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y:
     lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
     mana: REALM.mana, spells: [], ready: -1, wind: 0, eye: 0,
   };
+  // (A Stalker marches further from its first morning.)
+  h.mpMax = h.mp = mpOf(h);
   g.heroes.push(h);
   return h;
 }
@@ -162,7 +164,7 @@ export function addHero(g: Realm, owner: number, town: Town, want?: number): Her
 }
 
 /** How far a hero sees on the road, in tiles: a Ranger further, and further still with a spyglass. */
-export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.who).sight + h.eye + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
+export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.kind, h.who).sight + h.eye + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
 
 /**
  * What lies in each barrow of a map in a game with this seed, by place. Each tier's artifacts are shuffled by
@@ -220,6 +222,8 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   for (const s of g.sites) {
     if (s.kind !== ST.Town) continue;
     const P = people(g.sides[Math.max(0, s.owner)]!.people);
+    // A town is called what its people call it.
+    if (s.owner >= 0) s.name = P.towns[s.owner === 0 ? 0 : 1];
     const built = P.buildings.map(() => 0);
     for (const [b, lvl] of P.start) built[b] = lvl;
     const pool = P.creatures.map((c, slot) => (P.buildings.some((b, i) => b.dwelling === slot && built[i]! > 0) ? c.growth : 0));

@@ -54,6 +54,7 @@ button:disabled { opacity: 0.45; }
 .chip.wide { width: 100%; }
 .chip.big { flex: 1; height: 58px; font: italic 700 18px Georgia, 'Times New Roman', serif; background: linear-gradient(#ffe38a, #f0b93a); }
 .levels { display: flex; gap: 8px; }
+.peoples .chip { flex: 1; font: italic 700 16px Georgia, 'Times New Roman', serif; }
 .lvlnote { margin: -2px 0 0; font-size: 11.5px; opacity: 0.75; text-align: center; }
 .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .menu .resume { margin-bottom: 10px; font-weight: 600; }
@@ -71,6 +72,12 @@ button:disabled { opacity: 0.45; }
 }
 
 /* ---------- short screens ---------- */
+/* A short screen with a realm to go on with: the title gives way to the buttons, so none is below the fold. */
+@media (max-height: 400px) {
+  .card h1 { font-size: 36px; }
+  .card:has(.resume) .tag { display: none; }
+  .menu .resume { margin-bottom: 2px; }
+}
 @media (max-height: 352px) {
   .card h1 { font-size: 34px; }
   .card { gap: 6px; }

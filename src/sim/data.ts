@@ -101,22 +101,22 @@ export const DEFS: Record<number, Def> = {
     speed: 64, radius: t(0.3), sight: 8, range: t(5), dmg: 7, cooldown: 7, vs: [100, 50, 50, 50], madeAt: K.Nest, needs: [K.Den],
   },
   [K.Horn]: {
-    ...base, kind: K.Horn, name: 'Horn', plural: 'Horns', short: 'Horn', cls: C.Armoured, hp: 230, cost: 100, gas: 50, time: 220, supply: 2,
+    ...base, kind: K.Horn, name: 'Hornback', plural: 'Hornbacks', short: 'Hornback', cls: C.Armoured, hp: 230, cost: 100, gas: 50, time: 220, supply: 2,
     speed: 60, radius: t(0.44), sight: 8, range: t(0.6), dmg: 16, cooldown: 10, vs: [110, 70, 0, 150], melee: true, charge: 44,
     madeAt: K.Nest, needs: [K.Wallow],
   },
   [K.Ptero]: {
-    ...base, kind: K.Ptero, name: 'Ptero', plural: 'Pteros', short: 'Ptero', cls: C.Air, hp: 110, cost: 100, gas: 75, time: 240, supply: 2,
+    ...base, kind: K.Ptero, name: 'Skywing', plural: 'Skywings', short: 'Skywing', cls: C.Air, hp: 110, cost: 100, gas: 75, time: 240, supply: 2,
     speed: 110, radius: t(0.38), sight: 9, range: t(1.4), dmg: 9, cooldown: 7, vs: [100, 100, 100, 50], air: true, raider: true,
     madeAt: K.Nest, needs: [K.Roost],
   },
   [K.Bronto]: {
-    ...base, kind: K.Bronto, name: 'Bronto', plural: 'Brontos', short: 'Bronto', cls: C.Armoured, hp: 650, cost: 200, gas: 150, time: 320, supply: 4,
+    ...base, kind: K.Bronto, name: 'Thunderer', plural: 'Thunderers', short: 'Thunderer', cls: C.Armoured, hp: 650, cost: 200, gas: 150, time: 320, supply: 4,
     speed: 40, radius: t(0.62), sight: 8, range: t(0.8), dmg: 40, cooldown: 20, vs: [100, 60, 0, 220], splash: t(1.3), melee: true,
     madeAt: K.Nest, needs: [K.Wallow],
   },
   [K.Rex]: {
-    ...base, kind: K.Rex, name: 'Rex', plural: 'Rexes', short: 'Rex', cls: C.Armoured, hp: 850, cost: 275, gas: 225, time: 400, supply: 6,
+    ...base, kind: K.Rex, name: 'Tyrant', plural: 'Tyrants', short: 'Tyrant', cls: C.Armoured, hp: 850, cost: 275, gas: 225, time: 400, supply: 6,
     speed: 58, radius: t(0.6), sight: 9, range: t(0.75), dmg: 55, cooldown: 14, vs: [80, 180, 0, 100], melee: true, charge: 20,
     madeAt: K.Nest, needs: [K.Cave],
   },
@@ -973,6 +973,10 @@ export const SPECS: readonly Spec[] = [
   { kinds: [], dmg: 0, range: 0 },
   { kinds: [K.Swordsman, K.Pikeman, K.Knight], dmg: 12, range: 0 },
   { kinds: [K.Archer], dmg: 0, range: TILE },
+  { kinds: [], dmg: 0, range: 0 },
+  // The Saurians' three (4 to 6): a Hunt-lord's beasts bite harder; a Stalker and a Shaman are known for the road.
+  { kinds: [K.Raptor, K.Horn, K.Rex], dmg: 12, range: 0 },
+  { kinds: [], dmg: 0, range: 0 },
   { kinds: [], dmg: 0, range: 0 },
 ];
 

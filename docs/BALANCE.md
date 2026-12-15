@@ -1,3 +1,112 @@
+# Balance report: M7 · The Realm, gate 4, build 2: the Saurians (Dec 14)
+
+Kyle approved both peoples ("Both peoples sound good. Proceed with both."). This build is the first of them: a
+second people to play and to play against. A new realm is your people against the other.
+
+## What a Saurian is made of
+
+Their soldiers are the old Dino Pack's units, and nothing about how they fight was changed: only what they
+are called, what they cost, and how many a week a town grows. The Castle is beside them for comparison.
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | A week of all six |
+|---|---|---|---|---|---|---|---|
+| The Castle | Swordsmen, 8 a week at 70 | Archers, 6 at 80 | Pikemen, 5 at 110 | Knights, 3 at 320 | Catapults, 2 at 380 and 1 crystal | Dragon, 1 at 1100 and 3 crystal | 4410 gold |
+| The Saurians | Raptors, 16 a week at 28 | Spitters, 7 at 70 | Hornbacks, 4 at 165 | Skywings, 3 at 215 | Thunderers, 2 at 480 and 1 crystal | Tyrant, 1 at 1050 and 3 crystal | 4253 gold |
+
+Who beats whom, as the battlefield has it (each line is held by a test, at these prices):
+
+- **Raptors** beat the same gold of Archers or of Pikemen, and are cut down by Swordsmen, whose blades catch
+  three at a time.
+- **Spitters** are the Saurians' only bows, and reach flyers.
+- **Hornbacks** shrug off arrows and break Knights; against Swordsmen it is an even fight that goes either way
+  with the numbers; pikes kill them.
+- **Skywings** fly over a line. Only Archers, Spitters, Dragons and other Skywings can touch them: the same
+  gold of anything else loses to them without killing one.
+- **Thunderers** trample anything on foot that comes in numbers, Swordsmen included.
+- **A Tyrant** tears through Knights, and pikes are its end.
+
+Their heroes: a **Hunt-lord** (Raptors, Hornbacks and Tyrants bite an eighth harder), a **Stalker** (marches a
+sixth further every day and sees two tiles further) and a **Shaman** (one in five of the fallen get up after a
+fight won). A Saurian hero starts with 12 Raptors, 4 Spitters and 2 Hornbacks. A retinue of Raptors and Spitters
+alone, of the same worth, lost far more to the first guards than the Castle's does, and lost to the Castle's
+retinue outright; with two Hornbacks it clears the same guards with a little more loss (64% of its worth left
+after the worst two, where the Castle keeps 92% and 75%).
+
+## How the prices were set: by open fights, not by the league
+
+At the first prices tried, the league between two Normal rivals was even (Saurians 77 games of 144), and that
+looked like an answer. The battlefield said otherwise. Equal gold of each people's first creatures,
+spread evenly, each army led by a level 3 hero, on an open field:
+
+| Equal gold of | At the first prices (34, 85, 200, 250, 500, 1050) | At these prices (28, 70, 165, 215, 480, 1050) |
+|---|---|---|
+| the first two, 1500 gold | the Castle, with 89% of its army left | the Castle, 36% left |
+| the first three, 2500 | the Castle, 66% left | the Castle, 28% left |
+| Raptors and Hornbacks against the Castle's first three, 2500 | the Castle, 73% left | the Saurians, 26% left |
+| the first four, 4000 | the Castle, 65% left | the Castle, 53% left |
+| the first five, 6000 | the Castle, 57% left | the Saurians, 19% left |
+| all six, 9000 | the Castle, 28% left | the Saurians, 29% left |
+
+At the first prices a ruler who spent the same gold on Saurians as the other spent on the Castle lost every
+open fight, most of them badly. So the first four creatures came down by about a sixth, and Thunderers a
+little. What is left is the
+shape the two peoples were meant to have: gold for gold the Castle's line is the better early army unless the
+Saurian picks its beasts (Skywings into a rank of Archers is the worst buy on the table); late, and whenever
+gold is not what limits an army, the Saurians have more beasts a week and the better of it. Fought by weeks
+of growth instead of by gold (which a price does not change): two weeks of the first three dwellings, the
+Castle wins with a third of its army left; two weeks of the first five, the Saurians with 27%; three weeks of
+all six, the Saurians with 44%.
+
+## The league, and what it can and cannot say
+
+| | Wins | Of | Days a game |
+|---|---|---|---|
+| Saurians (Normal) against the Castle (Normal), both ends | 69 | 144 | 29 |
+| Saurians (Normal) against the Castle (Easy), both ends | 30 | 72 | 37 |
+| The Castle (Normal) against Saurians (Easy), both ends | 72 | 72 | 26 |
+| Saurians (Normal) against Saurians (Easy) | 34 | 36 | 24 |
+| Saurians against Saurians, both Normal | 1 to 5, 6 unfinished | 12 | 49 |
+| The Castle against the Castle (unchanged: the same games to the checksum) | Normal beats Easy 142 | 144 | 28 |
+
+- **Normal against Normal is even between the peoples** (48% to the Saurians).
+- **A Normal Saurian rival loses to an Easy Castle one more often than not, and that is the finding to mind.**
+  The Castle's own Normal rival loses to Easy 2 games in 144. Traced: Easy builds little, hoards cheap
+  soldiers (22 Swordsmen, 15 Pikemen and 23 Archers by day 19), and fights only when it is sure.
+  Against the Castle's Normal it is never sure, and Normal takes its town while its hero is out. Against a
+  Saurian host it is sure, and right: Archers behind a line are what the Saurians have least answer to, and
+  the rival buys Skywings first, which is the worst thing to bring. The two heroes meet on the road around
+  day 19 in most games and the Saurian is routed; a beaten rival then walks out again with what it has and is
+  caught again. A person who hoards bows and pikes will find the same. What would fix it is the rival
+  knowing where the other hero was and how strong (it remembers nothing from one morning to the next), and
+  buying for what it has seen. That is the next build, and it is what a Hard level was to be made of.
+- **The league is not an instrument for prices.** Three price lists were played, 216 games each:
+
+  | Raptor, Spitter, Hornback, Skywing, Thunderer | Against a Normal Castle rival | Against an Easy one |
+  |---|---|---|
+  | 34, 85, 200, 250, 500 | 53% | 64% |
+  | 34, 70, 170, 250, 500 (cheaper Hornbacks and Spitters only) | 34% | 86% |
+  | 28, 70, 165, 215, 480 (kept) | 48% | 42% |
+
+  Making two creatures cheaper lost the Saurians a fifth of their games against one rival and won them a
+  fifth against the other. Nothing about a creature explains that; what does is the timetable. The rival buys
+  the dearest thing it can and builds the next thing on its list, so four gold on a Raptor moves the day a
+  building goes up, the day its hero marches, and whether it meets the other hero on the road or finds the
+  town empty. The same was seen with build orders: with the Castle's order a Saurian rival won 14 games of 48;
+  with Hornbacks first, 23; with its Spitting Pools moved after its walls, 34. So the prices follow the open
+  fights above, and the league is run to see that nothing is broken.
+- **Tried, and not kept.** A rule that sends a Normal leader home when a hero that would beat it is in sight
+  and near (46 games of 72 became 49: a hero sees five tiles, so it sees too late). A Saurian rival that
+  marches a week later (better against Easy, 54%, and worse against Normal, 41%).
+
+## Checks
+
+61 unit tests (6 new: every people builds from the same list of places; a realm of two peoples; the Saurians'
+three heroes; who beats whom between the peoples; fairness with Saurians at both ends and in a mixed fight
+with its seats swapped; the rival builds as its people build). 51 browser runs on three phone sizes (9 new:
+choosing a people, a Saurian town, hero and watched battle; a Saurian rival and its town; and a fourth whole
+game, Saurians against the Castle, that each browser must play to Node's checksum). Castle against Castle plays the same
+games as the last build to the checksum, so its league stands as it was.
+
 # Balance report: M7 · The Realm, gate 4, build 1: the rival looks to its own town (Dec 14)
 
 The first step of "an opponent worth beating". Until now you could walk into the rival's town while its hero

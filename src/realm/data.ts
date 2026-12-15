@@ -82,9 +82,12 @@ export interface Creature {
 }
 
 export interface People {
+  key: Faction;
   name: string;
-  /** What its towns are called on the map, and its hero kind on a battlefield. */
-  town: string;
+  /** One line for whoever is choosing a people. */
+  says: string;
+  /** What its town is called, yours and the rival's, and its hero kind on a battlefield. */
+  towns: readonly [string, string];
   hero: Kind;
   creatures: readonly Creature[];
   buildings: readonly TownBuilding[];
@@ -101,8 +104,10 @@ export const TB = { hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, work
 export const HALL_PAY: readonly number[] = [0, 300, 600, 900];
 
 const CASTLE: People = {
+  key: 'knight',
   name: 'the Castle',
-  town: 'Castle',
+  says: 'Steel in ranks: a line of Swordsmen, bows behind it, riders on the wing',
+  towns: ['Aldermere', 'Thornwall'],
   hero: K.Champion,
   creatures: [
     { kind: K.Swordsman, gold: 70, crystal: 0, growth: 8 },
@@ -130,8 +135,54 @@ const CASTLE: People = {
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
 };
 
-export const PEOPLES: Partial<Record<Faction, People>> = { knight: CASTLE };
+/**
+ * The Saurians, re-cast from the old game's Dino Pack: lizardfolk and the beasts they herd. Packs, speed and
+ * teeth, and almost nothing that shoots. Their soldiers are the Dino Pack's units, whose numbers were tuned
+ * against the Castle's on the battlefield; what is new is what they cost and how they grow. A town's list has
+ * its buildings in the Castle's order, so that everything that reads a building by its place (`TB`) reads the
+ * same thing: a hall, six dwellings from the least creature to the greatest, walls, where heroes are found,
+ * where arms are made, where magic is taught.
+ */
+const SAURIAN: People = {
+  key: 'dino',
+  name: 'the Saurians',
+  says: 'Lizardfolk and the beasts they herd: packs, speed and teeth, and almost nothing that shoots',
+  towns: ['Sunstone Hollow', 'Redfen Hollow'],
+  hero: K.Alpha,
+  creatures: [
+    { kind: K.Raptor, gold: 28, crystal: 0, growth: 16 },
+    { kind: K.Spitter, gold: 70, crystal: 0, growth: 7 },
+    { kind: K.Horn, gold: 165, crystal: 0, growth: 4 },
+    { kind: K.Ptero, gold: 215, crystal: 0, growth: 3 },
+    { kind: K.Bronto, gold: 480, crystal: 1, growth: 2 },
+    { kind: K.Rex, gold: 1050, crystal: 3, growth: 1 },
+  ],
+  buildings: [
+    { key: 'hall', name: 'Sun Stone', says: 'More gold every morning', gold: [0, 2000, 4500], crystal: [0, 0, 4], needs: [[TB.tavern, 1]], dwelling: -1 },
+    { key: 'run', name: 'Raptor Run', says: 'Raptors: cheap, quick, and never alone', gold: [400], crystal: [0], needs: [], dwelling: 0 },
+    { key: 'pools', name: 'Spitting Pools', says: 'Spitters: the only ones that strike from afar, and at flyers', gold: [700], crystal: [0], needs: [], dwelling: 1 },
+    { key: 'pen', name: 'Hornback Pen', says: 'Hornbacks: armoured, and they charge', gold: [1100], crystal: [0], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'eyrie', name: 'Eyrie', says: 'Skywings: they fly over a line and fall on what is behind it', gold: [2200], crystal: [2], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'wallow', name: 'Wallow', says: 'Thunderers: slow, and they trample whatever stands close together', gold: [2000], crystal: [3], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'den', name: "Tyrant's Den", says: 'A Tyrant: it tears through riders and engines, and pikes are its end', gold: [5000], crystal: [8], needs: [[TB.stable, 1], [TB.hall, 2]], dwelling: 5 },
+    { key: 'walls', name: 'Thorn Wall', says: 'Watch posts stand with whoever defends the town', gold: [1000, 2200], crystal: [0, 2], needs: [], dwelling: -1 },
+    { key: 'tavern', name: "Hunters' Fire", says: 'A second and a third hero can be called here', gold: [600], crystal: [0], needs: [], dwelling: -1 },
+    { key: 'smithy', name: 'Bone-carver', says: 'Claws and hide: every beast hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 2, 5], needs: [], dwelling: -1 },
+    { key: 'tower', name: "Shaman's Circle", says: 'Heroes in town learn its spells, three a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], needs: [], dwelling: -1 },
+  ],
+  start: [[TB.hall, 1], [TB.barracks, 1]],
+  retinue: [{ kind: K.Raptor, n: 12 }, { kind: K.Spitter, n: 4 }, { kind: K.Horn, n: 2 }],
+};
+
+export const PEOPLES: Partial<Record<Faction, People>> = { knight: CASTLE, dino: SAURIAN };
 export const people = (f: Faction): People => PEOPLES[f] ?? CASTLE;
+/** The peoples a realm can be played as, in the order a menu offers them. */
+export const PLAYABLE: readonly Faction[] = ['knight', 'dino'];
+/** The rival's people in a new realm: another than yours, drawn by the seed. */
+export function rivalOf(mine: Faction, seed: number): Faction {
+  const others = PLAYABLE.filter((f) => f !== mine);
+  return others[((seed % others.length) + others.length) % others.length] ?? mine;
+}
 
 /** A people's heroes, in the order they are hired. Their classes come into their own with the third gate. */
 export interface HeroCard {
@@ -146,34 +197,44 @@ export interface HeroCard {
  * Healer, in that order (`classOf`).
  */
 export interface HeroClass {
-  key: 'knight' | 'ranger' | 'healer';
+  key: string;
   name: string;
   known: string;
+  /** Which of the battlefield's `SPECS` it is, and so also which picture it rides in: no two classes share one. */
   spec: number;
   sight: number;
   mend: number;
+  /** Percent more of a day's march, every day. */
+  march: number;
 }
 export const CLASSES: readonly HeroClass[] = [
-  { key: 'knight', name: 'Knight', known: 'Swordsmen, Pikemen and Knights under this banner hit an eighth harder.', spec: 1, sight: 0, mend: 0 },
-  { key: 'ranger', name: 'Ranger', known: 'Archers under this banner shoot a tile further, and the Ranger sees two tiles further through the fog.', spec: 2, sight: 2, mend: 0 },
-  { key: 'healer', name: 'Healer', known: 'After a fight won, one in five of the fallen under this banner get up again.', spec: 3, sight: 0, mend: 20 },
+  { key: 'knight', name: 'Knight', known: 'Swordsmen, Pikemen and Knights under this banner hit an eighth harder.', spec: 1, sight: 0, mend: 0, march: 0 },
+  { key: 'ranger', name: 'Ranger', known: 'Archers under this banner shoot a tile further, and the Ranger sees two tiles further through the fog.', spec: 2, sight: 2, mend: 0, march: 0 },
+  { key: 'healer', name: 'Healer', known: 'After a fight won, one in five of the fallen under this banner get up again.', spec: 3, sight: 0, mend: 20, march: 0 },
 ];
-export const classOf = (who: number): HeroClass => CLASSES[((who % 3) + 3) % 3]!;
-export const HEROES: Partial<Record<Faction, readonly HeroCard[]>> = {
+/** The Saurians' three: a Hunt-lord for the pack's teeth, a Stalker for the road, a Shaman for the morning after. */
+const SAURIAN_CLASSES: readonly HeroClass[] = [
+  { key: 'huntlord', name: 'Hunt-lord', known: 'Raptors, Hornbacks and Tyrants under this banner bite an eighth harder.', spec: 4, sight: 0, mend: 0, march: 0 },
+  { key: 'stalker', name: 'Stalker', known: 'It marches a sixth further every day, and sees two tiles further through the fog.', spec: 5, sight: 2, mend: 0, march: 16 },
+  { key: 'shaman', name: 'Shaman', known: 'After a fight won, one in five of the fallen under this banner get up again.', spec: 6, sight: 0, mend: 20, march: 0 },
+];
+/** A people's classes, by the kind its heroes are on a battlefield. */
+const CLASSES_OF: Partial<Record<number, readonly HeroClass[]>> = { [K.Champion]: CLASSES, [K.Alpha]: SAURIAN_CLASSES };
+/** A hero's class: `kind` is what it is on a battlefield (which says whose people it is of), `who` which of the three. */
+export const classOf = (kind: number, who: number): HeroClass => (CLASSES_OF[kind] ?? CLASSES)[((who % 3) + 3) % 3]!;
+/** A people's heroes by name: yours, and the far side's, who have names of their own so that a report never has two Aldrics in it. */
+export const HEROES: Partial<Record<Faction, readonly [readonly HeroCard[], readonly HeroCard[]]>> = {
   knight: [
-    { name: 'Sir Aldric', title: 'Knight of the Vale' },
-    { name: 'Maren', title: 'Ranger of the Greywood' },
-    { name: 'Brother Osric', title: 'Healer of Aldermere' },
+    [{ name: 'Sir Aldric', title: 'Knight of the Vale' }, { name: 'Maren', title: 'Ranger of the Greywood' }, { name: 'Brother Osric', title: 'Healer of Aldermere' }],
+    [{ name: 'Lady Isolde', title: 'Warden of Thornwall' }, { name: 'Corwin', title: 'Huntsman of the Marches' }, { name: 'Sister Edda', title: 'Healer of Thornwall' }],
+  ],
+  dino: [
+    [{ name: 'Ssarak', title: 'Hunt-lord of the Sunstone' }, { name: 'Ithis', title: 'Stalker of the Reed Sea' }, { name: 'Mother Zha', title: 'Shaman of the Sunstone' }],
+    [{ name: 'Krazzt', title: 'Hunt-lord of the Red Fen' }, { name: 'Veshka', title: 'Stalker of the Black Mere' }, { name: 'Old Ozul', title: 'Shaman of the Red Fen' }],
   ],
 };
-/** The far side's heroes have names of their own, so a report never has two Aldrics in it. */
-export const RIVALS: readonly HeroCard[] = [
-  { name: 'Lady Isolde', title: 'Warden of Thornwall' },
-  { name: 'Corwin', title: 'Huntsman of the Marches' },
-  { name: 'Sister Edda', title: 'Healer of Thornwall' },
-];
 export const heroCard = (people: Faction, owner: number, who: number): HeroCard =>
-  owner === 0 ? (HEROES[people] ?? HEROES.knight!)[who % 3]! : RIVALS[who % 3]!;
+  (HEROES[people] ?? HEROES.knight!)[owner === 0 ? 0 : 1][((who % 3) + 3) % 3]!;
 
 /**
  * An artifact: a thing a hero carries, that does one thing for it while it is carried. What it does is data, in

@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { BOT_LEVELS, dawnOrders, realmBot } from '../ai/realm';
 import { survivors } from '../sim/battle';
 import { step } from '../sim/step';
-import { def } from '../sim/data';
+import { SPECS, def } from '../sim/data';
+import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, REALM, SPELLS, classOf, heroCard, people } from './data';
+import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, heroCard, people, rivalOf } from './data';
 import { castOf, forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, manaOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
+import { createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -341,15 +342,15 @@ describe('heroes with character', () => {
   };
   it('a side has a Knight, a Ranger and a Healer, and the Tavern hires whichever of them is asked for', () => {
     const g = createRealm(7), t = townsOf(g, 0)[0]!;
-    expect(classOf(g.heroes[0]!.who).key).toBe('knight');
-    expect(classOf(g.heroes[1]!.who).key).toBe('knight');
+    expect(classOf(K.Champion, g.heroes[0]!.who).key).toBe('knight');
+    expect(classOf(K.Champion, g.heroes[1]!.who).key).toBe('knight');
     g.sides[0]!.gold = 9000;
     order(g, { t: 'build', p: 0, town: t.site, b: 8 });
     expect(unhired(g, 0)).toEqual([1, 2]);
     // The Healer is asked for first, though the Ranger is next in line.
     expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
     const healer = heroesOf(g, 0)[1]!;
-    expect(classOf(healer.who).key).toBe('healer');
+    expect(classOf(healer.kind, healer.who).key).toBe('healer');
     expect(heroCard('knight', 0, healer.who).name).toBe('Brother Osric');
     // Nobody is hired twice: asked for again, the one still to be had comes.
     expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
@@ -874,5 +875,160 @@ describe('fights and the rival', () => {
       expect(h1.army).toEqual(h0.army);
       expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
     }
+  });
+});
+
+describe('peoples', () => {
+  const saurians = people('dino');
+  const price = (kind: number) => PLAYABLE.flatMap((f) => people(f).creatures).find((c) => c.kind === kind)!.gold;
+  const host = (kind: number, gold: number): FightSeat => {
+    const army = [{ kind: kind as never, n: Math.max(1, Math.round(gold / price(kind))) }];
+    return { owner: -1, hero: -1, people: 'knight', army, parts: [{ hero: -1, army }], arms: 0, towers: 0, stance: 0 };
+  };
+  /** So much gold of one creature against as much of another, nobody leading: who wins. */
+  const beats = (a: number, b: number, gold = 3000) => fought({ seed: 1, seats: [host(a, gold), host(b, gold)] }).winner === 0;
+
+  it('every people builds from the same list of places: a hall, six dwellings from the least creature to the greatest, and the rest', () => {
+    for (const f of PLAYABLE) {
+      const P = people(f);
+      expect(P.key).toBe(f);
+      expect(P.buildings).toHaveLength(people('knight').buildings.length);
+      expect(P.creatures).toHaveLength(6);
+      P.buildings.forEach((b, i) => {
+        // What a place is for is read by where it stands in the list (`TB`), whoever built it.
+        expect(b.dwelling, `${P.name}: ${b.name}`).toBe(i >= TB.barracks && i <= TB.lair ? i - 1 : -1);
+        expect(b.gold.length).toBe(people('knight').buildings[i]!.gold.length);
+        expect(b.crystal.length).toBe(b.gold.length);
+      });
+      // Dearer creatures are rarer, and a retinue is made of its own people.
+      for (let i = 1; i < 6; i++) {
+        expect(P.creatures[i]!.gold).toBeGreaterThan(P.creatures[i - 1]!.gold);
+        expect(P.creatures[i]!.growth).toBeLessThanOrEqual(P.creatures[i - 1]!.growth);
+      }
+      for (const st of P.retinue) expect(P.creatures.some((c) => c.kind === st.kind)).toBe(true);
+      // Three heroes a side, each of a class of its own, and no class shared with another people.
+      const specs = [0, 1, 2].map((who) => classOf(P.hero, who).spec);
+      expect(new Set(specs).size).toBe(3);
+      for (const sp of specs) expect(SPECS[sp]).toBeDefined();
+      for (const other of PLAYABLE) if (other !== f) for (const who of [0, 1, 2]) expect(specs).not.toContain(classOf(people(other).hero, who).spec);
+      expect(new Set([0, 1, 2].flatMap((who) => [heroCard(f, 0, who).name, heroCard(f, 1, who).name])).size).toBe(6);
+      // Your rival is always of another people, whatever the seed.
+      for (let seed = 0; seed < 9; seed++) {
+        expect(rivalOf(f, seed)).not.toBe(f);
+        expect(PLAYABLE).toContain(rivalOf(f, seed));
+      }
+    }
+    expect(Object.keys(PEOPLES).sort()).toEqual([...PLAYABLE].sort());
+  });
+
+  it('a realm of two peoples: each has its own town, hero, retinue and dwellings, and a town recruits its builders\' creatures', () => {
+    const g = createRealm(7, undefined, ['dino', 'knight']);
+    const [mine, theirs] = [townsOf(g, 0)[0]!, townsOf(g, 1)[0]!];
+    expect(g.sites[mine.site]!.name).toBe('Sunstone Hollow');
+    expect(g.sites[theirs.site]!.name).toBe('Thornwall');
+    expect(createRealm(7, undefined, ['knight', 'dino']).sites.filter((q) => q.kind === ST.Town).map((q) => q.name)).toEqual(['Aldermere', 'Redfen Hollow']);
+    const [h, foe] = [g.heroes[0]!, g.heroes[1]!];
+    expect(h.kind).toBe(K.Alpha);
+    expect(foe.kind).toBe(K.Champion);
+    expect(h.army).toEqual(saurians.retinue);
+    expect(classOf(h.kind, h.who).name).toBe('Hunt-lord');
+    expect(heroCard('dino', 0, h.who).name).toBe('Ssarak');
+    expect(heroCard('knight', 1, foe.who).name).toBe('Lady Isolde');
+    // Raptors wait in the Raptor Run from the first morning, and the Hornback Pen brings Hornbacks.
+    expect(mine.pool[0]).toBe(saurians.creatures[0]!.growth);
+    expect(order(g, { t: 'recruit', p: 0, town: mine.site, slot: 0, n: 5, to: 1 })).toBe('');
+    expect(h.army.find((st) => st.kind === K.Raptor)!.n).toBe(saurians.retinue[0]!.n + 5);
+    expect(g.sides[0]!.gold).toBe(REALM.startGold - 5 * saurians.creatures[0]!.gold);
+    expect(order(g, { t: 'build', p: 0, town: mine.site, b: TB.pikeyard })).toBe('');
+    expect(mine.pool[2]).toBe(saurians.creatures[2]!.growth);
+    // A hero is called at the Hunters' Fire, and the town says so by its own name.
+    expect(order(g, { t: 'hire', p: 0, town: mine.site })).toBe("Needs the Hunters' Fire");
+    // The game goes the same way twice from one seed, and the realm's checksum knows whose people is whose.
+    expect(playRealm(11, 12, 1, 1, ['dino', 'knight'])).toEqual(playRealm(11, 12, 1, 1, ['dino', 'knight']));
+    expect(playRealm(11, 12, 1, 1, ['dino', 'knight']).hash).not.toBe(playRealm(11, 12, 1, 1, ['knight', 'knight']).hash);
+  });
+
+  it('the Saurians\' three: a Hunt-lord for teeth, a Stalker for the road, a Shaman for the morning after', () => {
+    const g = createRealm(7, undefined, ['dino', 'knight']), t = townsOf(g, 0)[0]!;
+    g.sides[0]!.gold = 9000;
+    order(g, { t: 'build', p: 0, town: t.site, b: TB.tavern });
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 1 })).toBe('');
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
+    const [lord, stalker, shaman] = heroesOf(g, 0) as [Hero, Hero, Hero];
+    expect([lord, stalker, shaman].map((h) => classOf(h.kind, h.who).name)).toEqual(['Hunt-lord', 'Stalker', 'Shaman']);
+    // The Stalker marches a sixth further from its first morning, and sees two tiles further.
+    expect(mpOf(lord)).toBe(REALM.mp);
+    expect(mpOf(stalker)).toBe(Math.trunc((REALM.mp * 116) / 100));
+    expect(stalker.mp).toBe(mpOf(stalker));
+    expect(sightOf(stalker)).toBe(sightOf(lord) + 2);
+    expect(classOf(shaman.kind, shaman.who).mend).toBe(20);
+    // The same pack bites harder under a Hunt-lord than under a Shaman, from whichever end of the field.
+    const led = (who: number): FightSeat => {
+      const army = [{ kind: K.Raptor, n: 30 }, { kind: K.Horn, n: 5 }], lead = { kind: K.Alpha, lvl: 3, skills: [], who };
+      return { owner: who === 0 ? 0 : 1, hero: 0, people: 'dino', army, parts: [{ hero: 0, lead, army }], arms: 0, towers: 0, stance: 0, lead };
+    };
+    const a = fought({ seed: 1, seats: [led(0), led(2)] }), b = fought({ seed: 1, seats: [led(2), led(0)] });
+    expect(a.winner).toBe(0);
+    expect(b.winner).toBe(1);
+    expect(b.after[1]).toEqual(a.after[0]);
+  });
+
+  it('who beats whom, the Saurians and the Castle: what How to play says of each, at the Realm\'s own prices', () => {
+    // Raptors run at whatever shoots, and a line of Swordsmen cuts them down.
+    expect(beats(K.Raptor, K.Archer)).toBe(true);
+    expect(beats(K.Raptor, K.Pikeman)).toBe(true);
+    expect(beats(K.Swordsman, K.Raptor)).toBe(true);
+    // Hornbacks shrug off arrows and break Knights, and fall to pikes. (Against Swordsmen it is an even fight, which
+    // goes one way or the other with the numbers: nothing is claimed of it.)
+    expect(beats(K.Horn, K.Archer)).toBe(true);
+    expect(beats(K.Horn, K.Knight)).toBe(true);
+    expect(beats(K.Pikeman, K.Horn)).toBe(true);
+    // Skywings fly over a line: only arrows, spit and fire reach them.
+    for (const foot of [K.Swordsman, K.Pikeman, K.Knight, K.Catapult, K.Raptor, K.Horn, K.Bronto, K.Rex]) {
+      const out = fought({ seed: 1, seats: [host(K.Ptero, 3000), host(foot, 3000)] });
+      expect(out.winner, def(foot as never).name).toBe(0);
+      expect(out.after[0]![0]!.n, def(foot as never).name).toBe(Math.round(3000 / price(K.Ptero)));
+    }
+    expect(beats(K.Archer, K.Ptero)).toBe(true);
+    expect(beats(K.Spitter, K.Ptero)).toBe(true);
+    // Thunderers trample crowds; a Tyrant tears through Knights, and pikes are its end.
+    expect(beats(K.Bronto, K.Swordsman)).toBe(true);
+    expect(beats(K.Bronto, K.Raptor)).toBe(true);
+    expect(beats(K.Rex, K.Knight, 4200)).toBe(true);
+    expect(beats(K.Pikeman, K.Rex, 4200)).toBe(true);
+  });
+
+  it('is fair to both ends whoever the peoples are: Saurians at both ends play mirror images, and a mixed fight is the same fight turned', () => {
+    const g = createRealm(33, undefined, ['dino', 'dino']);
+    for (let d = 0; d < 10; d++) {
+      for (const o of [...dawnOrders(g, 0, 1, 0), ...dawnOrders(g, 1, 1, 0)]) order(g, o);
+      runDay(g);
+      const [h0, h1] = g.heroes as [Hero, Hero];
+      expect({ x: h1.x, y: h1.y }, `day ${g.day}`).toEqual(twin(g, h0.x, h0.y));
+      expect(h1.army).toEqual(h0.army);
+      expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
+    }
+    // A Saurian host and a Castle army, each led, with their seats swapped: the same fight to the tick and the last soldier.
+    const seat = (f: 'dino' | 'knight', owner: number): FightSeat => {
+      const army = f === 'dino'
+        ? [{ kind: K.Raptor, n: 24 }, { kind: K.Spitter, n: 6 }, { kind: K.Horn, n: 6 }, { kind: K.Ptero, n: 4 }, { kind: K.Bronto, n: 1 }]
+        : [{ kind: K.Swordsman, n: 16 }, { kind: K.Archer, n: 12 }, { kind: K.Pikeman, n: 8 }, { kind: K.Knight, n: 4 }, { kind: K.Catapult, n: 1 }];
+      const lead = { kind: people(f).hero, lvl: 3, skills: [], who: 0 };
+      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, towers: 0, stance: 0, lead };
+    };
+    const a = fought({ seed: 1, seats: [seat('dino', 0), seat('knight', 1)] }), b = fought({ seed: 1, seats: [seat('knight', 0), seat('dino', 1)] });
+    expect(a.winner).not.toBe(-1);
+    expect(b.winner).toBe(1 - a.winner);
+    expect(b.ticks).toBe(a.ticks);
+    expect(b.after).toEqual([a.after[1], a.after[0]]);
+  });
+
+  it('the rival builds as its people build: a Saurian one raises its Hornback Pen before anything else', () => {
+    const g = createRealm(7, undefined, ['dino', 'knight']);
+    const builds = (p: number, level: number) => dawnOrders(g, p, level, 0).filter((o) => o.t === 'build').map((o) => (o.t === 'build' ? o.b : -1));
+    expect(builds(0, 1)).toEqual([TB.pikeyard]);
+    expect(builds(1, 1)).toEqual([TB.range]);
+    expect(builds(0, 0)).toEqual([TB.walls]);
+    expect(BOT_LEVELS.every((l) => l.builds?.dino !== undefined)).toBe(true);
   });
 });

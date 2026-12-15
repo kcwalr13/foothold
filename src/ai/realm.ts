@@ -2,6 +2,7 @@
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
 import { SK } from '../sim/data';
+import type { Faction } from '../sim/types';
 import { REALM, SPELLS, TB, people } from '../realm/data';
 import { buildBlock, forecast, hireBlock, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
@@ -24,6 +25,24 @@ const BUILD_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
 ];
 
+/**
+ * What it builds in a Saurian town. The places in a town's list mean the same for every people (`TB`), so these
+ * read in the Castle's names: the pike yard is the Hornback Pen, the stable the Eyrie, the workshop the Wallow,
+ * the range the Spitting Pools. Hornbacks first, since nothing else it has early stands up to Swordsmen; then its
+ * income, then Skywings; Spitters late, since it buys the dearest first and gold spent on them is Raptors not
+ * bought. (Measured at the first prices tried: with the Castle's order it won 14 games of 48 against the
+ * Castle; with the pools before the walls, 23; with this, 34. A league between rivals swings on such things
+ * far more than on what a creature costs: `docs/BALANCE.md`.)
+ */
+const BUILD_SAURIAN: readonly (readonly [number, number])[] = [
+  [TB.pikeyard, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.range, 1], [TB.tower, 1],
+  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+];
+const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
+  [TB.walls, 1], [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
+  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+];
+
 export interface BotLevel {
   /** It leaves a fight alone unless the forecast is at least this good: 0 easy, 1 a fair fight, 2 costly. */
   dare: number;
@@ -34,6 +53,8 @@ export interface BotLevel {
   /** The day from which its leader makes for the other town, unasked. */
   campaign: number;
   build: readonly (readonly [number, number])[];
+  /** What it builds when its town is of another people than the Castle's, where that people has an order of its own. */
+  builds?: Partial<Record<Faction, readonly (readonly [number, number])[]>>;
   /** It hires a second hero from this day on (0 for never). */
   second: number;
   /** Whether it goes after what lies in old graves. Easy leaves them be: the more for whoever crosses the river. */
@@ -45,8 +66,8 @@ export interface BotLevel {
   guards: boolean;
 }
 export const BOT_LEVELS: readonly BotLevel[] = [
-  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0, digs: false, guards: false },
-  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0, digs: true, guards: true },
+  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, builds: { dino: BUILD_SAURIAN_EASY }, second: 0, digs: false, guards: false },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, builds: { dino: BUILD_SAURIAN }, second: 0, digs: true, guards: true },
 ];
 
 /** Every order the opponent gives goes through here, so that `dawnOrders` can write them down. */
@@ -103,7 +124,7 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
   // The towns: one building, then recruits.
   for (const t of townsOf(g, p)) {
     if (g.day % L.buildEvery === 0 || g.day === 1) {
-      const next = L.build.find(([b, lvl]) => (t.built[b] ?? 0) < lvl);
+      const next = (L.builds?.[t.people] ?? L.build).find(([b, lvl]) => (t.built[b] ?? 0) < lvl);
       if (next && buildBlock(g, t, next[0]) === '') order(g, { t: 'build', p, town: t.site, b: next[0] });
     }
     if (L.second > 0 && g.day >= L.second && heroesOf(g, p).length < 2 && hireBlock(g, t) === '') order(g, { t: 'hire', p, town: t.site });

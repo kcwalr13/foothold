@@ -15,7 +15,7 @@ function sideOf(s: FightSeat): BattleSide {
     parts: s.parts.map((pt) => ({
       army: pt.army,
       hero: pt.lead ? {
-        kind: pt.lead.kind, lvl: pt.lead.lvl, spec: pt.lead.who === undefined ? 0 : classOf(pt.lead.who).spec,
+        kind: pt.lead.kind, lvl: pt.lead.lvl, spec: pt.lead.who === undefined ? 0 : classOf(pt.lead.kind, pt.lead.who).spec,
         // The spell it has ready, if that is one that strikes: the battlefield casts it.
         strike: pt.cast === undefined ? 0 : SPELLS[pt.cast]?.strike ?? 0,
         skills: [pt.lead.skills[SK.offence] ?? 0, pt.lead.skills[SK.defence] ?? 0, 0, 0, 0, 0, 0, pt.lead.skills[SK.vitality] ?? 0],

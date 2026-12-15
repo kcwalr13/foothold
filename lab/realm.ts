@@ -1,17 +1,19 @@
 // The Realm's league: the opponent against itself, to see how long a game is and what happens in one.
-//   npx tsx lab/realm.ts [games] [levelA] [levelB] [--trace]
+//   npx tsx lab/realm.ts [games] [levelA] [levelB] [--trace] [--first=N] [--peoples=knight,dino]
 import { dawnOrders } from '../src/ai/realm';
 import { order, runDay } from '../src/realm/day';
 import { createRealm, hashRealm, income, townsOf, worthOf } from '../src/realm/state';
 import { ST } from '../src/realm/types';
+import type { Faction } from '../src/sim/types';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const games = Number(args[0] ?? 8), la = Number(args[1] ?? 1), lb = Number(args[2] ?? 1);
 const trace = process.argv.includes('--trace');
 const first = Number(process.argv.find((a) => a.startsWith('--first='))?.slice(8) ?? 0);
+const peoples = (process.argv.find((a) => a.startsWith('--peoples='))?.slice(10) ?? 'knight,knight').split(',') as Faction[];
 let wins = [0, 0, 0], days = 0, ms = 0;
 for (let i = first; i < first + games; i++) {
-  const g = createRealm(100 + i);
+  const g = createRealm(100 + i, undefined, peoples);
   const t0 = performance.now();
   let fights = 0;
   while (g.winner === -1 && g.day <= 70) {
@@ -35,4 +37,4 @@ for (let i = first; i < first + games; i++) {
   const mines = (p: number) => g.sites.filter((s) => (s.kind === ST.Gold || s.kind === ST.Crystal) && s.owner === p).length;
   console.log(`game ${i}: winner ${g.winner} on day ${g.day}, ${fights} fights, mines ${mines(0)}/${mines(1)}, hash ${hashRealm(g)}`);
 }
-console.log(`A (level ${la}) ${wins[0]}, B (level ${lb}) ${wins[1]}, unfinished ${wins[2]}; ${Math.round(days / games)} days a game; ${Math.round(ms / games)} ms a game`);
+console.log(`A (${peoples[0]}, level ${la}) ${wins[0]}, B (${peoples[1]}, level ${lb}) ${wins[1]}, unfinished ${wins[2]}; ${Math.round(days / games)} days a game; ${Math.round(ms / games)} ms a game`);

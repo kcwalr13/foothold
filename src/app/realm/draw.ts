@@ -6,8 +6,8 @@ import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/ty
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_FLAGS, TOWN_WINDOWS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
-  paintPeak, paintRock, paintTown, paintTree, type Banner,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
+  paintPeak, paintRock, paintTown, paintTree, townLook, type Banner,
 } from './art';
 import type { RealmGame } from './game';
 import { PARCHMENT, paintGround, parchment } from './paint';
@@ -165,16 +165,18 @@ export class RealmRenderer {
         const t = this.m.g.towns.find((q) => q.site === s.id);
         const walls = t?.built[7] ?? 0;
         const T = TOWN_SCALE;
-        this.stand(this.sprite(`town${owner}${walls > 0 ? 'w' : ''}`, 2.9, (p) => paintTown(p, team, walls)), px, py, 1, T);
-        TOWN_FLAGS.forEach(([fx, fy], i) => {
+        // A town looks as the people who built it build, whoever holds it now.
+        const look = townLook(t?.people ?? ''), L = TOWN_LOOKS[look]!;
+        this.stand(this.sprite(`town${look}o${owner}${walls > 0 ? 'w' : ''}`, 2.9, (p) => paintTown(p, team, walls, look)), px, py, 1, T);
+        L.flags.forEach(([fx, fy], i) => {
           this.pole(px + fx * T * z, py + fy * T * z, 0.42);
           this.flag(px + fx * T * z, py + (fy * T - 0.42) * z, team, i === 0 ? 1 : 0.8, s.id + i * 1.7);
         });
-        smoke(this.st, px - 1.05 * T * z, py - 1.05 * T * z, 0.5, s.id, 'rgba(250,250,245,0.9)');
+        smoke(this.st, px + L.smoke[0] * T * z, py + L.smoke[1] * T * z, 0.5, s.id, 'rgba(250,250,245,0.9)');
         home(this.st);
         if (night) {
           const p = brush(this.st, px, py);
-          for (const [wx, wy] of TOWN_WINDOWS) p.b('#ffd76a', wx * T, wy * T, 0.075 * T, 0.13 * T, 0.02);
+          for (const [wx, wy] of L.windows) p.b('#ffd76a', wx * T, wy * T, 0.075 * T, 0.13 * T, 0.02);
           home(this.st);
         }
         break;
@@ -266,7 +268,7 @@ export class RealmRenderer {
       x.lineWidth = 0.07 * z;
       x.stroke();
     }
-    const cls = classOf(h.who).spec - 1;
+    const cls = classOf(h.kind, h.who).spec - 1;
     const sp = this.sprite(`h${cls}t${h.owner}p${pose}`, creatureHalf(K.Champion), (p) => paintHero(p, cls, team, pose));
     this.stand(sp, px, py - bob * z, s.face, HERO_SCALE);
     // Its banner, on a pole at its back.

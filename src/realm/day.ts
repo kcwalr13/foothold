@@ -57,7 +57,7 @@ export const from = (g: Realm, x: number, y: number): Realm => (siteAt(g, x, y) 
 export function hireBlock(g: Realm, t: Town): string {
   const s = g.sites[t.site]!, side = g.sides[s.owner];
   if (!side) return 'Not yours';
-  if ((t.built[TB.tavern] ?? 0) < 1) return 'Needs the Tavern';
+  if ((t.built[TB.tavern] ?? 0) < 1) return `Needs the ${people(t.people).buildings[TB.tavern]!.name}`;
   const have = heroesOf(g, s.owner).length;
   if (have >= REALM.heroMax) return 'Three heroes at most';
   if (side.gold < REALM.heroPrice[have]!) return `Needs ${REALM.heroPrice[have]} gold`;
@@ -455,7 +455,7 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
       const left = out.parts[k]![i]!;
       if (out.winner === k) {
         // First aid (learnt, carried, or cast as Mending), and a Healer's own gift: some of this hero's fallen get up again.
-        const aid = 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.who).mend;
+        const aid = 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend;
         if (aid > 0) for (const b of pt.army) {
           const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
           if (back > 0) {

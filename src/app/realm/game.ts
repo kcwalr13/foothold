@@ -1,6 +1,7 @@
 // The Realm on a phone: what is selected, where the camera is, and how a day that the rules have already
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
 import { signal } from '@preact/signals';
+import type { Faction } from '../../sim/types';
 import { sfx } from '../sound';
 import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
@@ -147,8 +148,8 @@ export class RealmGame {
   level = 1;
   whim = 0;
 
-  constructor(seed: number, look = false, from?: Realm) {
-    this.g = from ?? createRealm(seed);
+  constructor(seed: number, look = false, from?: Realm, peoples?: readonly Faction[]) {
+    this.g = from ?? createRealm(seed, undefined, peoples);
     this.look = look;
     this.whim = seed;
     const side = this.g.sides[this.me]!;
