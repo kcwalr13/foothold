@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dawnOrders, realmBot } from '../ai/realm';
+import { BOT_LEVELS, dawnOrders, realmBot } from '../ai/realm';
 import { survivors } from '../sim/battle';
 import { step } from '../sim/step';
 import { def } from '../sim/data';
@@ -10,7 +10,7 @@ import { ARTIFACTS, REALM, SPELLS, classOf, heroCard, people } from './data';
 import { castOf, forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, manaOf, picksWaiting, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
+import { createRealm, hashRealm, heroesOf, income, manaOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -831,6 +831,38 @@ describe('fights and the rival', () => {
     realmBot(b, 1, 1, 9);
     const said = (r: Realm) => JSON.stringify([r.heroes.filter((h) => h.owner === 1).map((h) => [h.gx, h.gy, h.army]), r.towns.map((t) => [t.built, t.pool, t.garrison]), r.sides[1]!.gold]);
     expect(said(b)).toBe(said(a));
+  });
+  it('a Normal rival looks to its own town: it meets a hero that threatens it if the fight looks good, and comes home if not', () => {
+    const scene = (mine: number) => {
+      const g = createRealm(7), you = g.heroes[0]!, it = g.heroes[1]!, home = g.sites[townsOf(g, 1)[0]!.site]!;
+      // Your hero stands six tiles from Thornwall with a real army, in sight of the town; its own hero is off to the south.
+      you.x = home.x - 6;
+      you.y = home.y;
+      you.army = [{ kind: K.Swordsman, n: 40 }];
+      it.x = home.x - 7;
+      it.y = home.y + 7;
+      it.army = [{ kind: K.Swordsman, n: mine }];
+      g.sides[1]!.seen.fill(1);
+      reveal(g);
+      expect(g.sides[1]!.vis[you.y * g.map.w + you.x]).toBe(1);
+      return { g, you, it, home };
+    };
+    const goes = (g: Realm, level: number) => dawnOrders(g, 1, level, 0).filter((o) => o.t === 'go').map((o) => (o.t === 'go' ? [o.x, o.y] : []));
+    // Outnumbered five to one, it makes for home.
+    const weak = scene(8);
+    expect(goes(weak.g, 1)).toEqual([[weak.home.x, weak.home.y]]);
+    // With twice your numbers, it comes for your hero instead.
+    const strong = scene(80);
+    expect(goes(strong.g, 1)).toEqual([[strong.you.x, strong.you.y]]);
+    // An Easy rival has other things on its mind: it does not go looking for your hero.
+    expect(BOT_LEVELS.map((l) => l.guards)).toEqual([false, true]);
+    expect(goes(strong.g, 0)).not.toEqual([[strong.you.x, strong.you.y]]);
+    // And home, with the danger still in sight, it stays.
+    weak.it.x = weak.home.x;
+    weak.it.y = weak.home.y;
+    reveal(weak.g);
+    for (const o of dawnOrders(weak.g, 1, 1, 0)) order(weak.g, o);
+    expect([weak.it.gx, weak.it.x, weak.it.y]).toEqual([-1, weak.home.x, weak.home.y]);
   });
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);

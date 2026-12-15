@@ -6,7 +6,7 @@ import { REALM, SPELLS, TB, people } from '../realm/data';
 import { buildBlock, forecast, hireBlock, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { cloneRealm, heroAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
+import { cloneRealm, heroAt, heroesAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /** What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can. */
@@ -38,10 +38,15 @@ export interface BotLevel {
   second: number;
   /** Whether it goes after what lies in old graves. Easy leaves them be: the more for whoever crosses the river. */
   digs: boolean;
+  /**
+   * Whether it looks to its own town: when a hero of the other side is in sight of it with more than the town
+   * could turn away, its leader meets that hero if the fight looks good, and otherwise comes home and stays.
+   */
+  guards: boolean;
 }
 export const BOT_LEVELS: readonly BotLevel[] = [
-  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0, digs: false },
-  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0, digs: true },
+  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, second: 0, digs: false, guards: false },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, second: 0, digs: true, guards: true },
 ];
 
 /** Every order the opponent gives goes through here, so that `dawnOrders` can write them down. */
@@ -162,10 +167,13 @@ function recruit(g: Realm, p: number, t: Town): void {
 /** What waits in a town for a hero to collect: what it could recruit this morning, and any garrison beyond the home guard. */
 function waiting(g: Realm, p: number, t: Town, h: Hero): number {
   const P = people(t.people), side = g.sides[p]!;
-  let gold = side.gold, worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
+  let gold = side.gold, crystal = side.crystal, worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
-    const c = P.creatures[slot]!, n = Math.min(t.pool[slot] ?? 0, Math.floor(gold / c.gold));
+    // Only what it could pay for, in crystal as in gold: a Dragon it has no crystal for is not waiting for it.
+    // (It walked home for one, every other day, for the rest of a game.)
+    const c = P.creatures[slot]!, n = Math.min(t.pool[slot] ?? 0, Math.floor(gold / c.gold), c.crystal > 0 ? Math.floor(crystal / c.crystal) : 1 << 30);
     gold -= n * c.gold;
+    crystal -= n * c.crystal;
     worth += worthOf([{ kind: c.kind, n }]);
   }
   return worth;
@@ -239,6 +247,27 @@ function choose(
         break;
       default:
     }
+  }
+  // Its own town in danger: a hero of the other side in sight within a day and a half of it, leading more than
+  // those at home (and their walls) could turn away. (It lost games to an opponent that walked into its town,
+  // in plain sight for two days, while its own stronger hero went on to flag a mine.)
+  const mine0 = townsOf(g, p)[0], hs = mine0 ? g.sites[mine0.site]! : undefined;
+  let threat: Hero | undefined;
+  if (L.guards && leader && mine0 && hs) {
+    const inside = worthOf(mine0.garrison) + heroesAt(g, p, hs.x, hs.y).filter((q) => q.id !== h.id).reduce((n, q) => n + worthOf(q.army), 0);
+    const holds = Math.trunc((inside * (100 + 40 * (mine0.built[TB.walls] ?? 0))) / 100);
+    for (const o of g.heroes) {
+      if (o.owner === p || o.down || !inSight(o.x, o.y)) continue;
+      if (Math.max(Math.abs(o.x - hs.x), Math.abs(o.y - hs.y)) > 16 || worthOf(o.army) <= holds) continue;
+      if (!threat || worthOf(o.army) > worthOf(threat.army)) threat = o;
+    }
+  }
+  // That comes before every errand: it meets the hero if the fight looks good, and failing that goes home, and
+  // there it stays while the danger is in sight.
+  if (threat && hs) {
+    const fc = forecast(g, h, threat.x, threat.y);
+    if (fc && fc.known && fc.verdict <= L.dare && days(threat.x, threat.y) > 0) return { x: threat.x, y: threat.y };
+    if (days(hs.x, hs.y) > 0) return { x: hs.x, y: hs.y };
   }
   // A hero of the other side in plain sight: fought if the fight looks good.
   if (leader) for (const o of g.heroes) {

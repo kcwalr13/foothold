@@ -172,7 +172,15 @@ stack up waiting for him.
   digging Normal beat Easy 216 of 216; with both digging, however the digging was limited, it lost 3% to 9%
   (Easy sits at home and has time to dig; Normal's detours moved its timetable); with only Normal digging,
   142 of 144, and the two it lost were a base race it did not turn back from and a fair fight for a treasure
-  that left it thin. Both are gate 4's. Two things learnt in the lab earlier:
+  that left it thin. **Normal looks to its own town** (`guards`, gate 4's first step): a hero of the other
+  side in sight within 16 tiles of it, leading more than those at home and their walls could turn away, is
+  met if the fight looks good, and otherwise the leader goes home and stays while it is in sight; this comes
+  before every errand (a decision of its own in `choose`, not a score: as a score, a fair fight a day off lost
+  to walking home). `waiting` counts only what it could pay for in crystal as in gold: counting gold alone it
+  walked home for a Dragon every other day for the rest of a game. A second hero hired on day 8 to gather
+  made it worse (27 of 72 against Normal) and was not kept. It remembers nothing between mornings (where the
+  other hero was, how strong, when it is back): that is next, and Hard will be made of it. Two things learnt
+  in the lab earlier:
   an opponent that walks home whenever "enough waits there" walks home for its own home guard for ever
   (`waiting` leaves the guard out); and two mirror-image opponents cross by different bridges and trade towns
   for ever, so the league is only meaningful between different levels. Each unfairness taken out of the rules

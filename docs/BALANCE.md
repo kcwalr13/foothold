@@ -1,3 +1,36 @@
+# Balance report: M7 · The Realm, gate 4, build 1: the rival looks to its own town (Dec 14)
+
+The first step of "an opponent worth beating". Until now you could walk into the rival's town while its hero
+was away, even in plain sight of the town.
+
+- **What a Normal rival does now.** When a hero of the other side is in sight within sixteen tiles of its
+  town, leading more than those at home and their walls could turn away, that comes before every errand: its
+  leader meets that hero if the fight looks good, and failing that goes home, and stays there while the danger
+  is in sight. Easy does not.
+- **A bug it uncovered.** The first cut left 7 games of 144 unfinished at day 70. Traced: the rival walked
+  home every other day for a Dragon it had the gold for and not the crystal (its sum of what "waits at home"
+  counted gold only), and so never finished its march. It could have happened before; the new rule made the
+  games that showed it. Fixed.
+
+| | Side 0 wins | Side 1 wins | Unfinished at day 70 | Days a game | Before |
+|---|---|---|---|---|---|
+| Normal against Easy, 72 games | 70 | 2 | 0 | 29 | 70 to 2 |
+| Easy against Normal, 72 games | 0 | 72 | 0 | 27 | 0 to 72 |
+| Normal against Normal, 12 games | 5 | 2 | 5 | 47 | 2 to 5, 5 unfinished |
+
+- **The league against Easy did not move, and was not expected to**: Easy seldom marches on a town. The rule
+  is for you, and a test holds it: outnumbered, the rival's hero makes for home; with the numbers, it comes
+  for your hero; at home with you still in sight, it stays.
+- **Tried, and not kept: a second hero.** A rival that hires a second hero on day 8 to gather what is free
+  while the first fights beat Normal 27 games of 72, and Easy 31 of 36 where Normal wins 70 of 72. The 1200
+  gold and the half-retinue are worth more in the first army than out collecting chests. A second hero has
+  to do something better than gather before it earns a level of its own.
+- **What still beats it.** In one of the two games lost, it crossed the river with 2000 of army two days
+  after beating Easy's hero, and met that hero again, back from its town with 3040. The rival remembers
+  nothing from one morning to the next: where the other hero was, how strong, when it will be back. That is
+  the next thing to build, and a Hard level will be made of it.
+- **Checks.** 55 unit tests (1 new). The touch tests are unchanged (42 runs).
+
 # Balance report: M7 · The Realm, spells that strike (Dec 14)
 
 Kyle passed gate 3 ("Latest version plays great! I like the characters") and asked for spells that strike
