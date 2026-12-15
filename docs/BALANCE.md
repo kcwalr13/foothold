@@ -1,3 +1,101 @@
+# Balance report: M7 · The Realm, gate 4, build 3: the Dwarves (Dec 14)
+
+The third people, and the second of the two Kyle approved. A new realm is now your people against one of the
+other two, drawn by the game.
+
+## What a Dwarf is made of
+
+Their soldiers are the old Green Army's units, fighting exactly as they did: only their names, prices and
+growth are new. **Six of the nine in the proposal have a dwelling**, since a town has six: Axemen,
+Handgunners, Longrifles, Steam Wagons, Mortars and an Iron Colossus. Boar Riders, Bolt Throwers and
+Gyrocopters are not in. That is Claude's call and a question for Kyle; they could come as dwellings out on
+the map, which gate 4 still owes.
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | A week of all six |
+|---|---|---|---|---|---|---|---|
+| The Castle | Swordsmen, 8 a week at 70 | Archers, 6 at 80 | Pikemen, 5 at 110 | Knights, 3 at 320 | Catapults, 2 at 380 and 1 crystal | Dragon, 1 at 1100 and 3 crystal | 4410 gold |
+| The Saurians | Raptors, 16 at 28 | Spitters, 7 at 70 | Hornbacks, 4 at 165 | Skywings, 3 at 215 | Thunderers, 2 at 480 and 1 crystal | Tyrant, 1 at 1050 and 3 crystal | 4253 gold |
+| The Dwarves | Axemen, 10 at 55 | Handgunners, 8 at 65 | Longrifles, 5 at 100 | Steam Wagons, 3 at 300 | Mortars, 2 at 340 and 1 crystal | Iron Colossus, 1 at 1100 and 3 crystal | 4250 gold |
+
+Who beats whom (each line is held by a test, at these prices, the same gold a side):
+
+- **Axemen** hold a line against bows and pikes; Swordsmen cut through them.
+- **Handgunners** shoot over them and bring down flyers: Skywings and Dragons both.
+- **Longrifles** outrange any bow, and their shot goes through armour: Knights, Hornbacks, a Tyrant and a
+  Colossus fall to them. Anything on foot in numbers overruns them.
+- **Steam Wagons** burst shells among Swordsmen, Archers, Knights and Raptors without losing a wagon, and
+  fall to pikes and Hornbacks.
+- **Mortars** shell bows and guns from further than those can answer, and are helpless once anything reaches
+  them.
+- **An Iron Colossus** breaks most things that walk. Pikes, Longrifles and anything that flies are its end.
+
+Nothing of theirs flies. Their heroes: a **Thane** (Axemen, Handgunners and Longrifles hit an eighth harder),
+an **Engineer** (Steam Wagons, Mortars and the Colossus hit an eighth harder) and a **Runesmith** (ten more
+mana than another hero). A Dwarven hero starts with 10 Axemen and 7 Handgunners, which clear the first guards
+about as the Castle's retinue does.
+
+## Prices, by open fights
+
+Set the way the Saurians' were: equal gold of each people's first creatures, each led by a level 3 hero, on
+an open field. The first list tried (65, 80, 120, 340, 380, 1150, growing 8, 6, 4, 3, 2, 1) lost every early
+fight to the Castle with half the Castle's army left, and two weeks of the first three dwellings left the
+Castle with 87% of its army: the Dwarves' foot are weaker one for one than the Castle's, so they are cheaper
+and more of them grow. At the prices kept:
+
+| | Against the Castle | Against the Saurians |
+|---|---|---|
+| Retinues | the Dwarves, 29% left | the Dwarves, 18% left |
+| 1500 gold of the first two | the Dwarves, 27% left | the Dwarves, 65% left |
+| 2500 gold of the first three | the Castle, 36% left | the Saurians, 19% left |
+| 4000 gold of the first four | the Dwarves, 23% left | the Dwarves, 46% left |
+| 6000 gold of the first five | the Dwarves, 46% left | the Saurians, 39% left |
+| 9000 gold of all six | the Dwarves, 64% left | the Dwarves, 51% left |
+| Two weeks of the first three dwellings | the Castle, 39% left | the Dwarves, 25% left |
+| Two weeks of the first five | the Dwarves, 52% left | the Saurians, 37% left |
+| Three weeks of all six | the Dwarves, 79% left | the Dwarves, 40% left |
+
+The early fights go both ways. **Late, the Castle is the weakest of the three**: three weeks of everything
+loses to the Dwarves with 79% of theirs left and to the Saurians with 48%. That is the Castle's old trouble
+showing (Catapults do not pay for themselves, and a Dragon is one flyer against two peoples with good answers
+to flyers), not something the Dwarves' prices should hide. It is the first thing for the balance pass that
+closes gate 4.
+
+## The league
+
+| Normal against Normal, both ends, 144 games | Wins for the first |
+|---|---|
+| Saurians against the Castle | 69 (48%) |
+| Dwarves against the Castle | 74 (51%), 1 unfinished |
+| Dwarves against the Saurians | 63 (44%) |
+
+| Normal against Easy | Wins for Normal |
+|---|---|
+| The Castle against the Castle's Easy | 142 of 144 |
+| The Castle against the Saurians' Easy | 72 of 72 |
+| The Castle against the Dwarves' Easy | 72 of 72 |
+| Saurians against the Castle's Easy | 30 of 72 |
+| Saurians against the Saurians' Easy | 34 of 36 |
+| Saurians against the Dwarves' Easy | 34 of 36 |
+| Dwarves against the Castle's Easy | 71 of 72 |
+| Dwarves against the Saurians' Easy | 36 of 36 |
+| Dwarves against the Dwarves' Easy | 36 of 36 |
+
+- **The three peoples are within six games in a hundred of each other at Normal**, and every Normal rival
+  beats every Easy one, with the one exception already reported: the Saurians' Normal against the Castle's
+  Easy, which hoards bows and pikes. A Dwarven rival does not have that trouble (71 of 72): guns and Steam
+  Wagons are an answer to a hoard of foot.
+- Two rivals of one people and one level still mirror each other (Dwarves against Dwarves: 6 to 3, 3 of 12
+  unfinished at day 70), as ever.
+- Castle against Castle plays the same games as before to the checksum.
+
+## Checks
+
+64 unit tests (3 new: the Dwarves' hold, creatures and heroes; who beats whom for the Dwarves; fairness with
+Dwarves at both ends, and a Dwarven army with Mortars and gun towers against each people's host with the
+seats swapped). 60 browser runs on three phone sizes (9 new: a Dwarven realm, town, hero and watched battle; a
+Dwarven rival in its hold; and a fifth whole game, Dwarves against Saurians, that each browser must play to
+Node's checksum).
+
 # Balance report: M7 · The Realm, gate 4, build 2: the Saurians (Dec 14)
 
 Kyle approved both peoples ("Both peoples sound good. Proceed with both."). This build is the first of them: a

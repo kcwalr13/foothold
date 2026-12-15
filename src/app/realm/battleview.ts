@@ -23,7 +23,7 @@ interface Anim {
 }
 
 interface Fx {
-  t: 'arrow' | 'spit' | 'stone' | 'fire' | 'slash' | 'dust' | 'fallen' | 'fireball' | 'burst' | 'bolt' | 'word';
+  t: 'arrow' | 'spit' | 'shell' | 'stone' | 'fire' | 'slash' | 'dust' | 'fallen' | 'fireball' | 'burst' | 'bolt' | 'word';
   x1: number;
   y1: number;
   x2: number;
@@ -41,6 +41,8 @@ const SOUND: Partial<Record<number, [Voice, number]>> = {
   [K.Brigand]: ['twang', 0.9], [K.Ogre]: ['stomp', 1.2],
   [K.Raptor]: ['bite', 1.4], [K.Spitter]: ['spit', 1], [K.Horn]: ['stomp', 1.3], [K.Ptero]: ['screech', 1], [K.Bronto]: ['stomp', 0.8], [K.Rex]: ['roar', 0.75],
   [K.Alpha]: ['clang', 0.6],
+  [K.Bayonet]: ['clang', 0.9], [K.Trooper]: ['rifle', 1], [K.Lancer]: ['rifle', 0.7], [K.Tank]: ['cannon', 1], [K.Mortar]: ['mortar', 0.9], [K.Jugger]: ['cannon', 0.7],
+  [K.Captain]: ['rifle', 0.85],
 };
 
 const FIELD_PX = 22;
@@ -184,10 +186,12 @@ export class BattleShow {
           if (ev.x2 !== ev.x1) a.face = ev.x2 > ev.x1 ? 1 : -1;
         }
         const far = !d.melee && d.range > TILE * 2;
-        const t: Fx['t'] = ev.kind === K.Catapult ? 'stone' : ev.kind === K.Dragon ? 'fire' : ev.kind === K.Spitter ? 'spit' : far ? 'arrow' : 'slash';
-        this.fx.push({ t, x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life: t === 'stone' ? 620 : t === 'arrow' ? 230 : t === 'spit' ? 260 : t === 'fire' ? 320 : 170, kind: ev.kind, owner: ev.owner, face: 1 });
+        const t: Fx['t'] = ev.kind === K.Catapult || ev.kind === K.Mortar ? 'stone' : ev.kind === K.Dragon ? 'fire' : ev.kind === K.Spitter ? 'spit' : ev.kind === K.Tank || ev.kind === K.Jugger ? 'shell' : far ? 'arrow' : 'slash';
+        this.fx.push({ t, x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life: t === 'stone' ? 620 : t === 'arrow' ? 230 : t === 'spit' ? 260 : t === 'shell' ? 200 : t === 'fire' ? 320 : 170, kind: ev.kind, owner: ev.owner, face: 1 });
         // Where a stone comes down, the dust goes up.
         if (t === 'stone') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + 620, life: 420, kind: ev.kind, owner: ev.owner, face: 1 });
+        // A shell bursts where it lands, too.
+        if (t === 'shell') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + 200, life: 320, kind: ev.kind, owner: ev.owner, face: 1 });
         const s = SOUND[ev.kind];
         if (s) this.hear(s[0], ev.x1, s[1]);
       } else if (ev.t === 'spell') {
@@ -210,7 +214,7 @@ export class BattleShow {
         this.hear(ev.strike === 1 ? 'boom' : 'crash', ev.x, ev.strike === 1 ? 1 : 1.5);
       } else if (ev.t === 'death') {
         this.fx.push({ t: 'fallen', x1: ev.x, y1: ev.y, x2: ev.x, y2: ev.y, born: now, life: 4000, kind: ev.kind, owner: ev.owner, face: ev.fx >= 0 ? 1 : -1 });
-        if (def(ev.kind).building || ev.kind === K.Ogre || ev.kind === K.Dragon || ev.kind === K.Bronto || ev.kind === K.Rex) this.hear('crash', ev.x, 1);
+        if (def(ev.kind).building || ev.kind === K.Ogre || ev.kind === K.Dragon || ev.kind === K.Bronto || ev.kind === K.Rex || ev.kind === K.Tank || ev.kind === K.Jugger) this.hear('crash', ev.x, 1);
       }
     }
     if (g.tick % 5 === 0) this.onCount?.();
@@ -321,6 +325,19 @@ export class BattleShow {
         x.moveTo(px - Math.cos(ang) * 0.3 * z, py - Math.sin(ang) * 0.3 * z);
         x.lineTo(px, py);
         x.stroke();
+      } else if (f.t === 'shell') {
+        // A shell from a gun: fast, flat, a wisp behind it.
+        const px = ax + (bx - ax) * k, py = ay + (by - ay) * k - Math.sin(k * Math.PI) * 0.25 * z;
+        x.strokeStyle = 'rgba(240, 236, 226, 0.7)';
+        x.lineWidth = Math.max(1.5, z * 0.06);
+        x.beginPath();
+        x.moveTo(ax + (bx - ax) * Math.max(0, k - 0.25), ay + (by - ay) * Math.max(0, k - 0.25));
+        x.lineTo(px, py);
+        x.stroke();
+        x.fillStyle = '#3a3d44';
+        x.beginPath();
+        x.arc(px, py, 0.085 * z, 0, Math.PI * 2);
+        x.fill();
       } else if (f.t === 'spit') {
         // A gob of venom, lobbed low.
         const px = ax + (bx - ax) * k, py = ay + (by - ay) * k - Math.sin(k * Math.PI) * 0.7 * z;

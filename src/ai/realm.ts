@@ -43,6 +43,17 @@ const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
 ];
 
+/**
+ * What it builds in a Dwarven hold (in the Castle's names again: the range is the Gunsmith, the stable the Engine
+ * Shed, the pike yard the Rifle Gallery, the workshop the Foundry). Handgunners first, for a line with guns
+ * behind it; then its income, and Steam Wagons as soon as it can; Longrifles after its walls, since they are a
+ * counter to armour and not an army.
+ */
+const BUILD_DWARF: readonly (readonly [number, number])[] = [
+  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.pikeyard, 1], [TB.workshop, 1], [TB.tower, 1],
+  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+];
+
 export interface BotLevel {
   /** It leaves a fight alone unless the forecast is at least this good: 0 easy, 1 a fair fight, 2 costly. */
   dare: number;
@@ -67,7 +78,7 @@ export interface BotLevel {
 }
 export const BOT_LEVELS: readonly BotLevel[] = [
   { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, builds: { dino: BUILD_SAURIAN_EASY }, second: 0, digs: false, guards: false },
-  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, builds: { dino: BUILD_SAURIAN }, second: 0, digs: true, guards: true },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, builds: { dino: BUILD_SAURIAN, green: BUILD_DWARF }, second: 0, digs: true, guards: true },
 ];
 
 /** Every order the opponent gives goes through here, so that `dawnOrders` can write them down. */

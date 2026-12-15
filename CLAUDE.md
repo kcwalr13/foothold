@@ -104,10 +104,10 @@ stack up waiting for him.
   fifth of a Healer's own fallen get up after a fight won: `settle`, on top of First aid). A fight without a
   `spec` keeps the checksum it had. The Tavern hires whichever hero is asked for (`hire` with `who`,
   `unhired`); the rival's are Lady Isolde, Corwin and Sister Edda, by the same rules.
-- **Peoples** (gate 4, build 2; Kyle, Dec 14: "Both peoples sound good. Proceed with both."). A people is data
-  (`PEOPLES` in `src/realm/data.ts`: `knight` the Castle, `dino` the Saurians; `PLAYABLE` is the order a menu
+- **Peoples** (gate 4, builds 2 and 3; Kyle, Dec 14: "Both peoples sound good. Proceed with both."). A people is data
+  (`PEOPLES` in `src/realm/data.ts`: `knight` the Castle, `dino` the Saurians, `green` the Dwarves; `PLAYABLE` is the order a menu
   offers them in): its name and a line on who it is (`says`), what its town is called at each end (`towns`),
-  the kind its heroes are on a battlefield (`hero`: `K.Champion`, `K.Alpha`), six creatures with a price and a
+  the kind its heroes are on a battlefield (`hero`: `K.Champion`, `K.Alpha`, `K.Captain`), six creatures with a price and a
   week's growth, a retinue, and a town's list. To keep it so:
   - **a place in a town's list means the same for every people** (`TB`): a hall, six dwellings from the least
     creature to the greatest, walls, where heroes are called, where arms are made, where magic is taught. So
@@ -120,10 +120,20 @@ stack up waiting for him.
     peoples)` names each first town as its people call it;
   - **a class belongs to a people**: `classOf(kind, who)`, where `kind` is what the hero is on a battlefield.
     A class's `spec` is its own and no other's, across all peoples (the Castle's are 1 to 3, the Saurians' 4 to
-    6; the Dwarves' will be 7 to 9), because it is three things at once: the battlefield's entry in `SPECS`,
+    6, the Dwarves' 7 to 9), because it is three things at once: the battlefield's entry in `SPECS`,
     the picture it rides in (`paintHero(p, spec - 1, ...)`) and its portrait. `march` is percent more of a
-    day's march (`mpOf`): the Stalker's sixteen. The Saurians' three are a Hunt-lord (Raptors, Hornbacks and
-    Tyrants bite 12% harder), a Stalker (marches and sees further) and a Shaman (a fifth of the fallen get up);
+    day's march (`mpOf`): the Stalker's sixteen; `mana` is mana beyond its level's (`manaOf`): the Runesmith's
+    ten. The Saurians' three are a Hunt-lord (Raptors, Hornbacks and Tyrants bite 12% harder), a Stalker
+    (marches and sees further) and a Shaman (a fifth of the fallen get up); the Dwarves', a Thane (Axemen,
+    Handgunners and Longrifles hit 12% harder), an Engineer (Steam Wagons, Mortars and the Colossus do) and a
+    Runesmith (the mana);
+  - **the Dwarves' creatures are the Green Army's units, untouched likewise** (Axeman is the old Bayonet,
+    Handgunner the Trooper, Longrifle the Lancer, Steam Wagon the Tank, Iron Colossus the Juggernaut), and
+    their hero is the old Captain, who shoots. **Six of the nine in the proposal Kyle approved have a
+    dwelling**: Boar Riders (`K.Runner`), Bolt Throwers (`K.Flak`) and Gyrocopters (`K.Gunship`) are left for
+    dwellings out on the map; that is Claude's call, logged, and a question put to Kyle. Nothing of theirs
+    flies; Handgunners are their answer to what does. Mortars must set up and cannot shoot close (`setup`,
+    `minRange`), which the seat-swap test covers;
   - **the Saurians' creatures are the Dino Pack's units, and their battlefield numbers were not touched**:
     only what they are called (Hornback, Skywing, Thunderer, Tyrant), what they cost and how they grow. What
     the battlefield made of them, measured (`lab/_peoples.ts`): Raptors beat bows and pikes and are cut down
@@ -144,7 +154,7 @@ stack up waiting for him.
     Castle rival and wrong against a hoard of Archers. **Known, and next:** a Normal Saurian rival loses to an
     Easy Castle one more often than not, because Easy hoards cheap soldiers, fights only when sure, and is
     sure of a Saurian host met on the road. It needs to remember where the other hero was and how strong;
-  - a new realm is your people against another (`rivalOf(mine, seed)`); the menu keeps the choice
+  - a new realm is your people against another, drawn by the seed from the rest (`rivalOf(mine, seed)`); the menu keeps the choice
     (`foothold.realm.people`). A link names them with `&people=dino` and `&rival=dino`, and **without them a
     link is the Castle against the Castle**, which the touch tests rely on;
   - **a new people needs**: its `PEOPLES` entry; three classes with `spec`s of their own and their `SPECS`;
@@ -301,16 +311,20 @@ stack up waiting for him.
   - `window.__realm` is the game and `window.__realmBot` the rival's mind, for the tests and for playing a long
     way into a game from a script (give your own side its orders with it, then `endMorning`).
 - Player-facing words: the Realm; morning, day, dusk, week; gold and crystal; a people (the Castle, the
-  Saurians); town, and for the Castle Town Hall, Barracks,
+  Saurians, the Dwarves); town, and for the Castle Town Hall, Barracks,
   Archery Range, Pike Yard, Stable, Workshop, Dragon's Lair, Walls, Tavern, Smithy, Mages' Tower; Swordsmen, Archers, Pikemen,
   Knights, Catapults, Dragons; for the Saurians Sun Stone, Raptor Run, Spitting Pools, Hornback Pen, Eyrie,
   Wallow, Tyrant's Den, Thorn Wall, Hunters' Fire, Bone-carver, Shaman's Circle; Raptors, Spitters, Hornbacks,
-  Skywings, Thunderers, Tyrants; a Hunt-lord, a Stalker, a Shaman; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
+  Skywings, Thunderers, Tyrants; a Hunt-lord, a Stalker, a Shaman; for the Dwarves Great Hall, Axe Hall,
+  Gunsmith, Rifle Gallery, Engine Shed, Foundry, Colossus Forge, Rampart, Mead Hall, Armoury, Rune Hall;
+  Axemen, Handgunners, Longrifles, Steam Wagons, Mortars, an Iron Colossus; a Thane, an Engineer, a
+  Runesmith; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
   strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
   ever); an artifact (a trinket, a treasure, a relic) that a hero carries, an old grave (a barrow, a cairn, a
   tomb) that it lies in; mana, a spell (of the road, of battle), Fireball and Thunderbolt, the Mages' Tower,
   a shrine, a well; the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall (the Castle's
-  town, yours and the rival's), Sunstone Hollow and Redfen Hollow (the Saurians'), the Greywater, the Upper,
+  town, yours and the rival's), Sunstone Hollow and Redfen Hollow (the Saurians'), Anvilgate and Coldforge (the
+  Dwarves'), the Greywater, the Upper,
   Lower and Great Bridges.
 - Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
   game day by day, `--first=N` starts at another seed, `--peoples=dino,knight` says who is at each end);
@@ -320,9 +334,9 @@ stack up waiting for him.
   as letters (`B` a barrow, `S` a shrine, `W` a well). Links: `?realm=1&seed=7` (the number is the rival's
   level plus one; `&people=dino&rival=knight` for the peoples), `?realm=look`.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
-  has the browser play four whole games from their seeds (one of them Saurians against the Castle) and holds it to Node's checksum, day and winner; on
+  has the browser play five whole games from their seeds (one of them Saurians against the Castle, one Dwarves against Saurians) and holds it to Node's checksum, day and winner; on
   GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (gate 3 was passed on Dec 14; the later gates): dwellings on the map, neutral towns, the third people (Dwarven artificers, from the Green Army's units), Hard and Brutal rivals, a second hero for the rival and a
+- Not built yet (gate 3 was passed on Dec 14; the later gates): a rival that remembers the other hero and buys for what it has seen (next), Hard and Brutal rivals, dwellings on the map (Boar Riders, Bolt Throwers and Gyrocopters wait for them), neutral towns, a balance pass over the three peoples (late, the Castle is the weakest: Catapults), a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## The battlefield (`src/sim`)
@@ -359,11 +373,11 @@ stack up waiting for him.
   nesting ground, camps and Watchtower flags, Frenzy's bases, Collectors, abilities and overtime (`frenzy.ts`),
   the old maps (`map.ts`), and the `Command`s that drove them. Nothing calls them, and nothing tests them
   since the toy box came out. They are left in place because the peoples of gate 4 are made of their units:
-  the Saurians are the Dino Pack's (`K.Raptor` to `K.Rex` and `K.Alpha`, alive again since gate 4's second
-  build), and the Dwarven artificers will be the Green Army's (`K.Trooper` to `K.Juggernaut`, in `DEFS`, with
-  `melee`, `charge`, `raider`, `splash`, flyers and what can shoot up). Their numbers were tuned against each
-  other over six milestones: `lab/matrix.ts` still sets them against each other at equal cost. Cut what gate 4
-  does not need when it is built, not before.
+  the Saurians are the Dino Pack's (`K.Raptor` to `K.Rex` and `K.Alpha`) and the Dwarves the Green Army's
+  (`K.Bayonet`, `K.Trooper`, `K.Lancer`, `K.Tank`, `K.Mortar`, `K.Jugger` and `K.Captain`), all alive again;
+  `K.Runner`, `K.Flak` and `K.Gunship` wait for dwellings on the map. Their numbers were tuned against each
+  other over six milestones: `lab/matrix.ts` still sets them against each other at equal cost. The rest
+  (workers, buildings, research, Frenzy) can be cut when gate 4 closes.
 - `src/app/toys.ts` (`ToyBox`, `Pen`) finishes every picture the Realm paints: flat colours in, an inked sprite
   out. `src/app/sound.ts` makes every sound in code (Web Audio; no sound files), started by the first tap; the
   Realm still borrows the old game's voices.
@@ -375,8 +389,9 @@ stack up waiting for him.
 `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e` (**build before e2e: the suite
 serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (a minute and a half each: twelve
 games between Normal and Easy were too few to see a change of a few games in a hundred), and, when anything a
-people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=knight,dino` (two minutes each,
-run one at a time: three at once on two cores took four times as long). A build that leaves the Castle's games the same to the checksum (compare
+people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=knight,dino` and the same for each
+other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
+`npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
 seven seconds and the touch tests about six minutes. Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go

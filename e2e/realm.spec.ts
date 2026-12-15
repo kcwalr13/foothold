@@ -388,7 +388,7 @@ test('the menu leads to the Realm, and a realm is kept every morning and picked 
   // The rival has left its town too.
   expect(was.rival).not.toBe(5219);
   await p.reload();
-  await p.getByRole('button', { name: /^Go on with your realm: the Castle against the Saurians · week 1, day 2 · Easy/ }).tap();
+  await p.getByRole('button', { name: /^Go on with your realm: the Castle against the (Saurians|Dwarves) · week 1, day 2 · Easy/ }).tap();
   await p.waitForFunction(() => !!(window as Any).__realm);
   expect(await ask(p, '(m) => ({ day: m.g.day, gold: m.g.sides[0].gold, rival: m.g.heroes[1].x * 100 + m.g.heroes[1].y })')).toEqual(was);
   expect(await ask(p, '(m) => m.g.sites.find((s) => s.name === "Hollow Hill Mine").owner')).toBe(0);
@@ -421,8 +421,10 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await p.getByRole('button', { name: 'A new realm: Normal' }).tap();
   await p.waitForFunction(() => !!(window as Any).__realm);
   // Yours are the Saurians, and the rival is of another people.
-  expect(await ask(p, '(m) => m.g.sides.map((s) => s.people)')).toEqual(['dino', 'knight']);
-  expect(await ask(p, '(m) => m.g.heroes.map((h) => m.name(h))')).toEqual(['Ssarak', 'Lady Isolde']);
+  const peoples = await ask<string[]>(p, '(m) => m.g.sides.map((s) => s.people)');
+  expect(peoples[0]).toBe('dino');
+  expect(['knight', 'green']).toContain(peoples[1]);
+  expect(await ask(p, '(m) => m.name(m.g.heroes[0])')).toBe('Ssarak');
   await p.waitForTimeout(400);
   await p.screenshot({ path: info.outputPath('saurian-morning.png') });
   // The town is theirs: its name, its list, its creatures.
@@ -475,7 +477,7 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await p.getByRole('button', { name: 'Menu' }).tap();
   await p.getByRole('button', { name: 'Leave for the menu' }).tap();
   await expect(p.getByRole('button', { name: 'Play the Saurians' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(p.getByRole('button', { name: /^Go on with your realm: the Saurians against the Castle · week 1, day 2 · Normal/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /^Go on with your realm: the Saurians against the (Castle|Dwarves) · week 1, day 2 · Normal/ })).toBeVisible();
   await noSmallButtons(p);
 });
 
@@ -499,5 +501,86 @@ test('the Realm: a Saurian rival has its own town and heroes, and a link can nam
   expect(await ask(p, '(m) => m.g.day')).toBe(2);
   // It built as its people build: a Hornback Pen on the first morning.
   expect(await ask(p, '(m) => m.g.towns[1].built[3]')).toBe(1);
+});
+
+test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their own', async ({ page: p }, info) => {
+  await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'Play the Dwarves' }).tap();
+  await expect(p.getByRole('button', { name: 'Play the Dwarves' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p.locator('.menu')).toContainText('Guns and engines');
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: 'A new realm: Normal' }).tap();
+  await p.waitForFunction(() => !!(window as Any).__realm);
+  // Yours are the Dwarves, and the rival is one of the other two peoples.
+  const peoples = await ask<string[]>(p, '(m) => m.g.sides.map((s) => s.people)');
+  expect(peoples[0]).toBe('green');
+  expect(['knight', 'dino']).toContain(peoples[1]);
+  expect(await ask(p, '(m) => m.name(m.g.heroes[0])')).toBe('Dorrin Hammerfell');
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: info.outputPath('dwarf-morning.png') });
+  await p.getByRole('button', { name: 'Open Anvilgate' }).tap();
+  const town = p.getByRole('dialog', { name: 'Anvilgate' });
+  await expect(town).toContainText('Axe Hall');
+  await expect(town).toContainText('Mead Hall');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('dwarf-town.png') });
+  await town.getByRole('button', { name: 'Recruit one Axeman' }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 52).n')).toBe(11);
+  expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 55);
+  await town.getByRole('button', { name: /^Gunsmith: build for 700 gold/ }).tap();
+  expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
+  await expect(town).toContainText('Handgunners');
+  await town.getByRole('button', { name: 'Back to the map' }).tap();
+  await p.getByRole('button', { name: 'About Dorrin Hammerfell' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'Dorrin Hammerfell' });
+  await expect(sheet).toContainText('Thane');
+  await expect(sheet).toContainText('hit an eighth harder');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('dwarf-hero.png') });
+  await sheet.getByRole('button', { name: 'Back to the map' }).tap();
+  // A battle with every soldier and engine in it is watched to its end, and what the screen fought is what the rules fought.
+  await ask(p, `(m) => {
+    const h = m.g.heroes[0], den = m.g.sites.find((s) => s.name === 'the Great Bridge');
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    h.army = [[52, 14], [2, 10], [3, 6], [5, 3], [6, 2], [9, 1]].map(([kind, n]) => ({ kind, n }));
+    h.x = den.x - 1; h.y = den.y;
+    m.centreOn(h.x, h.y);
+    m.give({ t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+  }`);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  const battle = p.getByRole('dialog', { name: 'The battle' });
+  await expect(battle.locator('.r-bside.s0')).toContainText('Dorrin Hammerfell');
+  await p.waitForFunction(() => (window as Any).__battle.g.tick > 30);
+  await p.screenshot({ path: info.outputPath('dwarf-battle.png') });
+  await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
+  expect(await p.evaluate(() => {
+    const b = (window as Any).__battle, f = (window as Any).__realm.battle.value;
+    const left = (k: number) => b.g.ents.filter((e: Any) => e.owner === k && e.hp > 0 && e.lead === 0).length;
+    const said = (k: number) => f.after[k].reduce((s: number, st: Any) => s + st.n, 0) - f.mended.reduce((s: number, st: Any) => s + st.n, 0) * (f.winner === k ? 1 : 0);
+    return [left(0) === said(0), left(1) === said(1), b.g.tick === f.ticks];
+  })).toEqual([true, true, true]);
+  await noSmallButtons(p);
+});
+
+test('the Realm: a Dwarven rival has its own hold and heroes, against the Saurians', async ({ page: p }, info) => {
+  await realm(p, 'realm=2&seed=7&people=dino&rival=green');
+  expect(await ask(p, '(m) => m.g.sides.map((s) => s.people)')).toEqual(['dino', 'green']);
+  expect(await ask(p, '(m) => m.g.sites.filter((s) => s.kind === 1).map((s) => s.name)')).toEqual(['Sunstone Hollow', 'Coldforge']);
+  expect(await ask(p, '(m) => m.name(m.g.heroes[1])')).toBe('Garrun Blackbrow');
+  await ask(p, '(m) => { m.g.sides[0].seen.fill(1); m.g.sides[0].vis.fill(1); m.seen.fill(1); m.vis.fill(1); m.fogRev++; m.centreOn(50, 19); }');
+  await p.waitForTimeout(300);
+  await tapTile(p, 52, 19);
+  await expect(p.locator('.r-site')).toContainText('Coldforge');
+  await expect(p.locator('.r-site')).toContainText('A town of the Dwarves');
+  await p.screenshot({ path: info.outputPath('dwarf-rival-town.png') });
+  await noSmallButtons(p);
+  await ask(p, '(m) => { m.give({ t: "halt", p: 0, hero: 0 }); }');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  expect(await ask(p, '(m) => m.g.day')).toBe(2);
+  // It built as its people build: a Gunsmith on the first morning.
+  expect(await ask(p, '(m) => m.g.towns[1].built[2]')).toBe(1);
 });
 

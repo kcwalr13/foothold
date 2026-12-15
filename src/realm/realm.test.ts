@@ -12,7 +12,7 @@ import { castOf, forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
 import { createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
-import { GR, ST, type FightSeat, type Hero, type Realm } from './types';
+import { GR, ST, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
 
@@ -1031,4 +1031,95 @@ describe('peoples', () => {
     expect(builds(0, 0)).toEqual([TB.walls]);
     expect(BOT_LEVELS.every((l) => l.builds?.dino !== undefined)).toBe(true);
   });
+
+  it('the Dwarves: a hold, guns and engines, and three heroes of their own', () => {
+    const dwarves = people('green');
+    const g = createRealm(7, undefined, ['green', 'dino']), t = townsOf(g, 0)[0]!;
+    expect(g.sites.filter((q) => q.kind === ST.Town).map((q) => q.name)).toEqual(['Anvilgate', 'Redfen Hollow']);
+    expect(createRealm(7, undefined, ['knight', 'green']).sites.filter((q) => q.kind === ST.Town).map((q) => q.name)).toEqual(['Aldermere', 'Coldforge']);
+    expect(g.heroes[0]!.kind).toBe(K.Captain);
+    expect(g.heroes[0]!.army).toEqual(dwarves.retinue);
+    expect(heroCard('green', 0, 0).name).toBe('Dorrin Hammerfell');
+    expect(heroCard('green', 1, 2).name).toBe('Vorn the Grey');
+    expect(t.pool[0]).toBe(dwarves.creatures[0]!.growth);
+    expect(order(g, { t: 'hire', p: 0, town: t.site })).toBe('Needs the Mead Hall');
+    g.sides[0]!.gold = 9000;
+    order(g, { t: 'build', p: 0, town: t.site, b: TB.tavern });
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 1 })).toBe('');
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
+    const [thane, engineer, runesmith] = heroesOf(g, 0) as [Hero, Hero, Hero];
+    expect([thane, engineer, runesmith].map((h) => classOf(h.kind, h.who).name)).toEqual(['Thane', 'Engineer', 'Runesmith']);
+    // A Runesmith's mana runs deeper by ten, from the morning it is hired.
+    expect(manaOf(thane)).toBe(REALM.mana);
+    expect(manaOf(runesmith)).toBe(REALM.mana + 10);
+    expect(runesmith.mana).toBe(manaOf(runesmith));
+    // The same clansfolk hit harder under a Thane than under a Runesmith, and the same engines under an Engineer.
+    const led = (who: number, army: Stack[]): FightSeat => {
+      const lead = { kind: K.Captain, lvl: 3, skills: [], who };
+      return { owner: who === 2 ? 1 : 0, hero: 0, people: 'green', army, parts: [{ hero: 0, lead, army }], arms: 0, towers: 0, stance: 0, lead };
+    };
+    const folk: Stack[] = [{ kind: K.Bayonet, n: 14 }, { kind: K.Trooper, n: 10 }], engines: Stack[] = [{ kind: K.Tank, n: 5 }, { kind: K.Jugger, n: 1 }];
+    for (const [who, army] of [[0, folk], [1, engines]] as [number, Stack[]][]) {
+      const a = fought({ seed: 1, seats: [led(who, army), led(2, army)] }), b = fought({ seed: 1, seats: [led(2, army), led(who, army)] });
+      expect(a.winner, classOf(K.Captain, who).name).toBe(0);
+      expect(b.winner).toBe(1);
+      expect(b.after[1]).toEqual(a.after[0]);
+    }
+  });
+
+  it('who beats whom, the Dwarves: what How to play says of each, at the Realm\'s own prices', () => {
+    // Axemen hold a line against bows and pikes, and Swordsmen cut through them.
+    expect(beats(K.Bayonet, K.Archer)).toBe(true);
+    expect(beats(K.Bayonet, K.Pikeman)).toBe(true);
+    expect(beats(K.Swordsman, K.Bayonet)).toBe(true);
+    // Handgunners bring down flyers.
+    expect(beats(K.Trooper, K.Ptero)).toBe(true);
+    expect(beats(K.Trooper, K.Dragon)).toBe(true);
+    // Longrifles: their shot goes through armour, and anything on foot in numbers overruns them.
+    for (const armoured of [K.Knight, K.Horn, K.Rex, K.Jugger]) expect(beats(K.Lancer, armoured), def(armoured as never).name).toBe(true);
+    for (const foot of [K.Swordsman, K.Archer, K.Raptor, K.Bayonet]) expect(beats(foot, K.Lancer), def(foot as never).name).toBe(true);
+    // Steam Wagons burst shells among crowds, and fall to pikes and Hornbacks.
+    for (const crowd of [K.Swordsman, K.Archer, K.Knight, K.Raptor]) expect(beats(K.Tank, crowd), def(crowd as never).name).toBe(true);
+    expect(beats(K.Pikeman, K.Tank)).toBe(true);
+    expect(beats(K.Horn, K.Tank)).toBe(true);
+    // Mortars shell bows and guns from further than those can answer, and are helpless once anything reaches them.
+    expect(beats(K.Mortar, K.Archer)).toBe(true);
+    expect(beats(K.Mortar, K.Trooper)).toBe(true);
+    expect(beats(K.Swordsman, K.Mortar)).toBe(true);
+    expect(beats(K.Raptor, K.Mortar)).toBe(true);
+    // An Iron Colossus breaks most things that walk; pikes, Longrifles and anything that flies are its end.
+    for (const walker of [K.Swordsman, K.Knight, K.Horn, K.Bayonet]) expect(beats(K.Jugger, walker), def(walker as never).name).toBe(true);
+    for (const end of [K.Pikeman, K.Ptero, K.Dragon]) expect(beats(end, K.Jugger), def(end as never).name).toBe(true);
+  });
+
+  it('is fair to both ends with guns and engines too: Dwarves at both ends play mirror images, and their fights are the same fights turned', () => {
+    const g = createRealm(33, undefined, ['green', 'green']);
+    for (let d = 0; d < 10; d++) {
+      for (const o of [...dawnOrders(g, 0, 1, 0), ...dawnOrders(g, 1, 1, 0)]) order(g, o);
+      runDay(g);
+      const [h0, h1] = g.heroes as [Hero, Hero];
+      expect({ x: h1.x, y: h1.y }, `day ${g.day}`).toEqual(twin(g, h0.x, h0.y));
+      expect(h1.army).toEqual(h0.army);
+      expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
+    }
+    // Every Dwarven soldier and engine, mortars that must set up and cannot shoot close among them, against each
+    // other people's host, with the seats swapped: the same fight to the tick and the last soldier.
+    const hosts: Record<string, Stack[]> = {
+      green: [{ kind: K.Bayonet, n: 14 }, { kind: K.Trooper, n: 10 }, { kind: K.Lancer, n: 6 }, { kind: K.Tank, n: 3 }, { kind: K.Mortar, n: 3 }, { kind: K.Jugger, n: 1 }],
+      knight: [{ kind: K.Swordsman, n: 16 }, { kind: K.Archer, n: 12 }, { kind: K.Pikeman, n: 8 }, { kind: K.Knight, n: 4 }, { kind: K.Catapult, n: 2 }, { kind: K.Dragon, n: 1 }],
+      dino: [{ kind: K.Raptor, n: 30 }, { kind: K.Spitter, n: 8 }, { kind: K.Horn, n: 6 }, { kind: K.Ptero, n: 4 }, { kind: K.Bronto, n: 2 }, { kind: K.Rex, n: 1 }],
+    };
+    const seat = (f: 'green' | 'knight' | 'dino', owner: number): FightSeat => {
+      const army = hosts[f]!.map((st) => ({ ...st })), lead = { kind: people(f).hero, lvl: 3, skills: [], who: 0 };
+      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, towers: f === 'green' ? 2 : 0, stance: 0, lead };
+    };
+    for (const foe of ['knight', 'dino', 'green'] as const) {
+      const a = fought({ seed: 1, seats: [seat('green', 0), seat(foe, 1)] }), b = fought({ seed: 1, seats: [seat(foe, 0), seat('green', 1)] });
+      expect(b.winner, foe).toBe(a.winner === -1 ? -1 : 1 - a.winner);
+      expect(b.ticks, foe).toBe(a.ticks);
+      expect(b.after, foe).toEqual([a.after[1], a.after[0]]);
+    }
+    expect(BOT_LEVELS[1]!.builds?.green).toBeDefined();
+  });
 });
+

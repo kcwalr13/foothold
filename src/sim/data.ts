@@ -20,11 +20,11 @@ export const DEFS: Record<number, Def> = {
     speed: 62, radius: t(0.26), sight: 6, madeAt: K.HQ,
   },
   [K.Trooper]: {
-    ...base, kind: K.Trooper, name: 'Trooper', plural: 'Troopers', short: 'Trooper', cls: C.Light, hp: 45, cost: 50, time: 150, supply: 1,
+    ...base, kind: K.Trooper, name: 'Handgunner', plural: 'Handgunners', short: 'Gunner', cls: C.Light, hp: 45, cost: 50, time: 150, supply: 1,
     speed: 62, radius: t(0.3), sight: 8, range: t(5), dmg: 6, cooldown: 8, vs: [100, 50, 55, 50], madeAt: K.Barracks,
   },
   [K.Lancer]: {
-    ...base, kind: K.Lancer, name: 'Lancer', plural: 'Lancers', short: 'Lancer', cls: C.Light, hp: 60, cost: 75, time: 170, supply: 1,
+    ...base, kind: K.Lancer, name: 'Longrifle', plural: 'Longrifles', short: 'Rifle', cls: C.Light, hp: 60, cost: 75, time: 170, supply: 1,
     speed: 54, radius: t(0.32), sight: 8, range: t(7.25), dmg: 24, cooldown: 22, vs: [40, 170, 0, 200], madeAt: K.Barracks,
   },
   [K.Runner]: {
@@ -32,7 +32,7 @@ export const DEFS: Record<number, Def> = {
     speed: 100, radius: t(0.3), sight: 9, range: t(3), dmg: 4, cooldown: 5, vs: [100, 40, 0, 25], raider: true, madeAt: K.Barracks,
   },
   [K.Tank]: {
-    ...base, kind: K.Tank, name: 'Tank', plural: 'Tanks', short: 'Tank', cls: C.Armoured, hp: 280, cost: 125, gas: 100, time: 280, supply: 3,
+    ...base, kind: K.Tank, name: 'Steam Wagon', plural: 'Steam Wagons', short: 'Wagon', cls: C.Armoured, hp: 280, cost: 125, gas: 100, time: 280, supply: 3,
     speed: 56, radius: t(0.46), sight: 8, range: t(5.5), dmg: 20, cooldown: 14, vs: [100, 70, 0, 100], splash: t(0.9), madeAt: K.Factory,
   },
   [K.Mortar]: {
@@ -49,7 +49,7 @@ export const DEFS: Record<number, Def> = {
     speed: 92, radius: t(0.42), sight: 9, range: t(4.5), dmg: 14, cooldown: 9, vs: [75, 160, 0, 70], air: true, raider: true, madeAt: K.Airfield,
   },
   [K.Jugger]: {
-    ...base, kind: K.Jugger, name: 'Juggernaut', plural: 'Juggernauts', short: 'Jugger', cls: C.Armoured, hp: 800, cost: 300, gas: 225, time: 450, supply: 6,
+    ...base, kind: K.Jugger, name: 'Iron Colossus', plural: 'Iron Colossi', short: 'Colossus', cls: C.Armoured, hp: 800, cost: 300, gas: 225, time: 450, supply: 6,
     speed: 42, radius: t(0.6), sight: 9, range: t(6), dmg: 42, cooldown: 18, vs: [100, 110, 0, 110], splash: t(0.9), madeAt: K.Factory, needs: [K.Heavy],
   },
   // ---------------------------------------------------------------- Green Army buildings
@@ -286,7 +286,7 @@ export const DEFS: Record<number, Def> = {
   // The Green Army's free unit in Frenzy: a foot soldier with a fixed bayonet. Tougher than a Trooper and
   // quick on its feet, because it has to cross the ground a Trooper shoots over. It can't reach a flyer.
   [K.Bayonet]: {
-    ...base, kind: K.Bayonet, name: 'Bayonet', plural: 'Bayonets', short: 'Bayonet', cls: C.Light, hp: 80, cost: 50, time: 150, supply: 1,
+    ...base, kind: K.Bayonet, name: 'Axeman', plural: 'Axemen', short: 'Axeman', cls: C.Light, hp: 80, cost: 50, time: 150, supply: 1,
     speed: 72, radius: t(0.3), sight: 8, range: t(0.55), dmg: 9, cooldown: 8, vs: [100, 60, 0, 60], melee: true, charge: 22,
   },
   // Two stand behind every base. Each brings in Blocks by itself, and upgrades are bought while one stands.
@@ -977,6 +977,10 @@ export const SPECS: readonly Spec[] = [
   // The Saurians' three (4 to 6): a Hunt-lord's beasts bite harder; a Stalker and a Shaman are known for the road.
   { kinds: [K.Raptor, K.Horn, K.Rex], dmg: 12, range: 0 },
   { kinds: [], dmg: 0, range: 0 },
+  { kinds: [], dmg: 0, range: 0 },
+  // The Dwarves' three (7 to 9): a Thane's clansfolk hit harder, an Engineer's engines do; a Runesmith is known for its mana.
+  { kinds: [K.Bayonet, K.Trooper, K.Lancer], dmg: 12, range: 0 },
+  { kinds: [K.Tank, K.Mortar, K.Jugger], dmg: 12, range: 0 },
   { kinds: [], dmg: 0, range: 0 },
 ];
 

@@ -41,7 +41,7 @@ interface Person {
   legs?: string;
   hat?: 'helm' | 'hood' | 'kettle' | 'hair' | 'bare' | 'crown' | 'skull' | 'feathers';
   hatC?: string;
-  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'blade' | 'none';
+  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'blade' | 'axe' | 'gun' | 'rifle' | 'none';
   /** A plume on a helm, in this colour. */
   plume?: string;
   shield?: Banner;
@@ -56,6 +56,12 @@ interface Person {
   seat?: number;
   /** One of the lizardfolk: a muzzle and a tail, and spines down the back of its head in this colour. */
   lizard?: string;
+  /** A beard down to the belt, in this colour. */
+  beard?: string;
+  /** Horns on a helm. */
+  horns?: boolean;
+  /** Goggles pushed up on a cap. */
+  goggles?: boolean;
 }
 
 /** A figure seen from the side, facing right: a man about four fifths of a tile tall. */
@@ -101,6 +107,10 @@ function person(p: Pen, o: Person): void {
     switch (o.hat ?? 'hair') {
       case 'helm':
         if (o.plume) p.s(o.plume, [0.0, -0.84, -0.06, -1.0, -0.22, -0.98, -0.26, -0.8, -0.12, -0.86]);
+        if (o.horns) {
+          p.p(BONE, [-0.08, -0.8, -0.2, -0.98, -0.02, -0.84]);
+          p.p(BONE, [0.06, -0.82, 0.2, -1.0, 0.12, -0.8]);
+        }
         p.s(hc, [-0.1, -0.68, -0.1, -0.82, 0.015, -0.84, 0.13, -0.82, 0.125, -0.7, 0.02, -0.73]);
         p.l(STEEL_D, 0.03, [0.1, -0.74, 0.1, -0.64]);
         break;
@@ -138,6 +148,16 @@ function person(p: Pen, o: Person): void {
       p.o('#f4d35e', 0.075, -0.71, 0.024);
       p.o(INK, 0.08, -0.71, 0.011);
     } else p.o(INK, 0.065, -0.695, 0.016);
+    if (o.goggles) {
+      p.l(LEATHER, 0.03, [-0.1, -0.78, 0.12, -0.78]);
+      p.o(GOLD, 0.05, -0.79, 0.045);
+      p.o('#bfe6f2', 0.05, -0.79, 0.026);
+    }
+    if (o.beard) {
+      // A beard over the chest, and a nose above it.
+      p.s(o.beard, [-0.02, -0.67, 0.13, -0.66, 0.16, -0.5, 0.1, -0.34, 0.02, -0.4, -0.04, -0.56]);
+      p.o(skin, 0.11, -0.68, 0.035, 0.03);
+    }
     if (o.tusks) {
       // An ogre: a heavy brow and a tusk.
       p.l(INK, 0.022, [0.02, -0.735, 0.11, -0.72]);
@@ -163,6 +183,24 @@ function person(p: Pen, o: Person): void {
         p.l(o.tunicD, 0.075, [0.03, -0.53, 0.17, -0.43]);
         p.o(skin, 0.17, -0.43, 0.04);
         break;
+      case 'axe':
+        // A broad axe on a short haft, held up.
+        p.l(WOOD, 0.04, [0.16, -0.38, 0.3, -0.88]);
+        p.s(STEEL, [0.24, -0.92, 0.46, -0.98, 0.52, -0.76, 0.3, -0.7]);
+        p.l('#eef2f5', 0.015, [0.45, -0.95, 0.5, -0.78]);
+        p.l(o.tunicD, 0.08, [0.03, -0.53, 0.17, -0.43]);
+        p.o(skin, 0.17, -0.43, 0.04);
+        break;
+      case 'gun': case 'rifle': {
+        // A gun held level at the shoulder: a wooden stock, an iron barrel, a brass band.
+        const end = o.weapon === 'rifle' ? 0.78 : 0.52;
+        p.l(WOOD_D, 0.07, [0.02, -0.5, 0.26, -0.52]);
+        p.l('#4a4d57', 0.04, [0.2, -0.535, end, -0.55]);
+        p.l(GOLD, 0.045, [0.3, -0.535, 0.34, -0.537]);
+        p.l(o.tunicD, 0.075, [0.03, -0.53, 0.2, -0.47]);
+        p.o(skin, 0.22, -0.49, 0.04);
+        break;
+      }
       case 'pike': case 'spear': {
         const top = o.weapon === 'pike' ? -1.12 : -0.92;
         p.l(WOOD, 0.03, [-0.02, -0.02, 0.28, top + 0.1]);
@@ -442,6 +480,110 @@ function tyrant(p: Pen, o: Lizard): void {
   p.l(hideD, 0.06, [0.5, -0.94, 0.68, -0.82, 0.76, -0.88]);
 }
 
+// ---------------------------------------------------------------- the Dwarves' engines
+
+const IRON = '#7b838c', IRON_D = '#4c535b', BRASS = '#c9a24e', EMBER = '#f08a2e';
+
+/** A wheel seen from the side: an iron rim, wooden spokes that turn with the stride. */
+function wheel(p: Pen, x: number, y: number, r: number, pose: number): void {
+  p.o(IRON_D, x, y, r);
+  p.o(WOOD, x, y, r * 0.7);
+  const a = pose === 1 ? 0.5 : pose === 2 ? 1.0 : 0;
+  for (let i = 0; i < 3; i++) {
+    const cx = Math.cos(a + (i * Math.PI) / 3) * r * 0.66, cy = Math.sin(a + (i * Math.PI) / 3) * r * 0.66;
+    p.l(WOOD_D, r * 0.16, [x - cx, y - cy, x + cx, y + cy]);
+  }
+  p.o(IRON_D, x, y, r * 0.2);
+}
+
+/** A steam wagon: an iron box on four wheels with a boiler and a chimney behind and a gun out in front. */
+function steamWagon(p: Pen, team: Banner, pose: number): void {
+  p.b(IRON_D, -0.44, -0.9, 0.14, 0.4, 0.02);
+  p.b(BRASS, -0.44, -1.1, 0.2, 0.06, 0.02);
+  p.o(BRASS, -0.38, -0.52, 0.24, 0.22);
+  p.l(WOOD_D, 0.03, [-0.38, -0.74, -0.38, -0.3]);
+  // The hull, its front sloped, plated in its side's colours.
+  p.s(IRON, [-0.3, -0.2, -0.3, -0.7, 0.3, -0.74, 0.66, -0.48, 0.66, -0.2]);
+  p.s(team.main, [-0.2, -0.66, 0.28, -0.69, 0.52, -0.5, 0.52, -0.38, -0.2, -0.38]);
+  p.l(team.light, 0.03, [-0.18, -0.42, 0.5, -0.42]);
+  for (const rx of [-0.2, 0.02, 0.24, 0.46]) p.o(IRON_D, rx, -0.28, 0.022);
+  p.b(INK, 0.34, -0.57, 0.14, 0.035);
+  // The gun.
+  p.l(IRON_D, 0.1, [0.44, -0.56, 0.98, -0.62]);
+  p.o(INK, 1.0, -0.62, 0.035, 0.055);
+  wheel(p, -0.3, -0.16, 0.18, pose);
+  wheel(p, 0.36, -0.16, 0.18, pose);
+}
+
+/** A mortar: a squat barrel pointed at the sky on a wooden bed with small wheels, shells beside it. */
+function mortar(p: Pen, team: Banner, pose: number): void {
+  p.l(WOOD_D, 0.025, [-0.34, -0.2, -0.34, -0.78]);
+  p.p(team.main, [-0.34, -0.78, -0.1, -0.7, -0.34, -0.62]);
+  p.b(WOOD, 0, -0.18, 0.74, 0.1, 0.03);
+  p.l(WOOD_D, 0.05, [-0.1, -0.2, 0.3, -0.36]);
+  p.l(IRON_D, 0.24, [-0.06, -0.26, 0.17, -0.62]);
+  p.l(BRASS, 0.26, [0.02, -0.38, 0.04, -0.41]);
+  p.o(INK, 0.2, -0.67, 0.1, 0.05, -0.55);
+  for (const [sx, sy] of [[-0.24, -0.26], [-0.16, -0.26], [-0.2, -0.33]] as [number, number][]) p.o(IRON_D, sx, sy, 0.045);
+  wheel(p, -0.24, -0.1, 0.11, pose);
+  wheel(p, 0.26, -0.1, 0.11, pose);
+}
+
+/** An iron colossus: a furnace on two legs, a gun for one arm, an eye slit that glows, pipes smoking at its back. */
+function colossus(p: Pen, team: Banner, pose: number): void {
+  const sw = pose === 1 ? 0.1 : pose === 2 ? -0.08 : 0;
+  p.b(IRON_D, -0.14 - sw, -0.32, 0.26, 0.64, 0.05);
+  p.b(IRON_D, -0.12 - sw, -0.05, 0.4, 0.1, 0.03);
+  p.b(IRON_D, -0.44, -1.52, 0.11, 0.44, 0.02);
+  p.b(IRON_D, -0.28, -1.6, 0.11, 0.48, 0.02);
+  p.b(BRASS, -0.44, -1.74, 0.15, 0.05, 0.02);
+  p.b(BRASS, -0.28, -1.84, 0.15, 0.05, 0.02);
+  // The body: a boiler with a grate, the fire showing through it.
+  p.s(IRON, [-0.5, -0.6, -0.58, -1.2, -0.32, -1.48, 0.3, -1.48, 0.52, -1.2, 0.46, -0.6]);
+  p.b(INK, 0.06, -0.92, 0.36, 0.32, 0.05);
+  p.b(EMBER, 0.06, -0.92, 0.28, 0.24, 0.04);
+  p.b('#ffd76a', 0.06, -0.86, 0.2, 0.1, 0.04);
+  for (const gx of [-0.03, 0.06, 0.15]) p.l(INK, 0.025, [gx, -1.04, gx, -0.8]);
+  for (const [rx, ry] of [[-0.36, -0.7], [-0.4, -1.1], [0.36, -0.7], [0.4, -1.1]] as [number, number][]) p.o(IRON_D, rx, ry, 0.025);
+  // The head: a helm with a slit.
+  p.s(IRON_D, [-0.04, -1.46, -0.04, -1.72, 0.12, -1.8, 0.32, -1.72, 0.32, -1.46]);
+  p.b('#ffd76a', 0.19, -1.62, 0.18, 0.04);
+  // Its side's colours on the shoulders, and a gun for an arm.
+  p.o(team.main, -0.24, -1.38, 0.26, 0.16, -0.25);
+  p.l(IRON_D, 0.2, [0.36, -1.22, 0.7, -1.08]);
+  p.l(IRON, 0.17, [0.6, -1.1, 1.2, -1.02]);
+  p.l(BRASS, 0.19, [0.78, -1.08, 0.82, -1.075]);
+  p.o(INK, 1.21, -1.02, 0.045, 0.08);
+  p.o(team.main, 0.38, -1.32, 0.2, 0.15, 0.25);
+  p.b(IRON, 0.16 + sw, -0.32, 0.28, 0.64, 0.05);
+  p.b(IRON_D, 0.2 + sw, -0.05, 0.44, 0.1, 0.03);
+  p.b(IRON_D, 0.16 + sw, -0.36, 0.3, 0.08, 0.02);
+}
+
+/** A war boar from the side, facing right: a hill of bristle on short legs, tusks, a cloth of its side's colours. */
+function boar(p: Pen, o: { coat: string; coatD: string; team: Banner; pose?: number; s?: number }): void {
+  const pose = o.pose ?? 0, sw = pose === 1 ? 0.07 : pose === 2 ? -0.05 : 0;
+  scaled(p, o.s ?? 1, () => {
+    p.l(o.coatD, 0.09, [-0.3, -0.3, -0.34 - sw, -0.03]);
+    p.l(o.coatD, 0.09, [0.26, -0.3, 0.3 + sw, -0.03]);
+    p.l(o.coatD, 0.03, [-0.52, -0.56, -0.64, -0.7, -0.6, -0.5]);
+    p.o(o.coat, -0.04, -0.46, 0.5, 0.28);
+    // Bristles along its back.
+    p.p(o.coatD, [-0.44, -0.66, -0.36, -0.84, -0.26, -0.7, -0.16, -0.88, -0.06, -0.72, 0.06, -0.9, 0.16, -0.72, 0.28, -0.86, 0.34, -0.66]);
+    p.s(o.team.main, [-0.26, -0.72, 0.1, -0.74, 0.14, -0.36, -0.28, -0.34]);
+    p.l(o.team.light, 0.03, [-0.27, -0.4, 0.13, -0.42]);
+    p.l(o.coat, 0.1, [-0.38, -0.3, -0.36 + sw, -0.03]);
+    p.l(o.coat, 0.1, [0.18, -0.3, 0.2 - sw, -0.03]);
+    for (const fx of [-0.36 + sw, 0.2 - sw, -0.34 - sw, 0.3 + sw]) p.o(INK, fx + 0.01, -0.02, 0.055, 0.03);
+    // Head, low and forward: a snout, a tusk, a small eye, an ear.
+    p.s(o.coat, [0.3, -0.68, 0.56, -0.62, 0.86, -0.4, 0.8, -0.28, 0.5, -0.26, 0.3, -0.36]);
+    p.o(o.coatD, 0.84, -0.35, 0.06, 0.075);
+    p.p(BONE, [0.66, -0.3, 0.74, -0.48, 0.78, -0.3]);
+    p.p(o.coatD, [0.38, -0.66, 0.4, -0.84, 0.52, -0.66]);
+    p.o(INK, 0.6, -0.5, 0.02);
+  });
+}
+
 /** Paints a creature of a side, standing on its feet, facing right. `pose` 1 and 2 are the halves of a stride. */
 export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): void {
   switch (kind) {
@@ -531,6 +673,27 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
     case K.Alpha:
       paintHero(p, 3, team, pose);
       break;
+    case K.Bayonet:
+      person(p, { s: 0.84, bulk: 1.3, tunic: STEEL, tunicD: STEEL_D, hat: 'helm', horns: true, weapon: 'axe', shield: team, beard: '#b5552d', pose, legs: '#4a4d57' });
+      break;
+    case K.Trooper:
+      person(p, { s: 0.84, bulk: 1.25, tunic: team.main, tunicD: team.dark, hat: 'kettle', weapon: 'gun', beard: '#8a5a34', pose, legs: '#4a4d57' });
+      break;
+    case K.Lancer:
+      person(p, { s: 0.84, bulk: 1.25, tunic: '#6b5a44', tunicD: '#4a3e2e', hat: 'hood', hatC: team.main, weapon: 'rifle', beard: '#d9d3c6', pose, legs: '#4a3e2e' });
+      break;
+    case K.Tank:
+      steamWagon(p, team, pose);
+      break;
+    case K.Mortar:
+      mortar(p, team, pose);
+      break;
+    case K.Jugger:
+      colossus(p, team, pose);
+      break;
+    case K.Captain:
+      paintHero(p, 6, team, pose);
+      break;
     default:
       person(p, { tunic: team.main, tunicD: team.dark, pose });
   }
@@ -543,7 +706,7 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
 /**
  * A hero as it rides the map and the battlefield, by its class: a Knight in a plumed helm with a sword, a
  * Ranger hooded on a bay with a bow, a Healer cowled on a grey with a staff. `cls` is the class's `spec` less
- * one: 0 to 2 the Castle's, 3 to 5 the Saurians'.
+ * one: 0 to 2 the Castle's, 3 to 5 the Saurians', 6 to 8 the Dwarves'.
  */
 export function paintHero(p: Pen, cls: number, team: Banner, pose = 0): void {
   const rival = team === BANNERS[1];
@@ -570,6 +733,20 @@ export function paintHero(p: Pen, cls: number, team: Banner, pose = 0): void {
       person(p, { skin, lizard: team.dark, tunic: '#5f6d3c', tunicD: '#414c28', hat: 'hood', hatC: '#414c28', weapon: 'spear', cape: team.main, seat: 0.48, s: 1.06, legs: skin });
       break;
     }
+    // The Dwarves' three ride war boars: a Thane in a horned helm with a hand cannon, an Engineer in cap and
+    // goggles with a long gun, a Runesmith hooded with a staff.
+    case 6:
+      boar(p, { coat: rival ? '#4a3f38' : '#7a5a3a', coatD: rival ? '#2c2420' : '#55402a', team, pose, s: 1.12 });
+      person(p, { tunic: STEEL, tunicD: STEEL_D, hat: 'helm', horns: true, plume: team.main, weapon: 'gun', cape: team.main, beard: rival ? '#2e2620' : '#b5552d', bulk: 1.3, seat: 0.5, s: 0.98, legs: STEEL_D });
+      break;
+    case 7:
+      boar(p, { coat: rival ? '#6b5d4c' : '#9a7b55', coatD: rival ? '#463c30' : '#6d5639', team, pose, s: 1.1 });
+      person(p, { tunic: '#7a5a3a', tunicD: '#55402a', hat: 'hair', goggles: true, weapon: 'rifle', cape: team.main, beard: rival ? '#c9b27a' : '#8a5a34', bulk: 1.25, seat: 0.5, s: 0.96 });
+      break;
+    case 8:
+      boar(p, { coat: rival ? '#7b736a' : '#b9b1a2', coatD: rival ? '#544e47' : '#8a8273', team, pose, s: 1.1 });
+      person(p, { tunic: '#5a6a8a', tunicD: '#3e4a66', hat: 'hood', hatC: '#3e4a66', weapon: 'staff', cape: team.main, beard: rival ? '#9a9a9a' : '#f0ece2', bulk: 1.25, seat: 0.5, s: 0.96, legs: '#3e4a66' });
+      break;
     case 5: {
       const skin = rival ? '#b0a070' : '#8fb58a';
       raptor(p, { hide: rival ? '#9a9482' : '#c8c2ac', hideD: rival ? '#6b6657' : '#98927d', belly: '#f3ecd4', team, pose, saddle: true, s: 1.45 });
@@ -598,6 +775,7 @@ const FACES: readonly { skin: string; hair: string; long: boolean; beard: boolea
  */
 export function paintPortrait(p: Pen, cls: number, owner: number): void {
   if (cls >= 3 && cls <= 5) return saurianPortrait(p, cls - 3, owner);
+  if (cls >= 6 && cls <= 8) return dwarfPortrait(p, cls - 6, owner);
   const team = bannerOf(owner), f = FACES[(owner === 0 ? 0 : 3) + (((cls % 3) + 3) % 3)]!;
   const shade = 'rgba(58, 42, 28, 0.22)';
   // Long hair falls behind the shoulders.
@@ -755,6 +933,98 @@ function saurianPortrait(p: Pen, cls: number, owner: number): void {
   }
 }
 
+/** The Dwarves' six faces: skin, the colour of the beard, whether it is braided, and whether it is a woman's face (no beard, braids of hair). */
+const BEARDS: readonly { skin: string; hair: string; braids: boolean; dame: boolean }[] = [
+  /* Dorrin Hammerfell */ { skin: '#e3ad84', hair: '#b5552d', braids: true, dame: false },
+  /* Maud Gearwright   */ { skin: '#e8b98f', hair: '#8a5a34', braids: true, dame: true },
+  /* Old Hreda         */ { skin: '#dba882', hair: '#f0ece2', braids: true, dame: true },
+  /* Garrun Blackbrow  */ { skin: '#d9a57c', hair: '#2e2620', braids: false, dame: false },
+  /* Sigga Coalhand    */ { skin: '#e3ad84', hair: '#c9b27a', braids: true, dame: true },
+  /* Vorn the Grey     */ { skin: '#cf9d78', hair: '#9a9a9a', braids: false, dame: false },
+];
+
+/**
+ * One of the Dwarves, head and shoulders: a broad face, a great nose, and a beard or braids. `cls` 0 a Thane in
+ * a horned helm, 1 an Engineer in a cap with goggles, 2 a Runesmith in a hood with a rune on it.
+ */
+function dwarfPortrait(p: Pen, cls: number, owner: number): void {
+  const team = bannerOf(owner), f = BEARDS[(owner === 0 ? 0 : 3) + cls]!;
+  const shade = 'rgba(58, 42, 28, 0.22)';
+  if (cls === 2) {
+    // The staff, a rune stone at its head.
+    p.l(WOOD, 0.08, [0.76, 1.0, 0.76, -0.5]);
+    p.p('#6fb7e6', [0.76, -0.86, 0.9, -0.66, 0.76, -0.46, 0.62, -0.66]);
+    p.l('#e3fbff', 0.03, [0.72, -0.72, 0.8, -0.6]);
+  }
+  if (cls === 1) {
+    // A long gun over the far shoulder.
+    p.l('#4a4d57', 0.07, [0.5, 0.9, 0.82, -0.7]);
+    p.l(BRASS, 0.08, [0.6, 0.38, 0.62, 0.3]);
+  }
+  // Braids of hair behind the shoulders.
+  if (f.dame) for (const sx of [-1, 1]) {
+    p.s(f.hair, [sx * 0.4, -0.1, sx * 0.56, 0.3, sx * 0.5, 0.86, sx * 0.34, 0.86, sx * 0.36, 0.3]);
+    p.b(GOLD, sx * 0.43, 0.7, 0.2, 0.07, 0.02);
+  }
+  // Shoulders, broad: mail, leather, or a robe.
+  const cloth = cls === 0 ? STEEL : cls === 1 ? '#7a5a3a' : '#5a6a8a', clothD = cls === 0 ? STEEL_D : cls === 1 ? '#55402a' : '#3e4a66';
+  p.s(cloth, [-0.98, 1.1, -0.94, 0.52, -0.34, 0.3, 0.34, 0.3, 0.94, 0.52, 0.98, 1.1]);
+  p.s(clothD, [0.34, 0.34, 0.94, 0.54, 0.98, 1.1, 0.56, 1.1]);
+  p.s(team.main, [-0.96, 1.1, -0.92, 0.54, -0.46, 0.36, -0.26, 0.62, -0.36, 1.1]);
+  p.o(GOLD, -0.36, 0.48, 0.07);
+  // Head: broad, with ears and a great nose.
+  p.b(f.skin, 0, 0.24, 0.36, 0.26, 0.06);
+  p.o(f.skin, 0, -0.1, 0.42, 0.4);
+  p.o(f.skin, -0.42, -0.06, 0.07, 0.11);
+  p.o(f.skin, 0.42, -0.06, 0.07, 0.11);
+  // What it wears on its head.
+  if (cls === 0) {
+    // An iron helm with a nose guard and a horn at either side, its side's colour on the brow.
+    p.p(BONE, [-0.4, -0.36, -0.74, -0.74, -0.3, -0.52]);
+    p.p(BONE, [0.4, -0.36, 0.74, -0.74, 0.3, -0.52]);
+    p.s(STEEL, [-0.46, -0.14, -0.46, -0.46, -0.22, -0.66, 0.22, -0.66, 0.46, -0.46, 0.46, -0.14, 0.3, -0.3, -0.3, -0.3]);
+    p.b(team.main, 0, -0.34, 0.86, 0.1, 0.03);
+    p.b(STEEL_D, 0.0, -0.18, 0.08, 0.3, 0.03);
+    p.o(GOLD, 0, -0.34, 0.05);
+  } else if (cls === 1) {
+    // A leather cap, and goggles pushed up on it.
+    p.s(LEATHER, [-0.44, -0.18, -0.44, -0.44, -0.2, -0.6, 0.2, -0.6, 0.44, -0.44, 0.44, -0.18, 0.28, -0.3, -0.28, -0.3]);
+    p.b('#3a2a1c', 0, -0.4, 0.9, 0.07, 0.03);
+    for (const sx of [-1, 1]) {
+      p.o(BRASS, sx * 0.17, -0.42, 0.14);
+      p.o('#bfe6f2', sx * 0.17, -0.42, 0.09);
+      p.o('#ffffff', sx * 0.14, -0.45, 0.03);
+    }
+  } else {
+    // A hood, a rune on its brow.
+    p.s('#3e4a66', [-0.56, 0.3, -0.6, -0.34, -0.26, -0.7, 0.26, -0.7, 0.6, -0.34, 0.56, 0.3, 0.4, -0.22, 0.0, -0.4, -0.4, -0.22]);
+    p.l('#9fd8f5', 0.03, [0.0, -0.62, 0.0, -0.46]);
+    p.l('#9fd8f5', 0.03, [0.0, -0.56, 0.08, -0.5]);
+    p.l('#9fd8f5', 0.03, [0.0, -0.56, -0.08, -0.62]);
+  }
+  // Brows, eyes and the nose.
+  p.l(f.hair, 0.06, [-0.28, -0.2, -0.08, -0.17]);
+  p.l(f.hair, 0.06, [0.08, -0.17, 0.28, -0.2]);
+  p.o(INK, -0.16, -0.08, 0.035, 0.04);
+  p.o(INK, 0.16, -0.08, 0.035, 0.04);
+  p.o(f.skin, 0.0, 0.04, 0.1, 0.12);
+  p.o(shade, 0.03, 0.1, 0.07, 0.04);
+  p.o('rgba(214, 110, 90, 0.35)', -0.26, 0.06, 0.07, 0.05);
+  p.o('rgba(214, 110, 90, 0.35)', 0.26, 0.06, 0.07, 0.05);
+  if (f.dame) {
+    p.l('#a8523f', 0.04, [-0.1, 0.22, 0.0, 0.25, 0.1, 0.22]);
+  } else {
+    // The beard: down over the chest, with a moustache above it, plaited or plain.
+    p.s(f.hair, [-0.4, 0.02, -0.42, 0.44, -0.2, 0.92, 0.2, 0.92, 0.42, 0.44, 0.4, 0.02, 0.2, 0.16, 0.0, 0.12, -0.2, 0.16]);
+    p.s(f.hair, [-0.3, 0.14, -0.1, 0.1, 0.0, 0.16, 0.1, 0.1, 0.3, 0.14, 0.12, 0.24, 0.0, 0.2, -0.12, 0.24]);
+    if (f.braids) for (const sx of [-1, 1]) {
+      p.l(shade, 0.03, [sx * 0.14, 0.4, sx * 0.12, 0.84]);
+      p.b(GOLD, sx * 0.13, 0.78, 0.12, 0.06, 0.02);
+    }
+    else p.l(shade, 0.03, [0.0, 0.34, 0.0, 0.84]);
+  }
+}
+
 export function creatureFrame(kind: number): readonly [number, number] {
   switch (kind) {
     case K.Dragon: return [1.5, 0.95];
@@ -770,6 +1040,10 @@ export function creatureFrame(kind: number): readonly [number, number] {
     case K.Ptero: return [1.02, 1.02];
     case K.Bronto: return [1.75, 0.98];
     case K.Rex: return [1.5, 0.86];
+    case K.Tank: return [0.86, 0.6];
+    case K.Mortar: return [0.52, 0.42];
+    case K.Jugger: return [1.1, 0.96];
+    case K.Captain: return [0.86, 0.78];
     default: return [0.52, 0.46];
   }
 }
@@ -778,7 +1052,9 @@ export function creatureFrame(kind: number): readonly [number, number] {
 export function creatureHalf(kind: number): number {
   switch (kind) {
     case K.Dragon: case K.Ptero: return 1.75;
-    case K.Knight: case K.Champion: case K.Alpha: return 1.6;
+    case K.Knight: case K.Champion: case K.Alpha: case K.Captain: return 1.6;
+    case K.Tank: return 1.45;
+    case K.Jugger: return 2.05;
     case K.Ogre: return 1.5;
     case K.Pikeman: return 1.25;
     case K.Spitter: return 1.4;
@@ -791,8 +1067,68 @@ export function creatureHalf(kind: number): number {
 
 // ---------------------------------------------------------------- places
 
-/** How a people's town is painted: 0 the Castle's walls and keep, 1 the Saurians' stockade round a sun stone. */
-export const townLook = (people: string): number => (people === 'dino' ? 1 : 0);
+/** How a people's town is painted: 0 the Castle's walls and keep, 1 the Saurians' stockade round a sun stone, 2 the Dwarves' hold in a hill. */
+export const townLook = (people: string): number => (people === 'dino' ? 1 : people === 'green' ? 2 : 0);
+
+/**
+ * A town of the Dwarves: a hold cut into a hill. A great door of iron in a frame of dressed stone, windows in
+ * the rock, chimneys on the hill, and a low rampart at its foot.
+ */
+function paintHold(p: Pen, team: Banner, walls: number): void {
+  const ROCK = '#a8957a', ROCK_D = '#7d6c55', ROCK_L = '#c5b497', DOOR = '#5a616b';
+  // Chimneys, behind the brow of the hill.
+  for (const [cx, cy, ch] of [[-0.86, -1.62, 0.5], [0.52, -1.84, 0.6], [1.08, -1.3, 0.44]] as [number, number, number][]) {
+    p.b(STONE_D, cx, cy - ch / 2, 0.18, ch, 0.02);
+    p.b(STONE, cx - 0.02, cy - ch / 2, 0.12, ch, 0.02);
+    p.b(STONE_L, cx, cy - ch, 0.26, 0.08, 0.02);
+  }
+  // The hill.
+  p.s(ROCK_D, [-1.95, 0.1, -1.62, -1.0, -0.92, -1.86, 0.0, -2.2, 0.92, -1.9, 1.62, -1.08, 1.95, 0.1]);
+  p.s(ROCK, [-1.86, 0.1, -1.52, -0.96, -0.86, -1.76, -0.04, -2.08, 0.62, -1.74, 1.12, -1.0, 1.34, 0.1]);
+  p.s(ROCK_L, [-1.3, -0.92, -0.8, -1.66, -0.1, -1.98, 0.2, -1.72, -0.4, -1.26]);
+  p.s('#8fae5e', [-1.9, 0.1, -1.74, -0.4, -1.4, -0.2, -1.2, 0.1]);
+  p.s('#8fae5e', [1.2, 0.1, 1.46, -0.3, 1.78, -0.36, 1.94, 0.1]);
+  // Windows cut in the rock.
+  for (const [wx, wy] of HOLD_WINDOWS) p.s(INK, [wx - 0.07, wy + 0.1, wx - 0.07, wy - 0.05, wx, wy - 0.12, wx + 0.07, wy - 0.05, wx + 0.07, wy + 0.1]);
+  // The rampart at its foot, on either side of the way in.
+  for (const sx of [-1, 1]) {
+    p.b(STONE_D, sx * 1.22 + 0.03, -0.26, 0.92, 0.52, 0.02);
+    p.b(STONE, sx * 1.22 - 0.02, -0.28, 0.86, 0.48, 0.02);
+    for (let i = 0; i < 4; i++) p.b(STONE, sx * 1.22 - 0.34 + i * 0.22, -0.58, 0.12, 0.12);
+    p.p(team.main, [sx * 1.22 - 0.12, -0.44, sx * 1.22 + 0.12, -0.44, sx * 1.22 + 0.12, -0.16, sx * 1.22, -0.06, sx * 1.22 - 0.12, -0.16]);
+    p.o(GOLD, sx * 1.22, -0.3, 0.04);
+    if (walls > 0) {
+      // Gun towers at the ends, once it has been strengthened: round, capped in its side's colour, a barrel out of each.
+      const x = sx * 1.7;
+      p.b(STONE_D, x + 0.03, -0.5, 0.42, 1.0, 0.06);
+      p.b(STONE_L, x - 0.02, -0.5, 0.34, 1.0, 0.06);
+      p.p(team.main, [x - 0.28, -0.98, x, -1.36, x + 0.28, -0.98]);
+      p.p(team.dark, [x, -1.36, x + 0.28, -0.98, x + 0.08, -0.98]);
+      p.b(INK, x, -0.7, 0.16, 0.07, 0.02);
+      p.l(IRON_D, 0.07, [x, -0.7, x + sx * 0.3, -0.72]);
+    }
+  }
+  // The door: a tall arch framed in dressed stone, two leaves of banded iron, its side's shield on the keystone.
+  p.s(STONE_L, [-0.56, 0, -0.56, -0.98, -0.34, -1.3, 0, -1.42, 0.34, -1.3, 0.56, -0.98, 0.56, 0]);
+  p.s(STONE, [0.3, -1.3, 0.56, -0.98, 0.56, 0, 0.42, 0, 0.42, -0.9, 0.22, -1.2]);
+  p.s(INK, [-0.38, 0, -0.38, -0.9, 0, -1.2, 0.38, -0.9, 0.38, 0]);
+  p.s(DOOR, [-0.32, 0, -0.32, -0.86, 0, -1.12, 0.32, -0.86, 0.32, 0]);
+  p.l(INK, 0.022, [0, 0, 0, -1.1]);
+  for (const by of [-0.28, -0.62]) p.l(BRASS, 0.04, [-0.3, by, 0.3, by]);
+  for (const sx of [-1, 1]) p.o(BRASS, sx * 0.07, -0.45, 0.035);
+  p.p(team.main, [-0.15, -1.5, 0.15, -1.5, 0.15, -1.28, 0, -1.18, -0.15, -1.28]);
+  p.o(GOLD, 0, -1.37, 0.05);
+  // A pillar on either side with a fire on it.
+  for (const sx of [-1, 1]) {
+    p.b(STONE_D, sx * 0.72 + 0.02, -0.4, 0.2, 0.8, 0.02);
+    p.b(STONE_L, sx * 0.72 - 0.02, -0.4, 0.15, 0.8, 0.02);
+    p.b(IRON_D, sx * 0.72, -0.84, 0.26, 0.08, 0.02);
+    p.s(EMBER, [sx * 0.72 - 0.09, -0.88, sx * 0.72 - 0.05, -1.04, sx * 0.72, -0.96, sx * 0.72 + 0.04, -1.1, sx * 0.72 + 0.09, -0.88]);
+    p.o('#ffd76a', sx * 0.72, -0.92, 0.04, 0.05);
+  }
+}
+/** Where the hold's windows are cut. */
+const HOLD_WINDOWS: readonly (readonly [number, number])[] = [[-1.0, -0.92], [-0.62, -1.3], [-0.14, -1.62], [0.72, -1.22], [0.98, -0.8], [-1.32, -0.5]];
 
 /**
  * A town of the Saurians: a stockade of sharpened stakes with a gate between two great tusks, domed huts of mud
@@ -890,11 +1226,13 @@ function paintHollow(p: Pen, team: Banner, walls: number): void {
 export const TOWN_LOOKS: readonly { flags: readonly (readonly [number, number])[]; windows: readonly (readonly [number, number])[]; smoke: readonly [number, number] }[] = [
   { flags: [[0.02, -2.72], [-1.25, -2.12], [1.25, -2.12]], windows: [[-0.02, -1.5], [-0.2, -1.1], [0.18, -1.1], [-1.27, -1.0], [1.23, -1.0], [-1.42, 0.03], [1.6, 0.05]], smoke: [-1.05, -1.05] },
   { flags: [[-1.36, -1.22], [1.36, -1.22]], windows: [[-1.56, 0.03], [1.58, 0.05], [-1.02, -0.6], [1.0, -0.58]], smoke: [-1.02, -1.16] },
+  { flags: [[0.0, -2.14], [-1.56, -0.62], [1.56, -0.62]], windows: HOLD_WINDOWS, smoke: [0.52, -2.46] },
 ];
 
 /** A town, as its people build: the Castle's is a curtain wall, a gatehouse, two towers and a keep, with cottages at its foot. */
 export function paintTown(p: Pen, team: Banner, walls = 0, look = 0): void {
   if (look === 1) return paintHollow(p, team, walls);
+  if (look === 2) return paintHold(p, team, walls);
   // The rise it stands on.
   // Cottages behind the wall on either side.
   const cottage = (x: number, y: number, w: number, roof: string) => {

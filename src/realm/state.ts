@@ -44,7 +44,7 @@ export const offer = (h: Hero): readonly [number, number] => SKILL_PICKS[picked(
 /** A day's march: Logistics, what it carries, and a Tailwind if one was cast this morning. */
 export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind + classOf(h.kind, h.who).march)) / 100);
 /** The mana a hero can hold: more with every level. */
-export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1);
+export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1) + classOf(h.kind, h.who).mana;
 
 /**
  * Which spells a game teaches where, by its seed. The four spells of the first circle are shuffled: the first
@@ -142,8 +142,9 @@ function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y:
     lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
     mana: REALM.mana, spells: [], ready: -1, wind: 0, eye: 0,
   };
-  // (A Stalker marches further from its first morning.)
+  // (A Stalker marches further from its first morning, and a Runesmith's mana runs deeper.)
   h.mpMax = h.mp = mpOf(h);
+  h.mana = manaOf(h);
   g.heroes.push(h);
   return h;
 }

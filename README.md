@@ -8,21 +8,22 @@ you send your heroes down their roads, build one thing in town and recruit; then
 for both rulers at once, armies that meet fight it out while you watch, and dusk tells you what happened. Take
 the rival's town to win.
 
-What is in (gates 1 to 3 of five are passed; gate 4, three peoples and an opponent worth beating, is being built):
+What is in (gates 1 to 3 of five are passed; gate 4, three peoples and an opponent worth beating, has its three peoples and is waiting on its rival):
 
 - **Greywater Vale**, drawn entirely in code: meadow, snow in the north and heath in the south, a river with
   three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
   has seen. The light and the shadows go round with the day.
-- **Two peoples**, chosen before a realm begins; your rival is of the other. **The Castle**: steel in ranks,
+- **Three peoples**, chosen before a realm begins; your rival is of another. **The Castle**: steel in ranks,
   Swordsmen, Archers, Pikemen, Knights, Catapults and Dragons behind a curtain wall. **The Saurians**:
   lizardfolk and the beasts they herd, Raptors, Spitters, Hornbacks, Skywings, Thunderers and a Tyrant, in a
-  stockade round a sun stone. Each has its own town, its own six creatures and its own three heroes, and the
-  rules are the same for both.
+  stockade round a sun stone. **The Dwarves**: guns and engines, Axemen, Handgunners, Longrifles, Steam
+  Wagons, Mortars and an Iron Colossus, in a hold cut into a hill. Each has its own town, its own six
+  creatures and its own three heroes, and the rules are the same for all.
 - **A town** that grows from a list, one building a morning: six dwellings, a hall for gold, walls, a place
   to call more heroes, a place where arms are made, a place where magic is taught. Creatures grow by the week.
 - **Heroes** with a face, a class and one thing each is known for (a Knight's blades, a Ranger's bows and
   far sight, a Healer's morning after; a Hunt-lord's teeth, a Stalker's long march, a Shaman's morning
-  after). They lead armies, learn from the fights they win, and pick one of two
+  after; a Thane's clansfolk, an Engineer's engines, a Runesmith's deep mana). They lead armies, learn from the fights they win, and pick one of two
   skills at each level. A road has up to six stops and may run into the fog; heroes can share a town, travel
   together and fight side by side.
 - **Treasure**: old graves on the map, each with an artifact in it and something guarding it. A hero carries
@@ -36,7 +37,8 @@ What is in (gates 1 to 3 of five are passed; gate 4, three peoples and an oppone
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come: the third people (Dwarven artificers), sharper rivals, and a story of linked maps.
+Still to come: sharper rivals (one that remembers, then Hard and Brutal), dwellings and neutral towns on the
+map, and a story of linked maps.
 
 Foothold began as a real-time game of toy soldiers on a paper map (Classic, and the four-corner Frenzy). The
 Realm took its place in December 2026; the old games are in the repository's history, and their rules engine
