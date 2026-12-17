@@ -1,10 +1,10 @@
 // The Realm's opponent. Each morning it does what the player does: builds one thing, recruits, and tells its
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
-import { SK } from '../sim/data';
+import { SK, worth } from '../sim/data';
 import type { Faction } from '../sim/types';
-import { REALM, SPELLS, TB, people } from '../realm/data';
-import { buildBlock, forecast, hireBlock, order as carry, teachesAt } from '../realm/day';
+import { DWELLINGS, REALM, SPELLS, TB, people } from '../realm/data';
+import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
 import { cloneRealm, heroAt, heroesAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
@@ -162,6 +162,12 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
         if (st.n - stay > 0) order(g, { t: 'shift', p, town: town.site, kind: st.kind, n: st.n - stay, to: 1 });
       }
     }
+    // Standing on a dwelling, it hires all it can pay for (its towns have had their gold first).
+    const hires = hiresAt(g, h);
+    if (hires) {
+      const d = DWELLINGS[hires.tier % DWELLINGS.length]!, n = Math.min(hires.pool ?? 0, Math.trunc(g.sides[p]!.gold / d.gold));
+      if (n > 0) order(g, { t: 'enlist', p, hero: h.id, n });
+    }
     const goal = choose(g, h, i === 0, L, known, inSight, taken, whim);
     if (goal) {
       taken.add(goal.y * w + goal.x);
@@ -297,6 +303,15 @@ function choose(
       case ST.Barrow: if (L.digs && h.items.length < REALM.carry && s.items.length > 0) offerUp(s.x, s.y, 800 + 1000 * s.tier, guarded); break;
       // A crossing is worth opening once there is little left to take at home, and only for the leader.
       case ST.Den: if (leader) offerUp(s.x, s.y, 250 + 250 * s.tier + (g.day > 10 ? 600 : 0), true); break;
+      // A dwelling: worth opening for what waits there, and worth the walk whenever it could pay for some of it
+      // (as its own town is when enough waits there).
+      case ST.Dwelling: {
+        if (!leader) break;
+        const d = DWELLINGS[s.tier % DWELLINGS.length]!, n = Math.min(s.pool ?? 0, Math.trunc(side.gold / d.gold));
+        if (guarded) offerUp(s.x, s.y, 300 + n * worth(d.kind), true);
+        else if (n > 0 && (h.x !== s.x || h.y !== s.y)) offerUp(s.x, s.y, n * worth(d.kind) * 2, false);
+        break;
+      }
       // A band at a crossroads is worth breaking, and most of all where it has a mine of this side's to take;
       // the lair it came out of is worth more, since that is the end of its bands.
       case ST.Camp:

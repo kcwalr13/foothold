@@ -863,6 +863,55 @@ test('a town that is nobody\'s: its card says whose it was and who holds it; tak
   expect(errors).toEqual([]);
 });
 
+test('a dwelling in the marches: its card says who serves there and for what, and a hero standing on it hires them from its sheet', async ({ page: p }, info) => {
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await realm(p, 'realm=1&seed=7&country=L');
+  const at = await ask<{ x: number; y: number; name: string; who: string; n: number; gold: number }>(p, `(m) => {
+    const g = m.g;
+    g.sides[0].seen.fill(1);
+    g.sides[0].vis.fill(1);
+    m.seen.fill(1);
+    m.vis.fill(1);
+    m.fogRev++;
+    m.bump();
+    const s = g.sites.find((q) => q.kind === 12);
+    return { x: s.x, y: s.y, name: s.name, who: ['Boar Riders', 'Bolt Throwers', 'Gyrocopters', 'Wolves', 'Ogres', 'Harpies'][s.tier], n: s.pool, gold: [75, 190, 380, 55, 450, 140][s.tier] };
+  }`);
+  await ask(p, `(m) => m.centreOn(${at.x}, ${at.y})`);
+  await p.waitForFunction(() => !(window as Any).__realmView.sheet.wanting);
+  await tapTile(p, at.x, at.y);
+  const card = p.locator('.r-site');
+  await expect(card).toContainText(at.name);
+  await expect(card).toContainText(`${at.who} serve here for gold: ${at.n} wait, ${at.gold} gold each`);
+  await expect(card).toContainText('Wild things hold it now');
+  await p.screenshot({ path: info.outputPath('dwelling.png') });
+  // The wild things gone and a hero standing there, with gold for two: its sheet has them for hire.
+  await ask(p, `(m) => {
+    const g = m.g, s = g.sites.find((q) => q.x === ${at.x} && q.y === ${at.y}), h = g.heroes[0];
+    s.guards = [];
+    h.x = s.x;
+    h.y = s.y;
+    g.sides[0].gold = ${at.gold} * 2 + 10;
+    m.bump();
+    m.sheet.value = h.id;
+  }`);
+  const sheet = p.locator('.r-hire');
+  await expect(sheet).toContainText(`For hire here, at ${at.name}`);
+  await expect(sheet).toContainText(`${at.who}. ${at.n} wait, ${at.gold} gold each`);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('dwelling-hire.png') });
+  await p.getByRole('button', { name: `Hire one of the ${at.who}` }).tap();
+  await expect(sheet).toContainText(`${at.n - 1} wait`);
+  await p.getByRole('button', { name: `Hire all the ${at.who} you can pay for` }).tap();
+  const after = await ask<{ gold: number; pool: number; led: number }>(p, `(m) => { const g = m.g, s = g.sites.find((q) => q.x === ${at.x} && q.y === ${at.y}); return { gold: g.sides[0].gold, pool: s.pool, led: g.heroes[0].army.reduce((n, st) => n + st.n, 0) }; }`);
+  expect(after).toEqual({ gold: 10, pool: at.n - 2, led: 15 });
+  // With nothing left to pay with, the buttons are spent.
+  await expect(p.getByRole('button', { name: `Hire one of the ${at.who}` })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
 test('a huge country: the ground is painted a piece at a time as it comes into view, wherever the screen goes', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

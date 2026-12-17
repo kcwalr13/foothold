@@ -33,15 +33,17 @@ game). He approved it as written ("Approved.", Dec 16), in that order. He gave n
 questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
 crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
 fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
-the story waits for it. **Gate 1's builds 1 to 4 are "The Deep Realm (M8)" below**: countries made from a
+the story waits for it. **Gate 1 is built, and waits for Kyle to pass it (Dec 17): its six builds are "The Deep Realm (M8)" below**: countries made from a
 seed, large and huge, on the screen and playable against the rival; fourteen kinds of wild thing, each ring
 held by its own; a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
 last, Claude's call, logged: every game a Normal ruler loses in a country it loses by leaving its town to a
 host it did not keep track of); lairs, whose bands come out to the crossroads and take back a mine
-nobody watches; and towns that are nobody's in the deeps, of all three peoples, for whoever takes them.
-Still to come at gate 1: dwellings in the marches (the Dwarves' Boar Riders, Bolt Throwers and Gyrocopters,
-and wild things that serve for gold); then the gate's note, balance report and questions (one of them:
-should bands walk the roads, where now they come out to the crossroads). What the rival still lacks (somebody to watch the ways
+nobody watches; towns that are nobody's in the deeps, of all three peoples, for whoever takes them; and
+dwellings in the marches (the Dwarves' Boar Riders, Bolt Throwers and Gyrocopters, and wild things that
+serve for gold). The gate's note and its three questions went to Kyle with build 6 (is a big country worth
+crossing; should bands walk the roads; is the wild's push about right): until he answers, what is built
+stands. **Next is gate 2, the town tree** (with timber
+and iron), by the design's third tab; Kyle said gates may stack up waiting for him. What the rival still lacks (somebody to watch the ways
 into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
@@ -495,6 +497,21 @@ this is what was added.
   can still build. **Known, and gate 4's:** the rival takes these towns and garrisons none of them, so two
   rulers trade towns where they used to stand off: a third of large-country games are unfinished at day 140
   (`docs/BALANCE.md`). Leaving its home guard in every town it holds was tried and was worse.
+- **Dwellings** (gate 1, build 6, Dec 17). `ST.Dwelling`, in the marches: `DWELLINGS` in `data.ts` says who
+  lives in each kind (a place's `tier`), what one costs and how many come each week; `Site.pool` is how many
+  wait (a week's worth to begin with, never more than two: `dwellingHolds`), filled at the week's turn. A
+  hero standing on one whose guards are gone hires in the morning (`hiresAt`, the order `enlist`); arriving
+  raises no flag (it is nobody's and stays so). The first three kinds are the Dwarves' units that had no
+  dwelling, **their battlefield numbers untouched** and only their names new (`K.Runner` Boar Riders,
+  `K.Flak` Bolt Throwers, which shoot at nothing but what flies, `K.Gunship` Gyrocopters, which fly); the
+  rest are Wolves, Ogres and Harpies. Each kind in its turn from where the seed says (`dwelt`), so a country
+  has as many kinds as pairs of dwellings. The rival opens them, walks to one when it could pay for some of
+  what waits, and hires all it can at dawn after its towns have had their gold: 5,900 gold a game, the first
+  use for gold the Deep Realm has. On the screen: `paintDwelling`; `boarRider`, `boltThrower`, `gyrocopter`
+  in `art.ts`; the place's card says who serves, how many wait and for what (`dwellingLine`); the sheet of a
+  hero standing there has "For hire here" at its head, with +1 and All. **A new kind of dwelling needs**: its
+  line in `DWELLINGS`, its two names in `DWELLING_NAMES` (same order), a picture and a voice if its creature
+  has none, and its price checked at equal gold (`docs/BALANCE.md`).
 - **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
@@ -554,6 +571,8 @@ this is what was added.
   A lair (by its own name: the Wolfwood, Cutpurse Keep, the Troll Caves); a band, which comes out of a lair,
   sits at the crossroads, marks a mine and takes it back; a mine that is watched; to break a band, to clear a lair.
   A town that is nobody's (Kingsbridge, Stillwater Hollow, Hammerdeep): "nobody's", never "neutral", on the screen.
+  A dwelling (the Boar Pens, the Bolt Works, the Gyro Sheds, the Wolf Kennels, the Ogre Moot, the Harpy Cotes);
+  Boar Riders, Bolt Throwers, Gyrocopters; creatures that serve for gold, wait there, and are hired.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`); `lab/_wild.ts` sets
@@ -617,7 +636,7 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-fifteen seconds and the touch tests about twelve minutes (81 runs). Look at the screen, too: start the dev
+fifteen seconds and the touch tests about twelve minutes (84 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

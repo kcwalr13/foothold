@@ -522,6 +522,60 @@ function steamWagon(p: Pen, team: Banner, pose: number): void {
   wheel(p, 0.36, -0.16, 0.18, pose);
 }
 
+/** A Boar Rider: a dwarf with an axe to throw, on a bristling boar with its tusks up. */
+function boarRider(p: Pen, team: Banner, pose: number): void {
+  beast(p, { kind: 'wolf', coat: '#6e4a33', coatD: '#49301f', high: 0.36, long: 0.3, deep: 0.19, pose, s: 1.02 });
+  // Bristles along its back, and tusks.
+  for (const x of [-0.2, -0.08, 0.04, 0.16]) p.l('#3a2618', 0.03, [x, -0.5, x - 0.03, -0.58]);
+  p.l(BONE, 0.03, [0.5, -0.3, 0.56, -0.4]);
+  p.l(BONE, 0.03, [0.44, -0.3, 0.49, -0.38]);
+  person(p, { s: 0.74, bulk: 1.3, tunic: team.main, tunicD: team.dark, hat: 'helm', horns: true, weapon: 'axe', beard: '#b5552d', seat: 0.34, legs: '#4a4d57' });
+}
+
+/** A Bolt Thrower: a great crossbow on a wheeled bed, its bolt laid and pointed at the sky. */
+function boltThrower(p: Pen, team: Banner, pose: number): void {
+  p.l(WOOD_D, 0.025, [-0.4, -0.2, -0.4, -0.82]);
+  p.p(team.main, [-0.4, -0.82, -0.16, -0.74, -0.4, -0.66]);
+  p.b(WOOD, 0, -0.18, 0.8, 0.1, 0.03);
+  // The stock, raised, and the bow across it.
+  p.l(WOOD_D, 0.08, [-0.2, -0.24, 0.42, -0.74]);
+  p.l(WOOD, 0.05, [0.06, -0.86, 0.26, -0.6, 0.5, -0.42]);
+  p.l('#e9e2cf', 0.014, [0.06, -0.86, 0.02, -0.42, 0.5, -0.42]);
+  // The bolt: an iron head on an ash shaft.
+  p.l('#d8c9a0', 0.03, [-0.06, -0.36, 0.56, -0.86]);
+  p.p(IRON, [0.5, -0.88, 0.68, -0.96, 0.6, -0.78]);
+  wheel(p, -0.26, -0.1, 0.12, pose);
+  wheel(p, 0.28, -0.1, 0.12, pose);
+}
+
+/** A Gyrocopter: a brass barrel with a dwarf in it, under a rotor, its tail in its side's colours. */
+function gyrocopter(p: Pen, team: Banner, pose: number): void {
+  const bob = pose === 1 ? -0.03 : pose === 2 ? 0.02 : 0;
+  // The tail and its fin.
+  p.l(IRON_D, 0.06, [-0.3, -0.62 + bob, -0.78, -0.74 + bob]);
+  p.p(team.main, [-0.72, -0.72 + bob, -0.92, -0.98 + bob, -0.62, -0.8 + bob]);
+  // The barrel, banded.
+  p.o(BRASS, 0, -0.6 + bob, 0.4, 0.24);
+  p.o('#e0bd6a', -0.04, -0.66 + bob, 0.26, 0.11);
+  p.l(IRON_D, 0.03, [-0.14, -0.82 + bob, -0.14, -0.38 + bob]);
+  p.l(IRON_D, 0.03, [0.16, -0.82 + bob, 0.16, -0.38 + bob]);
+  // The dwarf: a helm, goggles and a beard over the rim.
+  p.o(STEEL, 0.02, -0.9 + bob, 0.12, 0.11);
+  p.o(SKIN, 0.06, -0.84 + bob, 0.09, 0.07);
+  p.o(INK, 0.1, -0.86 + bob, 0.028);
+  p.p('#b5552d', [-0.02, -0.82 + bob, 0.16, -0.8 + bob, 0.08, -0.68 + bob]);
+  // The gun under its nose, and the skids.
+  p.l(IRON_D, 0.06, [0.3, -0.5 + bob, 0.64, -0.46 + bob]);
+  p.l(IRON_D, 0.03, [-0.2, -0.36 + bob, -0.24, -0.24 + bob]);
+  p.l(IRON_D, 0.03, [0.18, -0.36 + bob, 0.22, -0.24 + bob]);
+  p.l(IRON_D, 0.035, [-0.36, -0.24 + bob, 0.34, -0.24 + bob]);
+  // The mast and the rotor, turning.
+  p.l(IRON_D, 0.04, [0, -0.98 + bob, 0, -1.16 + bob]);
+  const half = pose === 1 ? 0.3 : pose === 2 ? 0.78 : 0.62;
+  p.l(WOOD_D, 0.045, [-half, -1.17 + bob, half, -1.17 + bob]);
+  p.o(IRON_D, 0, -1.17 + bob, 0.05);
+}
+
 /** A mortar: a squat barrel pointed at the sky on a wooden bed with small wheels, shells beside it. */
 function mortar(p: Pen, team: Banner, pose: number): void {
   p.l(WOOD_D, 0.025, [-0.34, -0.2, -0.34, -0.78]);
@@ -828,6 +882,15 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
       break;
     case K.Captain:
       paintHero(p, 6, team, pose);
+      break;
+    case K.Runner:
+      boarRider(p, team, pose);
+      break;
+    case K.Flak:
+      boltThrower(p, team, pose);
+      break;
+    case K.Gunship:
+      gyrocopter(p, team, pose);
       break;
     default:
       person(p, { tunic: team.main, tunicD: team.dark, pose });
@@ -1187,6 +1250,9 @@ export function creatureFrame(kind: number): readonly [number, number] {
     case K.Tank: return [0.86, 0.6];
     case K.Mortar: return [0.52, 0.42];
     case K.Jugger: return [1.1, 0.96];
+    case K.Runner: return [0.74, 0.66];
+    case K.Flak: return [0.6, 0.5];
+    case K.Gunship: return [0.95, 0.66];
     case K.Captain: return [0.86, 0.78];
     default: return [0.52, 0.46];
   }
@@ -1197,6 +1263,9 @@ export function creatureHalf(kind: number): number {
   switch (kind) {
     case K.Dragon: case K.Ptero: return 1.75;
     case K.Knight: case K.Champion: case K.Alpha: case K.Captain: return 1.6;
+    case K.Runner: return 1.4;
+    case K.Flak: return 1.3;
+    case K.Gunship: return 1.7;
     case K.Tank: return 1.45;
     case K.Jugger: return 2.05;
     case K.Ogre: return 1.5;
@@ -1709,6 +1778,29 @@ export function paintShrine(p: Pen): void {
 }
 /** Where a shrine's light is, for the glow the screen gives it. */
 export const SHRINE_LIGHT: readonly [number, number] = [0, -0.48];
+
+/**
+ * A dwelling out in the country: a long timber hall under thatch with a wide door, a paddock fence beside it
+ * and a signboard on a post. Whoever lives there stands in front of it, as guards do.
+ */
+export function paintDwelling(p: Pen): void {
+  // The paddock.
+  for (const x of [0.5, 0.74, 0.98]) p.l(WOOD_D, 0.04, [x, 0.02, x, -0.3]);
+  p.l(WOOD, 0.035, [0.46, -0.1, 1.02, -0.1]);
+  p.l(WOOD, 0.035, [0.46, -0.24, 1.02, -0.24]);
+  // The hall: timber walls, a thatched roof, a dark door.
+  p.p('#c9b089', [-0.74, 0, -0.74, -0.42, 0.42, -0.42, 0.42, 0]);
+  p.p('#a88f68', [0.1, 0, 0.1, -0.42, 0.42, -0.42, 0.42, 0]);
+  for (const x of [-0.6, -0.34, 0.26]) p.l(WOOD_D, 0.03, [x, -0.02, x, -0.4]);
+  p.s(THATCH_D, [-0.9, -0.38, -0.56, -0.86, 0.28, -0.86, 0.58, -0.38]);
+  p.s(THATCH, [-0.82, -0.4, -0.52, -0.8, 0.1, -0.8, 0.22, -0.4]);
+  p.p(INK, [-0.24, 0.01, -0.24, -0.3, 0.02, -0.3, 0.02, 0.01]);
+  p.l(WOOD_D, 0.035, [-0.26, -0.31, 0.04, -0.31]);
+  // The sign: a board on a post, with a coin painted on it.
+  p.l(WOOD_D, 0.04, [-0.98, 0.02, -0.98, -0.62]);
+  p.b(WOOD, -0.98, -0.62, 0.3, 0.2, 0.03);
+  p.o(GOLD, -0.98, -0.62, 0.06);
+}
 
 /** A well: a stone ring with water in it, under a little thatched roof, with a bucket on its rope. */
 export function paintWell(p: Pen): void {

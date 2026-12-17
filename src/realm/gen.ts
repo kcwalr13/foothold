@@ -67,6 +67,16 @@ const HOLDS: readonly (readonly string[])[] = [
   ['Hammerdeep', 'Ironhearth', 'Stonegate', 'Deepanvil'],
 ];
 
+/** What a dwelling is called, by who lives there (`DWELLINGS` in data.ts, in its order): the place and its twin. */
+const DWELLING_NAMES: readonly (readonly [string, string])[] = [
+  ['the Boar Pens', 'Tuskhall'],
+  ['the Bolt Works', "Stringers' Yard"],
+  ['the Gyro Sheds', 'Rotor Row'],
+  ['the Wolf Kennels', "Packmaster's Yard"],
+  ['the Ogre Moot', 'Bigfist Hall'],
+  ['the Harpy Cotes', 'Featherfall Loft'],
+];
+
 /** What a lair is called, by who lives there (its row of `GUARDS`). */
 const LAIRS: Readonly<Record<number, readonly string[]>> = {
   30: ['the Wolfwood', 'Greyfang Hollow', 'the Howling Dell', "Fenrick's Wood", 'the Pale Thicket', 'Moonbay Hollow'],
@@ -144,6 +154,8 @@ const MARCH: readonly Want[] = [
   { kind: ST.Shrine, tier: 0, guard: 3, odds: 50 },
   // Harpies on the high places.
   { kind: ST.Lookout, tier: 0, guard: [2, 14], odds: 50 },
+  // A dwelling, where creatures serve for gold: which, the dice say (`tier` is set when it is put down).
+  { kind: ST.Dwelling, tier: 0, guard: [4, 5, 14] },
   // A lair, whose bands come out to the crossroads (which is put down when the regions have their names).
   { kind: ST.Lair, tier: 1, guard: LAIR_ROWS[0]! },
 ];
@@ -571,6 +583,13 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       taken.push(best, flip(best));
       return true;
     }
+    if (kind === ST.Dwelling) {
+      // Whose it is: each in its turn, from where the seed says, so that a country has as many kinds as it has dwellings.
+      const which = (dwelt++ + seed) % DWELLING_NAMES.length, called = DWELLING_NAMES[which]!;
+      d.site(kind, x, y, called[0]!, called[1]!, which, typeof w.guard === 'number' ? w.guard : w.guard[rnd(w.guard.length)]!);
+      taken.push(best, flip(best));
+      return true;
+    }
     if (kind === ST.Lair) {
       // Who lives there first, since it is called after them.
       const row = typeof w.guard === 'number' ? w.guard : w.guard[rnd(w.guard.length)]!, called = lairs[row]!;
@@ -590,7 +609,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     return true;
   };
   // The homes first and then the heart, so that whatever runs short runs short in between.
-  let held = 0;
+  let held = 0, dwelt = 0;
   const order = [1, 0];
   for (let r = 3; r < N; r += 2) if (ring(r) === RING.Deeps) order.push(r);
   for (let r = 3; r < N; r += 2) if (ring(r) === RING.Marches) order.push(r);

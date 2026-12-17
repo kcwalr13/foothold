@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { ARTIFACTS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people } from './data';
+import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -215,6 +215,8 @@ export function newSite(d: RealmMap['sites'][number], id: number, items: readonl
   };
   // A crossroads is nothing until a band sits there; a lair sends its first when the third week begins.
   if (d.kind === ST.Lair) site.at = REALM.bandFirst;
+  // A dwelling has a week's creatures waiting when a realm begins.
+  if (d.kind === ST.Dwelling) site.pool = DWELLINGS[d.tier % DWELLINGS.length]!.growth;
   return site;
 }
 
@@ -298,6 +300,7 @@ export function hashRealm(g: Realm): number {
     mix(s.owner + 2 + (s.gone ? 8 : 0));
     // (Only lairs and their crossroads have any: a realm without them hashes as it always did.)
     if (s.at !== undefined) mix(s.at + 11);
+    if (s.pool !== undefined) mix(s.pool + 13);
     army(s.guards);
     for (const it of s.items) mix(it + 29);
   }

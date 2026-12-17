@@ -39,6 +39,12 @@ export const ST = {
    * A band that has sat there long enough takes back the nearest mine of the region that nobody watches.
    */
   Camp: 11,
+  /**
+   * A dwelling out in the country: creatures that serve whoever pays (`DWELLINGS` in data.ts, by `tier`). A
+   * few wait there (`Site.pool`), more come every week, and a hero standing on it in the morning hires them.
+   * It is nobody's and stays so. Wild things hold it at first.
+   */
+  Dwelling: 12,
 } as const;
 export type SiteKind = (typeof ST)[keyof typeof ST];
 
@@ -118,6 +124,8 @@ export interface Site {
   items: number[];
   /** The spell a shrine teaches (an index into `SPELLS`), or -1. */
   spell: number;
+  /** A dwelling: how many of its creatures wait there for hire. */
+  pool?: number;
   /**
    * A lair: the first morning its next band may come out. A crossroads with a band on it: the morning the band
    * marked a mine to take (`bandsMark`), or -1 while there is none it could.
@@ -262,6 +270,8 @@ export type Order =
   | { t: 'pick'; p: number; hero: number; i: number }
   /** The hero learns a spell taught where it stands: by the Mages' Tower of a town of yours, or by a shrine. */
   | { t: 'learn'; p: number; hero: number; spell: number }
+  /** Hire `n` of the creatures waiting at the dwelling the hero stands on. */
+  | { t: 'enlist'; p: number; hero: number; n: number }
   /** The hero puts a spell out of its mind, to make room for another. */
   | { t: 'forget'; p: number; hero: number; spell: number }
   /** The hero makes a battle spell it knows ready (-1 for none): it casts it at the start of each fight. */

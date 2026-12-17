@@ -1,4 +1,78 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 5: towns that are nobody's (Dec 17)
+# Balance report: M8 · The Deep Realm, gate 1, build 6: dwellings (Dec 17)
+
+"Dwellings in the marches sell a few creatures a week: the three Dwarven ones, and wild things that will
+serve for gold." The last build of gate 1.
+
+## The rules
+
+- A region of the marches has a dwelling, of one of six kinds, each kind in its turn from where the seed
+  says, so that a country has as many kinds as it has pairs of dwellings: 3.6 dwellings in a large country
+  and 4.9 in a huge one. Wild things hold it at first (a row of the marches').
+- A week's creatures wait there when a realm begins, more come every week, and no more wait than two weeks'
+  worth. A hero standing on it in the morning hires them for gold, from its own sheet. The place is nobody's
+  and stays so: whoever comes first that week has them.
+
+| Dwelling | Who | On the field | Worth | Gold | A week |
+|---|---|---|---|---|---|
+| the Boar Pens, Tuskhall | Boar Riders | light and quick; throw from three tiles | 60 | 75 | 5 |
+| the Bolt Works, Stringers' Yard | Bolt Throwers | armoured; shoot seven tiles, at nothing but what flies | 150 | 190 | 3 |
+| the Gyro Sheds, Rotor Row | Gyrocopters | fly; hard on armour | 300 | 380 | 2 |
+| the Wolf Kennels, Packmaster's Yard | Wolves | | 45 | 55 | 6 |
+| the Ogre Moot, Bigfist Hall | Ogres | | 300 | 450 | 2 |
+| the Harpy Cotes, Featherfall Loft | Harpies | fly | 115 | 140 | 4 |
+
+The first three are the Dwarves' units that have had no dwelling since their people went in (the old game's
+Runner, Flak Track and Gunship, their battlefield numbers untouched: only what they are called). A week of
+any of them is 270 to 600 worth, where a town's dwelling is 330 to 750.
+
+Each against each people's creatures at equal gold, nobody led (`W` and what it has left when the hired ones
+win, in brackets what the people's creature has left when they lose):
+
+| The Castle | Sword | Archer | Pike | Knight | Catapult | Dragon |
+|---|---|---|---|---|---|---|
+| 44 Boar Riders | (91) | (32) | W 43 | (100) | W 23 | (100) |
+| 17 Bolt Throwers | (100) | (100) | (100) | (100) | (100) | W 100 |
+| 9 Gyrocopters | W 100 | (76) | W 100 | W 100 | W 100 | (100) |
+| 60 Wolves | (77) | W 78 | W 93 | (100) | W 88 | (100) |
+| 9 Ogres (at 380 gold) | W 100 | W 100 | W 22 | W 100 | W 100 | (100) |
+| 24 Harpies | W 100 | (56) | W 100 | W 100 | W 100 | W 79 |
+
+Against the Saurians and the Dwarves it is the same shape. Bolt Throwers beat nothing on foot and lose to
+nothing that flies: they are an answer to the old Dragon at the heart that any people can buy, which the
+Castle and the Dwarves wanted (build 2: an old Dragon and five Wyverns beat a Castle host of their own
+worth without a scratch). Gyrocopters and Harpies are for a people with nobody who flies; both fall to
+whoever shoots. Ogres beat nearly everything at their worth, as they always have, so they are dearer (450
+where their worth would say 380) and two a week.
+
+## What happens in a game
+
+In 12 large-country games between rivals: 44 dwellings, 23 of them opened by the end; Normal hired 326
+creatures for 70,865 gold and Easy 207 for 41,300 (Harpies 124, Wolves 117, Bolt Throwers 105, Ogres 93,
+Gyrocopters 64, Boar Riders 30). That is some 5,900 gold a game for a rival that had tens of thousands it
+could not spend: a dwelling is the first thing in the Deep Realm that is a use for gold.
+
+| Large countries, 72 games (seeds 100 to 171) | Normal | Easy | unfinished at day 140 | days a game |
+|---|---|---|---|---|
+| Build 5 | 46 | 2 | 24 | 107 |
+| **Build 6, with dwellings** | **44** | **2** | **26** | **106** |
+
+| Huge countries, 24 games | Normal | Easy | unfinished at day 200 | days a game |
+|---|---|---|---|---|
+| Build 5 | 12 | 0 | 12 | 163 |
+| **Build 6** | **13** | **2** | **9** | **153** |
+
+No change to speak of. The rival: a dwelling wild things hold is worth opening for what waits in it; one
+that is open is worth the walk whenever it could pay for some of what waits (as its own town is when enough
+waits there); standing on one at dawn, it hires all it can pay for, after its towns have had their gold.
+
+Greywater Vale has no dwellings and its games are the same to the checksum.
+
+Checks: 85 unit tests (one new: where dwellings stand, what waits and what comes, hiring and its refusals,
+that a hero raises no flag over one, the three Dwarven units by name and by what they do to Dragons,
+Swordsmen, Pikemen and Archers) and the touch tests on three screens, with a new one that reads a dwelling's
+card and hires from a hero's sheet. The pictures of the three were looked at large and in a watched battle.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 5: towns that are nobody's (Dec 17)
 
 "Towns of all three peoples stand in the deeps with garrisons of their own. Take one and it is yours to
 build, with its own people's creatures: that is how a Castle ruler comes to lead Hornbacks."

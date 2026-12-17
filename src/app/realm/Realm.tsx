@@ -1,8 +1,8 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { ARTIFACTS, REALM, SKILL_SAYS, SPELLS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
-import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, lyingAt, teachesAt, type Forecast } from '../../realm/day';
+import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
+import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
 import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
@@ -202,7 +202,14 @@ const SITE_WORDS: Record<number, string> = {
   [ST.Well]: 'A well. A hero who drinks here has its mana whole again',
   [ST.Lair]: 'A lair. While it stands, a band comes out of it every week or two to the crossroads of this country',
   [ST.Camp]: 'A band out of its lair, at the crossroads',
+  [ST.Dwelling]: 'A dwelling',
 };
+
+/** What a dwelling offers: who is for hire, how many wait, at what price, and how many more come each week. */
+function dwellingLine(s: Site): string {
+  const d = DWELLINGS[s.tier % DWELLINGS.length]!, n = s.pool ?? 0;
+  return `${def(d.kind).plural} serve here for gold: ${n === 0 ? 'none wait today' : `${n} wait`}, ${d.gold} gold each, ${d.growth} more a week. ${d.says}. ${s.guards.length > 0 ? 'Wild things hold it now' : 'A hero standing here in the morning hires them: tap its face'}`;
+}
 
 /** What a band at a crossroads is about, and what a mine has coming: a line for the card, or nothing. */
 function bandLine(g: Realm, s: Site, me: number): string {
@@ -260,7 +267,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
-      <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
+      <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
       {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
@@ -341,6 +348,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const full = h.items.length >= REALM.carry;
   // Magic: what it knows, what it has ready, and what is taught where it stands.
   const teach = morning ? teachesAt(m.g, h).filter((i) => !h.spells.includes(i)) : [];
+  const hires = morning && h.owner === m.me ? hiresAt(m.g, h) : undefined;
   const noRoom = h.spells.length >= REALM.spells;
   return (
     <div class="r-veil" onClick={close}>
@@ -357,6 +365,20 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
           </div>
           <button class="r-btn r-x" aria-label="Back to the map" onClick={close}>✕</button>
         </div>
+        {hires && (() => {
+          // A dwelling it stands on: who is for hire, and buttons to hire one or all it can pay for.
+          const d = DWELLINGS[hires.tier % DWELLINGS.length]!, waits = hires.pool ?? 0, can = Math.min(waits, Math.trunc(m.g.sides[m.me]!.gold / d.gold));
+          return (
+            <div class="r-learnt r-items r-hire">
+              <span class="r-lbl">For hire here, at {hires.name}</span>
+              <span class="r-skill"><b>{def(d.kind).plural}.</b> {waits === 0 ? 'None wait today' : `${waits} wait`}, {d.gold} gold each, {d.growth} more a week. {d.says}.</span>
+              <span class="r-hirebtns">
+                <button class="r-btn" disabled={can < 1} aria-label={`Hire one of the ${def(d.kind).plural}`} onClick={() => m.give({ t: 'enlist', p: m.me, hero: h.id, n: 1 })}>+1</button>
+                <button class="r-btn" disabled={can < 1} aria-label={`Hire all the ${def(d.kind).plural} you can pay for`} onClick={() => m.give({ t: 'enlist', p: m.me, hero: h.id, n: can })}>All {can > 0 ? `(${can}, ${can * d.gold} gold)` : ''}</button>
+              </span>
+            </div>
+          );
+        })()}
         <div class="r-known"><span class="r-lbl">Known for</span><span>{cls.known}</span></div>
         <div class="r-learnt r-items">
           <span class="r-lbl">Carries {h.items.length} of {REALM.carry}</span>

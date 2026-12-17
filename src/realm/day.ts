@@ -1,7 +1,7 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, REALM, SPELLS, TB, GUARDS, bandOf, classOf, growGuards, grownBy, people } from './data';
+import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, classOf, dwellingHolds, growGuards, grownBy, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
@@ -84,6 +84,12 @@ export function teachesAt(g: Realm, h: Hero): number[] {
   if (!s) return [];
   if (s.kind === ST.Town) return s.owner === h.owner ? towerSpells(g, townOf(g, s.id)!) : [];
   return s.kind === ST.Shrine && s.guards.length === 0 && s.spell >= 0 ? [s.spell] : [];
+}
+
+/** The dwelling a hero could hire at this morning: the one it stands on, once nobody holds it against it. */
+export function hiresAt(g: Realm, h: Hero): Site | undefined {
+  const s = h.down ? undefined : siteAt(g, h.x, h.y);
+  return s && s.kind === ST.Dwelling && !s.gone && s.guards.length === 0 ? s : undefined;
 }
 
 /** The battle spell a hero would cast if a fight began now: the one it has ready, if it knows it still and has the mana. */
@@ -312,6 +318,20 @@ export function order(g: Realm, o: Order): string {
       h.spells.push(o.spell);
       // The first battle spell a hero learns, it makes ready.
       if (sp.kind === 'battle' && h.ready < 0) h.ready = o.spell;
+      return '';
+    }
+    case 'enlist': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      const s = hiresAt(g, h);
+      if (!s) return 'Nobody is for hire here';
+      const d = DWELLINGS[s.tier % DWELLINGS.length]!, side = g.sides[o.p]!;
+      if (!whole(o.n) || o.n <= 0) return 'How many?';
+      if (o.n > (s.pool ?? 0)) return 'Not that many wait here';
+      if (side.gold < d.gold * o.n) return 'Not enough gold';
+      side.gold -= d.gold * o.n;
+      s.pool = (s.pool ?? 0) - o.n;
+      give(h.army, d.kind, o.n);
       return '';
     }
     case 'forget': {
@@ -820,6 +840,8 @@ export function runDay(g: Realm): DayLog {
           q.mana = manaOf(q);
           log.push({ t: 'well', tick, hero: q.id, site: site.id });
         }
+      } else if (site.kind === ST.Dwelling) {
+        // Nobody's, and it stays so: whoever stands here in the morning may hire (`hiresAt`).
       } else if (site.owner !== h.owner) {
         const was = site.owner;
         site.owner = h.owner;
@@ -933,6 +955,12 @@ function dusk(g: Realm, log: DayEvent[]): void {
       });
     }
     for (const s of g.sites) if (!s.gone) growGuards(s.guards, week);
+    // More come to every dwelling, up to what it keeps waiting.
+    for (const s of g.sites) {
+      if (s.kind !== ST.Dwelling) continue;
+      const d = DWELLINGS[s.tier % DWELLINGS.length]!;
+      s.pool = Math.min(dwellingHolds(d), (s.pool ?? 0) + d.growth);
+    }
     // Leadership: volunteers find their way to a hero's banner each week.
     for (const h of g.heroes) {
       const n = 2 * skillOf(h, SK.leadership);

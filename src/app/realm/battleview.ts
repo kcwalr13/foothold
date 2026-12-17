@@ -45,6 +45,7 @@ const SOUND: Partial<Record<number, [Voice, number]>> = {
   [K.Alpha]: ['clang', 0.6],
   [K.Bayonet]: ['clang', 0.9], [K.Trooper]: ['rifle', 1], [K.Lancer]: ['rifle', 0.7], [K.Tank]: ['cannon', 1], [K.Mortar]: ['mortar', 0.9], [K.Jugger]: ['cannon', 0.7],
   [K.Captain]: ['rifle', 0.85],
+  [K.Runner]: ['twang', 1.2], [K.Flak]: ['twang', 0.5], [K.Gunship]: ['rifle', 1.25],
 };
 
 const FIELD_PX = 22;

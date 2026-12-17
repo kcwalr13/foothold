@@ -460,6 +460,29 @@ export function grownBy(week: number): number {
   return f;
 }
 
+/**
+ * Dwellings out in the marches (M8): who lives in each, what one costs to hire, and how many more come each
+ * week. No more wait than two weeks' worth. The first three are the Dwarves' that have no dwelling in a town;
+ * the rest are wild things that will serve for gold. A place's `tier` says which of these it is.
+ */
+export interface Dwelling {
+  kind: Kind;
+  gold: number;
+  growth: number;
+  /** One line on what they are for. */
+  says: string;
+}
+export const DWELLINGS: readonly Dwelling[] = [
+  { kind: K.Runner, gold: 75, growth: 5, says: 'Quick, and they throw from the saddle: the bane of pikes and of engines' },
+  { kind: K.Flak, gold: 190, growth: 3, says: 'They shoot at nothing but what flies, and little that flies gets past them' },
+  { kind: K.Gunship, gold: 380, growth: 2, says: 'They fly: nothing on foot can touch them but what shoots' },
+  { kind: K.Wolf, gold: 55, growth: 6, says: 'Fast and cheap, and many' },
+  { kind: K.Ogre, gold: 450, growth: 2, says: 'Armoured, and a blow that lands on everyone close' },
+  { kind: K.Harpy, gold: 140, growth: 4, says: 'They fly, and only what shoots can touch them' },
+];
+/** The most of its creatures a dwelling keeps waiting. */
+export const dwellingHolds = (d: Dwelling): number => d.growth * 2;
+
 /** What stands in a town that is nobody's when a realm begins: a hall, its first three dwellings, and walls. */
 export const HOLD_BUILT: readonly (readonly [number, number])[] = [[TB.hall, 1], [TB.barracks, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.walls, 1]];
 

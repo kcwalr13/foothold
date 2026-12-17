@@ -25,6 +25,8 @@ it a much bigger and longer game, has begun with the country):
   stand a hero by the mine, or clear the lair.
 - **Towns that are nobody's**: in the deeps stand towns of all three peoples with garrisons of their own.
   Take one and it is yours to build, with its builders' creatures: a Castle ruler can come to lead Hornbacks.
+- **Dwellings**: in the marches, creatures that serve whoever pays: the Dwarves' Boar Riders, Bolt
+  Throwers and Gyrocopters, and Wolves, Ogres and Harpies. A hero standing there hires what waits.
 - **A rival that remembers**: it keeps track of a host of yours it has seen, and in a country it will not
   leave its town to one that has come out.
 - **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
@@ -54,7 +56,7 @@ it a much bigger and longer game, has begun with the country):
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come, with the Deep Realm: dwellings in the marches; a
+Still to come, with the Deep Realm: a
 town that branches, research, and a tree for every hero class; several rival rulers, who remember; quests; and
 a story of linked maps.
 

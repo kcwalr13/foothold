@@ -278,4 +278,4 @@ describe('a country made from a seed', () => {
   });
 });
 
-const PINNED = [3594859509, 2560084746];
+const PINNED = [3617970086, 3350584889];

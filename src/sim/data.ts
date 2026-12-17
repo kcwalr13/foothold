@@ -28,7 +28,7 @@ export const DEFS: Record<number, Def> = {
     speed: 54, radius: t(0.32), sight: 8, range: t(7.25), dmg: 24, cooldown: 22, vs: [40, 170, 0, 200], madeAt: K.Barracks,
   },
   [K.Runner]: {
-    ...base, kind: K.Runner, name: 'Runner', plural: 'Runners', short: 'Runner', cls: C.Light, hp: 45, cost: 60, time: 140, supply: 1,
+    ...base, kind: K.Runner, name: 'Boar Rider', plural: 'Boar Riders', short: 'Boar', cls: C.Light, hp: 45, cost: 60, time: 140, supply: 1,
     speed: 100, radius: t(0.3), sight: 9, range: t(3), dmg: 4, cooldown: 5, vs: [100, 40, 0, 25], raider: true, madeAt: K.Barracks,
   },
   [K.Tank]: {
@@ -41,11 +41,11 @@ export const DEFS: Record<number, Def> = {
     madeAt: K.Factory,
   },
   [K.Flak]: {
-    ...base, kind: K.Flak, name: 'Flak Track', plural: 'Flak Tracks', short: 'Flak', cls: C.Armoured, hp: 170, cost: 75, gas: 75, time: 220, supply: 2,
+    ...base, kind: K.Flak, name: 'Bolt Thrower', plural: 'Bolt Throwers', short: 'Bolt', cls: C.Armoured, hp: 170, cost: 75, gas: 75, time: 220, supply: 2,
     speed: 62, radius: t(0.42), sight: 9, range: t(7), dmg: 9, cooldown: 5, vs: [0, 0, 100, 0], splash: t(0.9), madeAt: K.Factory,
   },
   [K.Gunship]: {
-    ...base, kind: K.Gunship, name: 'Gunship', plural: 'Gunships', short: 'Gunship', cls: C.Air, hp: 170, cost: 150, gas: 150, time: 300, supply: 3,
+    ...base, kind: K.Gunship, name: 'Gyrocopter', plural: 'Gyrocopters', short: 'Gyro', cls: C.Air, hp: 170, cost: 150, gas: 150, time: 300, supply: 3,
     speed: 92, radius: t(0.42), sight: 9, range: t(4.5), dmg: 14, cooldown: 9, vs: [75, 160, 0, 70], air: true, raider: true, madeAt: K.Airfield,
   },
   [K.Jugger]: {

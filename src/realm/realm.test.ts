@@ -7,8 +7,8 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, GUARDS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, bandOf, classOf, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
-import { bandsMark, buildBlock, castOf, forecast, lairOf, order, runDay } from './day';
+import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
 import { flood } from './path';
@@ -1214,6 +1214,75 @@ describe('fights and the rival', () => {
     expect([g.sides[0]!.out, g.winner]).toEqual([false, -1]);
     // Greywater Vale has two towns, as it always had.
     expect(createRealm(7).towns.length).toBe(2);
+  });
+  it('dwellings in the marches: a few creatures wait for whoever pays, more come each week, and the place stays nobody\'s', () => {
+    const g = createRealm(7, country('H', 7)), w = g.map.w, me = g.heroes[0]!;
+    const all = g.sites.filter((s) => s.kind === ST.Dwelling);
+    expect(all.length).toBeGreaterThanOrEqual(4);
+    // Each in the marches, with its twin of the same kind, a week's creatures waiting, and wild things holding it.
+    for (const s of all) {
+      expect(g.map.regions[g.map.region[s.y * w + s.x]!]!.ring).toBe(RING.Marches);
+      const twin = all.find((q) => q.x === w - 1 - s.x && q.y === g.map.h - 1 - s.y)!;
+      expect([twin.tier, twin.pool]).toEqual([s.tier, s.pool]);
+      expect(s.pool).toBe(DWELLINGS[s.tier]!.growth);
+      expect(s.guards.length).toBeGreaterThan(0);
+    }
+    // A country has as many kinds as it has pairs of dwellings.
+    expect(new Set(all.map((s) => s.tier)).size).toBe(all.length / 2);
+    const s = all[0]!, d = DWELLINGS[s.tier]!;
+    // Nobody hires while wild things hold it, or from anywhere but the place itself.
+    me.x = s.x;
+    me.y = s.y;
+    expect(hiresAt(g, me)).toBeUndefined();
+    expect(order(g, { t: 'enlist', p: 0, hero: me.id, n: 1 })).toBe('Nobody is for hire here');
+    s.guards = [];
+    expect(hiresAt(g, me)).toBe(s);
+    g.sides[0]!.gold = d.gold * 2;
+    expect(order(g, { t: 'enlist', p: 0, hero: me.id, n: d.growth + 1 })).toBe('Not that many wait here');
+    expect(order(g, { t: 'enlist', p: 0, hero: me.id, n: 3 })).toBe('Not enough gold');
+    expect(order(g, { t: 'enlist', p: 0, hero: me.id, n: 2 })).toBe('');
+    expect([g.sides[0]!.gold, s.pool, me.army.find((st) => st.kind === d.kind)?.n]).toEqual([0, d.growth - 2, 2]);
+    // The week's turn brings more, up to two weeks' worth and no further; and the place is nobody's still.
+    while ((g.day - 1) % REALM.week !== 0 || g.day === 1) runDay(g);
+    expect(s.pool).toBe(Math.min(d.growth * 2, d.growth - 2 + d.growth));
+    for (let i = 0; i < 14; i++) runDay(g);
+    expect(s.pool).toBe(dwellingHolds(d));
+    expect(s.owner).toBe(-1);
+    // A hero that walks onto one raises no flag over it.
+    const other = all.find((q) => q !== s && q.x !== w - 1 - s.x)!;
+    other.guards = [];
+    g.sides[0]!.seen.fill(1);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]] as const) {
+      const gr = g.map.ground[(other.y + dy) * w + other.x + dx];
+      if (gr !== GR.Mountain && gr !== GR.Water && !g.sites.some((q) => !q.gone && q.x === other.x + dx && q.y === other.y + dy)) {
+        me.x = other.x + dx;
+        me.y = other.y + dy;
+        break;
+      }
+    }
+    reveal(g);
+    expect(order(g, { t: 'go', p: 0, hero: me.id, x: other.x, y: other.y })).toBe('');
+    const day = runDay(g).events;
+    expect([me.x, me.y, other.owner, other.gone]).toEqual([other.x, other.y, -1, false]);
+    expect(day.some((e) => e.t === 'flag')).toBe(false);
+    expect(hiresAt(g, me)).toBe(other);
+    // The three that have no dwelling in a Dwarven town, by their names here.
+    expect([K.Runner, K.Flak, K.Gunship].map((k) => def(k).plural)).toEqual(['Boar Riders', 'Bolt Throwers', 'Gyrocopters']);
+    expect(DWELLINGS.slice(0, 3).map((q) => q.kind)).toEqual([K.Runner, K.Flak, K.Gunship]);
+    // Bolt Throwers shoot at nothing but what flies: Dragons never reach them, and Swordsmen walk through them.
+    const fight = (a: [number, number], b: [number, number]) => {
+      const seat = ([kind, n]: [number, number]): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: [{ kind: kind as never, n }], parts: [{ hero: -1, army: [{ kind: kind as never, n }] }], arms: 0, towers: 0, stance: 0 });
+      return fought({ seed: 1, seats: [seat(a), seat(b)] });
+    };
+    const bolts = fight([K.Flak, 17], [K.Dragon, 3]);
+    expect([bolts.winner, bolts.after[0]![0]!.n]).toEqual([0, 17]);
+    expect(fight([K.Flak, 17], [K.Swordsman, 47]).winner).toBe(1);
+    // Gyrocopters fly: nothing on foot touches them but what shoots.
+    const gyros = fight([K.Gunship, 9], [K.Pikeman, 30]);
+    expect([gyros.winner, gyros.after[0]![0]!.n]).toEqual([0, 9]);
+    expect(fight([K.Gunship, 9], [K.Archer, 41]).winner).toBe(1);
+    // Greywater Vale has no dwellings.
+    expect(createRealm(7).sites.some((q) => q.kind === ST.Dwelling || q.pool !== undefined)).toBe(false);
   });
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);
