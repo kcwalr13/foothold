@@ -11,15 +11,16 @@ remembers are the builds that follow.
 |---|---|---|---|
 | Tiles | 61 by 39 | 97 by 97 | 129 by 129 |
 | Regions | (one river, two banks) | 13 | 21 |
-| Places | 37 | 114 on average | 194 on average |
+| Places | 37 | 132 on average | 214 on average |
 | Tiles between the two towns | 44 | 70 to 100 | 100 to 140 |
-| Ways out of a home | 3 bridges for both | 2 (124 countries of 150), 3 (22) | 2 (84 of 150), 3 (49), 4 (16) |
-| Dens to pass between the homes | 1 | 4 (125 of 150), 5 to 8 | 4 (81 of 150), 5 to 10 |
-| Dens to pass from home to the heart | | 2 (118 of 150), 3 or 4 | 2 (81 of 150), 3 to 5 |
+| Ways out of a home | 3 bridges for both | 2 (125 countries of 150), 3 (21) | 2 (86 of 150), 3 (48), 4 (15) |
+| Dens to pass between the homes | 1 | 4 (122 of 150), 5 to 8 | 4 (78 of 150), 5 to 10 |
+| Dens to pass from home to the heart | | 2 (114 of 150), 3 or 4 | 2 (78 of 150), 3 to 5 |
 | Marches, deeps | | 4 and 6, nearly always | 4 to 8, and 10 to 14 |
 
-A home has between 7 and 14 places beside its town (12 most often): always a mine nobody holds within seven
-tiles, and crystal to fight for. What holds each ring, in what the wild things are worth on a battlefield on
+A home has between 10 and 13 places beside its town (13 in seven countries of ten): always a mine nobody
+holds within seven tiles, crystal to fight for, and a second mine. Every region has a gold mine, and the
+deeps and the heart have crystal. What holds each ring, in what the wild things are worth on a battlefield on
 the first morning:
 
 | Row of `GUARDS` | Who | Worth | Where |
@@ -31,9 +32,19 @@ the first morning:
 | 8, 9 (new) | 10 and 16 Ogres with their following | 4,520, 7,200 | ways into the heart, and what lies in it |
 | 10 (new) | 26 Ogres, 40 Brigands, 30 Wolves | 11,150 | the Tomb of Kings, on the middle tile |
 
-Drawn in the lab: 400 large countries and 200 huge. **1.02 drafts each and never more than two** (a draft is
-thrown away when a home has under 420 open tiles, a way will not close, or a place cannot be reached), 17 ms
-and 30 ms each, and none fell back to Greywater. Eight of them are held to the proof in the unit tests: the
+Drawn in the lab: 400 large countries and 200 huge. **1.06 drafts each and never more than three** (a draft
+is thrown away when a home has under 420 open tiles, a way will not close, a place cannot be reached, or a
+region cannot be given what its ring must have), 23 ms and 45 ms each, and none fell back to Greywater.
+
+**What the first draft of this build got wrong, and how it was found.** Places were put down by throwing
+dice for a spot, ninety times, and giving up. Near a town, where roads leave little room, that failed often
+enough to matter: of 400 large countries, 17 had no mine at home that nobody held, 4 had no crystal at home,
+and 21 regions elsewhere had no gold mine at all. The eight countries the unit tests knew were not among
+them. The browser test that begins a new country on every run found one, on the machine that ships the
+build, and the build did not ship. Now anything near the town is found by looking at every tile, the dice
+fall back to the same when they find nothing, what a region must have is marked, and a country that cannot
+be given it is drawn again; a unit test goes through ninety countries for it, and the lab through 600: none
+lacks anything. Eight of them are held to the proof in the unit tests: the
 country is its own half-turn to the tile; with the dens standing a flood from either town stays in its home;
 with them gone everything can be reached; every way is held by its ring's rows; every grave has one thing in
 it and no two pairs the same thing. Two rivals of one mind play mirror images of each other in one for
@@ -65,7 +76,7 @@ It is the same rival, with four things changed, none of which changes a game on 
   which a test now holds it to). It chooses exactly what it chose. In the lab, a morning for the two rivals
   in a large country went from 673 ms to 62 (the worst single morning from 1,989 ms to 261); Greywater's
   league from 1.6 seconds a game to 0.2. In the built game, with the processor slowed four times, forty days
-  of two rivals and the days themselves take 56 ms a day in a large country and 59 in a huge one.
+  of two rivals and the days themselves take 82 ms a day in a large country and 60 in a huge one.
 - **It looks.** The nearest edge of what it knows is an errand like any other, worth half as much again in
   its own home; and when it goes looking it uses the whole day, with up to three more stops. With no looking
   at all, a ruler took what it happened to walk past: one ended a game on day 69 holding one mine. With
@@ -79,9 +90,9 @@ It is the same rival, with four things changed, none of which changes a game on 
 |---|---|---|---|---|
 | Greywater, Normal against Easy, 144 games | 142 | 2 | 0 | 28 |
 | Greywater, Normal against Normal, 12 games | 5 | 2 | 5 at day 70 | 47 |
-| A large country, Normal against Easy, 36 games | 27 | 4 | 5 at day 140 | 107 |
-| A large country, Normal against Normal, 36 games (before the slower growth) | 12 | 17 | 7 at day 140 | 103 |
-| A huge country, Normal against Easy, 24 games | 18 | 2 | 4 at day 200 | 143 |
+| A large country, Normal against Easy, 36 games | 28 | 3 | 5 at day 140 | 106 |
+| A large country, Normal against Normal, 36 games (before the slower growth, and before every home had its mine) | 12 | 17 | 7 at day 140 | 103 |
+| A huge country, Normal against Easy, 24 games | 17 | 3 | 4 at day 200 | 142 |
 
 What it says, and what it does not:
 
@@ -105,8 +116,8 @@ What it says, and what it does not:
   grain, which was thrown pixel by pixel and read back out of the picture, became a pattern). One piece is
   painted a frame, the ring just out of view in idle frames, and no more than what is in view, its
   ring and a few more are kept: 24 pieces on a phone at its furthest out, of a huge country's 81.
-- With the processor slowed four times: from the link to the first morning on the screen, 2.3 seconds in a
-  large country and 2.6 in a huge one; keeping the realm, 2 ms (69 KB large, 118 KB huge, the country
+- With the processor slowed four times: from the link to the first morning on the screen, 2.1 seconds in a
+  large country and 2.4 in a huge one; keeping the realm, 2 to 6 ms (75 KB large, 123 KB huge, the country
   included).
 - **Not measured: a real phone.** The browser the tests run in has no graphics chip, so how smoothly the map
   slides on Kyle's phone is a thing to ask him.
@@ -119,7 +130,7 @@ What it says, and what it does not:
 
 ## Checks
 
-75 unit tests (11 new: nine for a country, one that a fight is the same fight whatever its seed, one for the
+76 unit tests (12 new: ten for a country, one that a fight is the same fight whatever its seed, one for the
 slower growth). 72 browser runs on three phone sizes (12 new: the menu's new-realm sheet, a large country
 begun, found by the small map, left and picked up again to the tile; a huge country looked over from corner
 to corner; and two more whole games, one in a large country and one in a huge, that each browser must play

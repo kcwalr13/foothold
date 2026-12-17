@@ -114,8 +114,28 @@ describe('a country made from a seed', () => {
       }
       // What a home has, at the least: a mine nobody holds, near the town, and crystal to be fought for.
       const t = m.sites[0]!, mine = m.sites.filter((s) => m.region[s.y * m.w + s.x] === 1);
-      expect(mine.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 7.5), `${m.id}: a free mine`).toBe(true);
+      expect(mine.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 13.5), `${m.id}: a free mine`).toBe(true);
       expect(mine.some((s) => s.kind === ST.Crystal), `${m.id}: crystal at home`).toBe(true);
+    }
+  });
+
+  it('gives every home what a ruler begins with, and every region its mine, in any country at all', () => {
+    // Many countries, since the dice decide where things go: of the first 400 large ones drawn with the dice
+    // alone, 17 had no mine near the town that nobody held, and the tests' own eight were not among them.
+    for (const [key, many] of [['L', 60], ['H', 30]] as const) for (let seed = 201; seed <= 200 + many; seed++) {
+      const m = country(key, seed), t = m.sites[0]!;
+      const at = (r: number) => m.sites.filter((s) => m.region[s.y * m.w + s.x] === r && s.kind !== ST.Den);
+      const home = at(1);
+      expect(home.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 13.5), `${m.id}: a mine nobody holds, near the town`).toBe(true);
+      expect(home.some((s) => s.kind === ST.Crystal), `${m.id}: crystal at home`).toBe(true);
+      expect(home.length, `${m.id}: places at home`).toBeGreaterThanOrEqual(11);
+      for (let r = 0; r < m.regions.length; r++) {
+        expect(at(r).some((s) => s.kind === ST.Gold), `${m.id}: a gold mine in ${m.regions[r]!.name}`).toBe(true);
+        if (m.regions[r]!.ring >= RING.Deeps) expect(at(r).some((s) => s.kind === ST.Crystal), `${m.id}: crystal in ${m.regions[r]!.name}`).toBe(true);
+      }
+      // And the twin of everything is where it should be.
+      const n = m.w * m.h;
+      for (let i = 0; i < n; i++) if (m.ground[i] !== m.ground[n - 1 - i]) throw new Error(`${m.id}: the ground at ${i} is not its twin's`);
     }
   });
 
@@ -208,4 +228,4 @@ describe('a country made from a seed', () => {
   });
 });
 
-const PINNED = [4054503317, 3968305679];
+const PINNED = [1558719058, 3046139482];

@@ -92,15 +92,16 @@ const NAMES = {
 } as const;
 
 // What a region holds, by its ring: a kind of place, how rich (`tier`), who stands over it (`guard`, a row of
-// `GUARDS`, or -1 for nobody), and for a home how near the town it lies (in tiles, at least and at most).
-interface Want { kind: SiteKind; tier: number; guard: number; near?: readonly [number, number]; odds?: number }
+// `GUARDS`, or -1 for nobody), for a home how near the town it lies (in tiles, at least and at most), and whether
+// the region `must` have it (a country where it cannot be put down is drawn again).
+interface Want { kind: SiteKind; tier: number; guard: number; near?: readonly [number, number]; odds?: number; must?: boolean }
 const HOME: readonly Want[] = [
-  { kind: ST.Gold, tier: 0, guard: -1, near: [4, 7] },
+  { kind: ST.Gold, tier: 0, guard: -1, near: [4, 7], must: true },
   { kind: ST.Chest, tier: 0, guard: -1, near: [4, 8] },
   { kind: ST.Chest, tier: 0, guard: 0 },
   { kind: ST.Well, tier: 0, guard: -1, near: [5, 10] },
-  { kind: ST.Crystal, tier: 1, guard: 3 },
-  { kind: ST.Gold, tier: 1, guard: 2 },
+  { kind: ST.Crystal, tier: 1, guard: 3, must: true },
+  { kind: ST.Gold, tier: 1, guard: 2, must: true },
   { kind: ST.Lookout, tier: 0, guard: -1 },
   { kind: ST.Barrow, tier: 0, guard: 0 },
   { kind: ST.Shrine, tier: 0, guard: 1 },
@@ -110,7 +111,7 @@ const HOME: readonly Want[] = [
   { kind: ST.Shrine, tier: 0, guard: -1 },
 ];
 const MARCH: readonly Want[] = [
-  { kind: ST.Gold, tier: 1, guard: 3 },
+  { kind: ST.Gold, tier: 1, guard: 3, must: true },
   { kind: ST.Chest, tier: 0, guard: 2 },
   { kind: ST.Chest, tier: 1, guard: 4 },
   { kind: ST.Barrow, tier: 0, guard: 4 },
@@ -121,8 +122,8 @@ const MARCH: readonly Want[] = [
   { kind: ST.Lookout, tier: 0, guard: 2, odds: 50 },
 ];
 const DEEP: readonly Want[] = [
-  { kind: ST.Gold, tier: 2, guard: 5 },
-  { kind: ST.Crystal, tier: 2, guard: 6 },
+  { kind: ST.Gold, tier: 2, guard: 5, must: true },
+  { kind: ST.Crystal, tier: 2, guard: 6, must: true },
   { kind: ST.Chest, tier: 1, guard: 5 },
   { kind: ST.Barrow, tier: 1, guard: 6 },
   { kind: ST.Chest, tier: 2, guard: 6 },
@@ -133,8 +134,8 @@ const DEEP: readonly Want[] = [
   { kind: ST.Lookout, tier: 0, guard: 4, odds: 60 },
 ];
 const HEART: readonly Want[] = [
-  { kind: ST.Gold, tier: 2, guard: 7 },
-  { kind: ST.Crystal, tier: 2, guard: 8 },
+  { kind: ST.Gold, tier: 2, guard: 7, must: true },
+  { kind: ST.Crystal, tier: 2, guard: 8, must: true },
   { kind: ST.Barrow, tier: 2, guard: 9 },
   { kind: ST.Chest, tier: 2, guard: 8 },
   { kind: ST.Chest, tier: 2, guard: 9 },
@@ -481,37 +482,48 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
   for (const s of d.sites) taken.push(s.y * S + s.x);
   for (let r = 0; r < N; r++) taken.push(hub[r]!);
   const graves = [...GRAVES];
-  const put = (r: number, w: Want): void => {
-    if (w.odds !== undefined && rnd(100) >= w.odds) return;
-    let kind = w.kind, tier = w.tier;
-    if (kind === ST.Barrow) {
-      // No more graves than there are things to bury: one over is a chest of the same worth.
-      if (graves[tier]! > 0) graves[tier]!--;
-      else kind = ST.Chest;
-    }
+  /** Puts a place of a region's list down, and its twin; false if there was nowhere for it. */
+  const put = (r: number, w: Want): boolean => {
+    if (w.odds !== undefined && rnd(100) >= w.odds) return true;
+    // No more graves than there are things to bury: one over is a chest of the same worth.
+    const tier = w.tier, kind = w.kind === ST.Barrow && graves[tier]! <= 0 ? ST.Chest : w.kind;
     const [ox, oy] = xy(hub[r]!);
-    let best = -1, score = -1;
-    for (let k = 0; k < 90; k++) {
-      const x = cx[r]! - 22 + rnd(45), y = cy[r]! - 22 + rnd(45);
-      if (x < 3 || y < 3 || x >= S - 3 || y >= S - 3) continue;
+    /** How good a tile is for a place: 0 for one that will not do, and otherwise more the further it is from everything else, up to a point. */
+    const worth = (x: number, y: number, lo: number, hi: number): number => {
+      if (x < 3 || y < 3 || x >= S - 3 || y >= S - 3) return 0;
       const i = y * S + x;
-      if (reg[i] !== r || inner[i] !== 1 || deep[i]! < 3 || d.ground[i] !== GR.Open) continue;
+      if (reg[i] !== r || inner[i] !== 1 || deep[i]! < 3 || d.ground[i] !== GR.Open) return 0;
       // The heart is furnished on its near half, and the far half is that turned.
-      if (r === 0 && i >= flip(i)) continue;
-      if (w.near) {
+      if (r === 0 && i >= flip(i)) return 0;
+      if (hi > 0) {
         const q = sq(x, y, ox, oy);
-        if (q < w.near[0] * w.near[0] || q > w.near[1] * w.near[1]) continue;
+        if (q < lo * lo || q > hi * hi) return 0;
       }
       // Not beside a road, so that nothing stands in the way of anything.
-      if (D8.some(([dx, dy]) => d.ground[(y + dy) * S + x + dx] !== GR.Open)) continue;
+      if (D8.some(([dx, dy]) => d.ground[(y + dy) * S + x + dx] !== GR.Open)) return 0;
       let near = 1 << 30;
       for (const t of taken) near = Math.min(near, sq(x, y, t % S, Math.floor(t / S)));
-      if (near < 20) continue;
-      const v = Math.min(near, 110);
-      if (v > score) [best, score] = [i, v];
-      if (v >= 110) break;
+      return near < 20 ? 0 : Math.min(near, 110);
+    };
+    let best = -1, score = 0;
+    // Anywhere in the region: a few throws of the dice find a good spot, nearly always.
+    if (!w.near) for (let k = 0; k < 90 && score < 110; k++) {
+      const x = cx[r]! - 22 + rnd(45), y = cy[r]! - 22 + rnd(45), v = worth(x, y, 0, 0);
+      if (v > score) [best, score] = [y * S + x, v];
     }
-    if (best < 0) return;
+    // Near the town, or when the dice found nothing: every tile of the region is looked at, and the band about
+    // the town is widened a little at a time until there is a spot in it. (Left to the dice alone, one home in
+    // twenty-five had no mine nobody holds: the browser tests begin a new country every run, and found one.)
+    for (let wide = 0; best < 0 && wide <= (w.near ? 6 : 0); wide += 2) {
+      for (let i = 0; i < n; i++) {
+        if (reg[i] !== r) continue;
+        const x = i % S, y = (i - x) / S, v = worth(x, y, w.near ? w.near[0] : 0, w.near ? w.near[1] + wide : 0);
+        // Of equals, the one the dice like.
+        if (v > 0 && v * 1000 + speck(x, y, ns + 8) > score) [best, score] = [i, v * 1000 + speck(x, y, ns + 8)];
+      }
+    }
+    if (best < 0) return false;
+    if (kind === ST.Barrow) graves[tier]!--;
     const [x, y] = xy(best);
     const [a, b] = kind === ST.Gold ? [name.gold(), name.gold()]
       : kind === ST.Crystal ? [name.crystal(), name.crystal()]
@@ -522,6 +534,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       : [`the ${name.well()}well`, `the ${name.well()}well`];
     d.site(kind, x, y, a!, b!, tier, w.guard);
     taken.push(best, flip(best));
+    return true;
   };
   // The homes first and then the heart, so that whatever runs short runs short in between.
   const order = [1, 0];
@@ -533,7 +546,9 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       graves[2]!--;
       d.site(ST.Barrow, mid, mid, 'the Tomb of Kings', 'the Tomb of Kings', 2, 10);
     }
-    for (const w of [HOME, MARCH, DEEP, HEART][ring(r)]!) put(r, w);
+    // A region without what its ring must have is no region: the country is drawn again.
+    for (const w of [HOME, MARCH, DEEP, HEART][ring(r)]!) if (!put(r, w) && w.must) return null;
+    if (r === 1 && d.sites.filter((q) => q.kind !== ST.Den && reg[q.y * S + q.x] === 1).length < 11) return null;
   }
   if (d.sites.filter((s) => s.kind === ST.Gold).length < 6) return null;
 

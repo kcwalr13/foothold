@@ -383,7 +383,14 @@ this is what was added.
     deeps, 8 and 9 into the heart), and a way between the two rulers' ends of the country as the deeps are at
     the least. What a region holds is a list by ring (`HOME`, `MARCH`, `DEEP`, `HEART`): a home has a mine
     nobody holds within seven tiles of its town, crystal behind row 3, a lookout, two graves, two shrines and
-    a well; the heart has the Tomb of Kings on the middle tile behind row 10. `GUARDS` rows 7 to 10 are new
+    a well; the heart has the Tomb of Kings on the middle tile behind row 10. **What a region `must` have it
+    has** (a home its free mine, its crystal and its second mine; every region a gold mine; the deeps and the
+    heart crystal; a home ten places beside its town): `put` throws dice for a spot and, for anything near
+    the town or when the dice find nothing, looks at every tile of the region; a country where a `must`
+    cannot be put down is drawn again. (With the dice alone, 17 large countries of 400 had no free mine at
+    home. The eight countries the unit tests then knew were not among them: the browser test that begins a
+    new country every run found one, on the machine that ships the build. A unit test now goes through
+    ninety.) `GUARDS` rows 7 to 10 are new
     (rows are only ever added at the end). No more graves are dug than there are things to bury (`GRAVES`):
     one over is a chest;
   - roads run from each region's middle (`hub`) to each of its ways, straight with a bend where the ground
@@ -392,8 +399,9 @@ this is what was added.
   - **and it is proved before it is handed over** (the end of `draft`): every place can be reached from the
     first town, and with the dens standing a flood from any region's middle stays in that region. A draft that
     fails, or whose home is under 420 open tiles, is drawn again with the dice thrown once more: of 400 large
-    and 200 huge countries the lab drew, 1.02 drafts each and never more than two (17 and 30 ms).
-  `src/realm/gen.test.ts` holds all of it for eight countries, and pins the checksum of two: they change only
+    and 200 huge countries the lab drew, 1.06 drafts each and never more than three (23 and 45 ms).
+  `src/realm/gen.test.ts` holds all of it for eight countries (and what a region must have for ninety), and
+  pins the checksum of two: they change only
   when the way countries are made does, which is to be said out loud (the browser tests' games change with it).
 - **A realm in a country carries the country with it** (`SavedRealm.land`, `packMap`/`unpackMap` in `save.ts`:
   a character a tile for ground, biome and region; about 100 KB): a later build that makes countries
