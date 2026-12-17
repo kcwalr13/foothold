@@ -3,14 +3,20 @@
 A strategy game for a phone held in landscape.
 
 Foothold is **the Realm**: a slow game of mornings and days in a painted fantasy world. You rule a town at
-the edge of a realm, with a rival across the river. Each morning the world waits, with no clock running, while
+the edge of a realm, with a rival somewhere across it. Each morning the world waits, with no clock running, while
 you send your heroes down their roads, build one thing in town and recruit; then the day plays out by itself
 for both rulers at once, armies that meet fight it out while you watch, and dusk tells you what happened. Take
 the rival's town to win.
 
-What is in (gates 1 to 3 of five are passed; gate 4, three peoples and an opponent worth beating, has its three peoples and is waiting on its rival):
+What is in (the Realm's first three gates are passed and its three peoples are in; the Deep Realm, which makes
+it a much bigger and longer game, has begun with the country):
 
-- **Greywater Vale**, drawn entirely in code: meadow, snow in the north and heath in the south, a river with
+- **Countries made new for every realm**, large (thirteen regions) or huge (twenty-one): regions walled off
+  from one another by mountains and rivers, with a few ways between them and wild things on every one. Your
+  home is lightly held, the marches about it more strongly, the deeps beyond more strongly still, and the
+  heart of the country, where the best of everything lies, most of all. A small map shows the whole country as
+  far as you have seen it, and takes you about it.
+- **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
   three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
   has seen. The light and the shadows go round with the day.
 - **Three peoples**, chosen before a realm begins; your rival is of another. **The Castle**: steel in ranks,
@@ -37,8 +43,9 @@ What is in (gates 1 to 3 of five are passed; gate 4, three peoples and an oppone
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come: sharper rivals (one that remembers, then Hard and Brutal), dwellings and neutral towns on the
-map, and a story of linked maps.
+Still to come, with the Deep Realm: more kinds of wild thing, roaming bands, neutral towns and dwellings; a
+town that branches, research, and a tree for every hero class; several rival rulers, who remember; quests; and
+a story of linked maps.
 
 Foothold began as a real-time game of toy soldiers on a paper map (Classic, and the four-corner Frenzy). The
 Realm took its place in December 2026; the old games are in the repository's history, and their rules engine

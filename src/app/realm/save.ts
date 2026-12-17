@@ -1,7 +1,8 @@
 // A realm in progress, kept on the phone every morning and whenever the app is left: a slow game is put down
 // and picked up many times. A realm is plain numbers, so it is kept whole.
-import { REALM } from '../../realm/data';
+import { REALM, guardGrowthAt } from '../../realm/data';
 import { realmMap } from '../../realm/map';
+import type { RealmMap } from '../../realm/types';
 import { buried, newSite, shrined } from '../../realm/state';
 import type { Order, Realm } from '../../realm/types';
 
@@ -19,6 +20,48 @@ export interface SavedRealm {
   sel: number;
   /** What the rival decided at the dawn of the morning the realm was put down in, if it was put down in one. */
   plot?: Order[] | null;
+  /**
+   * The country, when it was made from a seed: kept whole with the realm that is played in it, so that a later
+   * build that makes countries differently still picks the realm up where it was put down. (A map drawn by hand
+   * is drawn again from its id.)
+   */
+  land?: PackedMap;
+}
+
+/** A country packed small: a character to a tile for the ground, the biome and the region, and roads as whole tiles. */
+export interface PackedMap {
+  id: string; name: string; w: number; h: number; ground: string; biome: string; region: string;
+  sites: RealmMap['sites']; roads: number[][]; labels: RealmMap['labels']; regions: RealmMap['regions']; ways: RealmMap['ways'];
+}
+const chars = (a: Uint8Array): string => {
+  let out = '';
+  for (let i = 0; i < a.length; i += 4096) out += String.fromCharCode(...Array.from(a.subarray(i, i + 4096), (v) => 48 + v));
+  return out;
+};
+const bytes = (s: string, n: number): Uint8Array => {
+  const a = new Uint8Array(n);
+  for (let i = 0; i < n && i < s.length; i++) a[i] = s.charCodeAt(i) - 48;
+  return a;
+};
+export function packMap(m: RealmMap): PackedMap {
+  return {
+    id: m.id, name: m.name, w: m.w, h: m.h, ground: chars(m.ground), biome: chars(m.biome), region: chars(m.region), sites: m.sites, labels: m.labels, regions: m.regions, ways: m.ways,
+    // A road is kept by the tiles it runs through (the painter draws it through the middle of each).
+    roads: m.roads.map((r) => r.flatMap((p) => [Math.floor(p.x), Math.floor(p.y)])),
+  };
+}
+export function unpackMap(p: PackedMap): RealmMap | null {
+  const n = p.w * p.h;
+  if (!(n > 0) || typeof p.ground !== 'string' || p.ground.length !== n || p.biome.length !== n || !Array.isArray(p.sites) || !Array.isArray(p.roads)) return null;
+  return {
+    id: p.id, name: p.name, w: p.w, h: p.h, ground: bytes(p.ground, n), biome: bytes(p.biome, n), region: bytes(p.region ?? '', (p.region ?? '').length), sites: p.sites,
+    labels: p.labels ?? [], regions: p.regions ?? [], ways: p.ways ?? [],
+    roads: p.roads.map((r) => {
+      const out: { x: number; y: number }[] = [];
+      for (let i = 0; i + 1 < r.length; i += 2) out.push({ x: r[i]! + 0.5, y: r[i + 1]! + 0.5 });
+      return out;
+    }),
+  };
 }
 
 /** A row of 0s and 1s as text: one character for every six tiles. */
@@ -37,11 +80,20 @@ function unpack(s: string, n: number): Uint8Array {
   return a;
 }
 
+/** A country is packed once and kept: it does not change, and a realm is kept every morning. */
+const PACKED = new WeakMap<RealmMap, PackedMap>();
+function packed(m: RealmMap): PackedMap {
+  let p = PACKED.get(m);
+  if (!p) PACKED.set(m, (p = packMap(m)));
+  return p;
+}
+
 export function saveRealm(g: Realm, level: number, whim: number, cam: SavedRealm['cam'], sel: number, commit: string, plot: Order[] | null = null): void {
   if (g.winner !== -1) return clearRealm();
   const saved: SavedRealm = {
     v: 1, commit, level, whim, cam: { ...cam }, sel, plot,
     realm: { ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: pack(s.seen), vis: pack(s.vis) })) },
+    land: g.map.regions.length > 0 ? packed(g.map) : undefined,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
@@ -66,7 +118,9 @@ export function loadRealm(): SavedRealm | null {
  * with them on it as they would stand by now, their wild things grown by the weeks that have passed.
  */
 export function wake(s: SavedRealm): Realm | null {
-  const map = realmMap(s.realm.map);
+  // A country made from a seed comes out of the save as it went in; a map drawn by hand is drawn again.
+  const map = s.land ? unpackMap(s.land) : /^gen/.test(s.realm.map) ? null : realmMap(s.realm.map);
+  if (!map) return null;
   const n = map.w * map.h, had = s.realm.sites.length;
   if (map.id !== s.realm.map || had > map.sites.length) return null;
   if (s.realm.sites.some((q, i) => q.kind !== map.sites[i]!.kind || q.x !== map.sites[i]!.x || q.y !== map.sites[i]!.y)) return null;
@@ -74,7 +128,7 @@ export function wake(s: SavedRealm): Realm | null {
   const sites = s.realm.sites.map((q) => ({ ...q, items: Array.isArray(q.items) ? q.items : [], spell: typeof q.spell === 'number' ? q.spell : -1 }));
   for (let id = had; id < map.sites.length; id++) {
     const site = newSite(map.sites[id]!, id, lies[id]!, teach[id]!);
-    for (let w = 0; w < weeks; w++) for (const st of site.guards) st.n += Math.max(1, Math.trunc((st.n * REALM.guardGrowth) / 100));
+    for (let w = 0; w < weeks; w++) for (const st of site.guards) st.n += Math.max(1, Math.trunc((st.n * guardGrowthAt(w + 2)) / 100));
     sites.push(site);
   }
   return {

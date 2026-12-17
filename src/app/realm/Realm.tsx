@@ -14,6 +14,7 @@ import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { dawnOrders, realmBot } from '../../ai/realm';
 import { RealmGame, type PathView, type Stop } from './game';
+import { SmallMap } from './smallmap';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
 
@@ -688,6 +689,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const rev = m.rev.value;
   const phase = m.phase.value, g = m.g, side = g.sides[m.me]!;
   const [menu, setMenu] = useState(false);
+  const [small, setSmall] = useState(false);
   const inc = income(g, m.me);
   // While a day plays, the bar shows the day being played and what was in the chest that morning.
   const day = phase === 'day' ? m.was.day : g.day, gold = phase === 'day' ? m.was.gold : side.gold, crystal = phase === 'day' ? m.was.crystal : side.crystal;
@@ -715,7 +717,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   let tip = '';
   if (phase === 'morning' && !m.look && firstRealm() && !m.battle.value && m.town.value < 0) {
     const lead = heroes[0], t0 = g.towns.find((t) => g.sites[t.site]!.owner === m.me);
-    if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. The mine to the north-east is free for the taking.`;
+    if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. ${g.map.regions.length > 0 ? 'There is a mine near your town that nobody holds' : 'The mine to the north-east is free for the taking'}.`;
     else if (g.day === 1 && lead && lead.then.length === 0 && picked === lead && road && road.spare >= 100) tip = `${m.name(lead)} will be there with some of the day to spare. Tap another place, even one in the fog, and it goes on there today.`;
     else if (g.day === 1 && t0 && t0.builtOn !== 1) tip = 'Now open your Town: build one thing, and recruit. Then Begin the day.';
     else if (g.day === 1) tip = 'That is a morning. Begin the day, and watch.';
@@ -734,6 +736,9 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" />{gold}<small>+{inc.gold}</small></span>
         <span class="r-pill crystal" aria-label={`${crystal} crystal`}><i class="gem" />{crystal}{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
         <span class="r-grow" />
+        <button class="r-btn r-menu r-mapbtn" aria-label="The map" onClick={() => setSmall(true)}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#f3e6bf" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.3" /><circle cx="12" cy="11" r="1.7" fill="#cc4638" /></svg>
+        </button>
         <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
       </div>
       {toast && performance.now() - toast.at < 3200
@@ -804,6 +809,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
             : <button class="r-btn r-next" onClick={onQuit}>Back to the menu</button>}
         </div>
       )}
+      {small && <SmallMap m={m} rev={rev} onClose={() => setSmall(false)} />}
       {menu && (
         <div class="r-veil" onClick={() => setMenu(false)}>
           <div class="r-card r-sheet" onClick={(e) => e.stopPropagation()}>
@@ -820,13 +826,13 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
 
 declare const __BUILD__: { commit: string; date: string };
 
-export function RealmScreen({ seed, look, level, peoples, saved, onQuit }: {
-  seed: number; look?: boolean; level: number; peoples?: readonly Faction[]; saved?: SavedRealm; onQuit: () => void;
+export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }: {
+  seed: number; look?: boolean; level: number; peoples?: readonly Faction[]; land?: string; saved?: SavedRealm; onQuit: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [m] = useState(() => {
     const from = saved ? wake(saved) : null;
-    const game = new RealmGame(from ? from.seed : seed, !!look, from ?? undefined, peoples);
+    const game = new RealmGame(from ? from.seed : seed, !!look, from ?? undefined, peoples, land);
     game.level = saved ? saved.level : level;
     if (saved && from) {
       game.whim = saved.whim;
@@ -863,6 +869,7 @@ export function RealmScreen({ seed, look, level, peoples, saved, onQuit }: {
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', hide);
     (window as unknown as { __realm?: RealmGame }).__realm = m;
+    (window as unknown as { __realmView?: RealmRenderer }).__realmView = r;
     // For the tests and for looking a long way into a game: the rival's own mind, to play your side with.
     (window as unknown as { __realmBot?: typeof realmBot }).__realmBot = realmBot;
     m.start();

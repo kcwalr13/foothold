@@ -1,3 +1,124 @@
+# Balance report: M8 · The Deep Realm, gate 1, build 1: a country made from a seed (Dec 16)
+
+Kyle approved the Deep Realm ("Approved.", Dec 16). This is the first build of its first gate: countries made
+new for every realm, large and huge, on the screen and playable against the rival as it stands. The wild
+things are still the four there were; more kinds, roaming bands, neutral towns, dwellings and a rival that
+remembers are the builds that follow.
+
+## What a country is made of
+
+| | Greywater Vale | A large country | A huge country |
+|---|---|---|---|
+| Tiles | 61 by 39 | 97 by 97 | 129 by 129 |
+| Regions | (one river, two banks) | 13 | 21 |
+| Places | 37 | 114 on average | 194 on average |
+| Tiles between the two towns | 44 | 70 to 100 | 100 to 140 |
+| Ways out of a home | 3 bridges for both | 2 (124 countries of 150), 3 (22) | 2 (84 of 150), 3 (49), 4 (16) |
+| Dens to pass between the homes | 1 | 4 (125 of 150), 5 to 8 | 4 (81 of 150), 5 to 10 |
+| Dens to pass from home to the heart | | 2 (118 of 150), 3 or 4 | 2 (81 of 150), 3 to 5 |
+| Marches, deeps | | 4 and 6, nearly always | 4 to 8, and 10 to 14 |
+
+A home has between 7 and 14 places beside its town (12 most often): always a mine nobody holds within seven
+tiles, and crystal to fight for. What holds each ring, in what the wild things are worth on a battlefield on
+the first morning:
+
+| Row of `GUARDS` | Who | Worth | Where |
+|---|---|---|---|
+| 0 to 2 | Goblins, Wolves | 240 to 525 | chests, a grave and a shrine at home |
+| 3, 4 | Brigands with Goblins or Wolves | 640, 850 | a home's crystal, its strongbox, its ways out; the marches |
+| 5, 6 | Ogres with Goblins; Ogres, Brigands and Wolves | 1,020, 2,160 | the marches' best; the deeps; ways into the deeps |
+| 7 (new) | 6 Ogres, 16 Brigands, 12 Wolves | 3,140 | the deeps' best; ways between the two ends of the country |
+| 8, 9 (new) | 10 and 16 Ogres with their following | 4,520, 7,200 | ways into the heart, and what lies in it |
+| 10 (new) | 26 Ogres, 40 Brigands, 30 Wolves | 11,150 | the Tomb of Kings, on the middle tile |
+
+Drawn in the lab: 400 large countries and 200 huge. **1.02 drafts each and never more than two** (a draft is
+thrown away when a home has under 420 open tiles, a way will not close, or a place cannot be reached), 17 ms
+and 30 ms each, and none fell back to Greywater. Eight of them are held to the proof in the unit tests: the
+country is its own half-turn to the tile; with the dens standing a flood from either town stays in its home;
+with them gone everything can be reached; every way is held by its ring's rows; every grave has one thing in
+it and no two pairs the same thing. Two rivals of one mind play mirror images of each other in one for
+sixteen days (sixty, in the lab, on three countries).
+
+## Wild things grow more slowly after the sixth week
+
+At twelve in the hundred every week for ever, wild things double every six weeks. That was right for a game
+of five weeks. In a game of twenty it is not: a town's creatures come at the same rate every week, so
+sooner or later nothing one town raises gets past a den. Now they grow by twelve in the hundred through the
+seventh week, and after that by 84 over the week's number (ten in the eighth week, seven in the twelfth, four
+in the twentieth), never under three.
+
+| Week | 7 | 10 | 15 | 20 |
+|---|---|---|---|---|
+| Times what they began as, before | 1.97 | 2.77 | 4.89 | 8.61 |
+| Now | 1.97 | 2.56 | 3.45 | 4.24 |
+
+Greywater's games are the same to the checksum up to day 49. This is Claude's call, and it is in the
+decision log.
+
+## The rival in a country
+
+It is the same rival, with four things changed, none of which changes a game on Greywater by a tile.
+
+- **It thinks faster.** It used to fight every battle it knew of, every morning, to see which was worth
+  taking. It now puts everything forward at what it would be worth if the fight went well, and works out a
+  battle only for what could still be the best; and a fight fought once is remembered (a battle has no dice,
+  which a test now holds it to). It chooses exactly what it chose. In the lab, a morning for the two rivals
+  in a large country went from 673 ms to 62 (the worst single morning from 1,989 ms to 261); Greywater's
+  league from 1.6 seconds a game to 0.2. In the built game, with the processor slowed four times, forty days
+  of two rivals and the days themselves take 56 ms a day in a large country and 59 in a huge one.
+- **It looks.** The nearest edge of what it knows is an errand like any other, worth half as much again in
+  its own home; and when it goes looking it uses the whole day, with up to three more stops. With no looking
+  at all, a ruler took what it happened to walk past: one ended a game on day 69 holding one mine. With
+  looking as a plain errand to the nearest edge it had seen, over four seeds, 38 to 77 in the hundred of its
+  home's ground by the end of week 2 and 38 to 95 by week 3 (it would open a way on day 3 and wander off
+  through it); with its home first and a day's march of stops, 62 to 94 and 80 to 99.
+- **It does not walk into a den to look past it.** It did: into one held by 8,580 with 4,255.
+- **It still leads one hero and remembers nothing**, as on Greywater.
+
+| The league, the Castle at both ends | A wins | B wins | Unfinished | Days a game |
+|---|---|---|---|---|
+| Greywater, Normal against Easy, 144 games | 142 | 2 | 0 | 28 |
+| Greywater, Normal against Normal, 12 games | 5 | 2 | 5 at day 70 | 47 |
+| A large country, Normal against Easy, 36 games | 27 | 4 | 5 at day 140 | 107 |
+| A large country, Normal against Normal, 36 games (before the slower growth) | 12 | 17 | 7 at day 140 | 103 |
+| A huge country, Normal against Easy, 24 games | 18 | 2 | 4 at day 200 | 143 |
+
+What it says, and what it does not:
+
+- **Nothing is broken.** Games in a country go somewhere: mines are flagged, ways opened, the heart reached
+  (in one traced game a Normal rival took the Queen's Barrow from 12,675 worth of wild things in its seventh
+  week, and was level 12 by day 57), and towns fall.
+- **It does not say how long a game is for a person.** Rival against rival a large country takes a hundred
+  days, and that is the rival dawdling: one leader walking home for its recruits from three regions away.
+  The menu makes no promise in days for that reason.
+- **The unfinished games are standoffs, not walls.** In the two looked at, the road between the towns had
+  been open since day 60 and the two leaders were of a size, so neither would fight the other; one Normal
+  rival ended day 140 with 76,550 gold it could not spend, because a week's creatures are all a town has to
+  sell. Gate 2's town tree is the cure for that, and a rival that remembers is the cure for the standoff.
+- **Two Normals in a country are near mirror images**, as on Greywater: the league between equals still
+  means little.
+
+## On a phone
+
+- The ground is painted a piece at a time, sixteen tiles square, as it comes into view: a huge country in one
+  sheet would be 26 million pixels. A piece cost 18 ms of script on this machine; the paper grain, which was
+  thrown pixel by pixel and read back out of the picture, was most of it, and is now a pattern (3 ms). One
+  piece is painted a frame, the ring just out of view in idle frames, and no more than what is in view, its
+  ring and a few more are kept: 24 pieces on a phone at its furthest out, of a huge country's 81.
+- With the processor slowed four times: from the link to the first morning on the screen, 2.3 seconds in a
+  large country and 2.6 in a huge one; keeping the realm, 2 ms (69 KB large, 118 KB huge, the country
+  included).
+- **Not measured: a real phone.** The browser the tests run in has no graphics chip, so how smoothly the map
+  slides on Kyle's phone is a thing to ask him.
+
+## Checks
+
+75 unit tests (11 new: nine for a country, one that a fight is the same fight whatever its seed, one for the
+slower growth). 72 browser runs on three phone sizes (12 new: the menu's new-realm sheet, a large country
+begun, found by the small map, left and picked up again to the tile; a huge country looked over from corner
+to corner; and two more whole games, one in a large country and one in a huge, that each browser must play
+to Node's checksum).
+
 # Balance report: M7 · The Realm, gate 4, build 3: the Dwarves (Dec 14)
 
 The third people, and the second of the two Kyle approved. A new realm is now your people against one of the

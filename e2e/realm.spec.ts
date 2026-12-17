@@ -7,6 +7,18 @@ async function realm(p: Page, query = 'realm=1&seed=7') {
   await p.goto(`./?nosw&${query}`);
   await p.waitForFunction(() => !!(window as Any).__realm);
 }
+/**
+ * Begins a new realm from the menu: A new realm, then who you are, where, and against what, and Begin. The
+ * older tests name Greywater Vale, whose places they know by heart; a country made from a seed is new every time.
+ */
+async function begin(p: Page, o: { rival: 'Easy' | 'Normal'; people?: string; country?: string; open?: boolean }) {
+  if (o.open !== false) await p.getByRole('button', { name: 'A new realm' }).tap();
+  if (o.people) await p.getByRole('button', { name: `Play ${o.people}` }).tap();
+  await p.getByRole('button', { name: `Country: ${o.country ?? 'Greywater Vale'}` }).tap();
+  await p.getByRole('button', { name: `Rival: ${o.rival}` }).tap();
+  await p.getByRole('button', { name: 'Begin the realm' }).tap();
+  await p.waitForFunction(() => !!(window as Any).__realm);
+}
 const ask = <T>(p: Page, fn: string): Promise<T> => p.evaluate((f) => new Function('m', `return (${f})(m)`)((window as Any).__realm), fn);
 /** Taps the map at a tile, as a finger would. */
 async function tapTile(p: Page, tx: number, ty: number) {
@@ -375,8 +387,9 @@ test('the menu leads to the Realm, and a realm is kept every morning and picked 
   await expect(p.locator('.how')).toContainText('No clock runs');
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'Back' }).tap();
-  await p.getByRole('button', { name: 'A new realm: Easy' }).tap();
-  await p.waitForFunction(() => !!(window as Any).__realm);
+  await p.getByRole('button', { name: 'A new realm' }).tap();
+  await noSmallButtons(p);
+  await begin(p, { rival: 'Easy', open: false });
   expect(await ask(p, '(m) => m.level')).toBe(0);
   // A day goes by, the rival moving too; the next morning is kept.
   await tapTile(p, 12, 15);
@@ -404,22 +417,22 @@ test('the menu leads to the Realm, and a realm is kept every morning and picked 
   await p.getByRole('button', { name: 'Menu' }).tap();
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'Leave for the menu' }).tap();
-  await expect(p.getByRole('button', { name: 'A new realm: Normal' })).toBeVisible();
-  await expect(p.getByRole('button', { name: /^Go on with your realm: .* week 1, day 3/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'A new realm' })).toBeVisible();
+  await expect(p.getByRole('button', { name: /^Go on with your realm: .* week 1, day 3 · Easy · Greywater Vale/ })).toBeVisible();
   await expect(p.getByRole('button', { name: /toy box/i })).toHaveCount(0);
   await noSmallButtons(p);
 });
 
 test('the Realm: you choose your people, and the Saurians have a town, creatures and heroes of their own', async ({ page: p }, info) => {
   await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'A new realm' }).tap();
   // The Castle to begin with; the Saurians when asked for, with a line on who they are.
   await expect(p.getByRole('button', { name: 'Play the Castle' })).toHaveAttribute('aria-pressed', 'true');
   await p.getByRole('button', { name: 'Play the Saurians' }).tap();
   await expect(p.getByRole('button', { name: 'Play the Saurians' })).toHaveAttribute('aria-pressed', 'true');
   await expect(p.locator('.menu')).toContainText('Lizardfolk and the beasts they herd');
   await noSmallButtons(p);
-  await p.getByRole('button', { name: 'A new realm: Normal' }).tap();
-  await p.waitForFunction(() => !!(window as Any).__realm);
+  await begin(p, { rival: 'Normal', open: false });
   // Yours are the Saurians, and the rival is of another people.
   const peoples = await ask<string[]>(p, '(m) => m.g.sides.map((s) => s.people)');
   expect(peoples[0]).toBe('dino');
@@ -476,9 +489,12 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   // Back at the menu the choice is remembered, and the realm kept says whose it is.
   await p.getByRole('button', { name: 'Menu' }).tap();
   await p.getByRole('button', { name: 'Leave for the menu' }).tap();
-  await expect(p.getByRole('button', { name: 'Play the Saurians' })).toHaveAttribute('aria-pressed', 'true');
   await expect(p.getByRole('button', { name: /^Go on with your realm: the Saurians against the (Castle|Dwarves) · week 1, day 2 · Normal/ })).toBeVisible();
   await noSmallButtons(p);
+  await p.getByRole('button', { name: 'A new realm' }).tap();
+  await expect(p.getByRole('button', { name: 'Play the Saurians' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p.getByRole('button', { name: 'Rival: Normal' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p.getByRole('button', { name: 'Country: Greywater Vale' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the Realm: a Saurian rival has its own town and heroes, and a link can name both peoples', async ({ page: p }, info) => {
@@ -505,12 +521,12 @@ test('the Realm: a Saurian rival has its own town and heroes, and a link can nam
 
 test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their own', async ({ page: p }, info) => {
   await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'A new realm' }).tap();
   await p.getByRole('button', { name: 'Play the Dwarves' }).tap();
   await expect(p.getByRole('button', { name: 'Play the Dwarves' })).toHaveAttribute('aria-pressed', 'true');
   await expect(p.locator('.menu')).toContainText('Guns and engines');
   await noSmallButtons(p);
-  await p.getByRole('button', { name: 'A new realm: Normal' }).tap();
-  await p.waitForFunction(() => !!(window as Any).__realm);
+  await begin(p, { rival: 'Normal', open: false });
   // Yours are the Dwarves, and the rival is one of the other two peoples.
   const peoples = await ask<string[]>(p, '(m) => m.g.sides.map((s) => s.people)');
   expect(peoples[0]).toBe('green');
@@ -584,3 +600,96 @@ test('the Realm: a Dwarven rival has its own hold and heroes, against the Sauria
   expect(await ask(p, '(m) => m.g.towns[1].built[2]')).toBe(1);
 });
 
+
+test('a country made from a seed: chosen on the menu, new every time, found by the small map, and kept whole', async ({ page: p }, info) => {
+  test.setTimeout(90_000);
+  await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'A new realm' }).tap();
+  // A large country is what a new player is offered; a huge one and Greywater Vale are beside it.
+  await expect(p.getByRole('button', { name: 'Country: A large country' })).toHaveAttribute('aria-pressed', 'true');
+  await p.getByRole('button', { name: 'Country: A huge country' }).tap();
+  await expect(p.locator('.menu')).toContainText('Twenty-one regions');
+  await p.getByRole('button', { name: 'Country: A large country' }).tap();
+  await expect(p.locator('.menu')).toContainText('Thirteen regions');
+  await noSmallButtons(p);
+  await begin(p, { rival: 'Normal', country: 'A large country', open: false });
+  await expect(p.getByRole('button', { name: 'Begin the day' })).toBeVisible();
+  const land = await ask<{ id: string; w: number; h: number; regions: number; places: number; home: string; town: number[] }>(p, `(m) => {
+    const t = m.g.sites.find((s) => s.kind === 1 && s.owner === 0);
+    return { id: m.g.map.id, w: m.g.map.w, h: m.g.map.h, regions: m.g.map.regions.length, places: m.g.sites.length, home: m.g.map.regions[m.g.map.region[t.y * m.g.map.w + t.x]].name, town: [t.x, t.y] };
+  }`);
+  expect([land.w, land.h, land.regions]).toEqual([97, 97, 13]);
+  expect(land.places).toBeGreaterThan(80);
+  expect(land.id).toMatch(/^gen\d+-L-\d+$/);
+  await noSmallButtons(p);
+  // Its own home is all a ruler has seen of it; the small map says so, and shows where the screen is looking.
+  await p.getByRole('button', { name: 'The map' }).tap();
+  const small = p.locator('.r-small');
+  await expect(small).toContainText('1 of 13 regions found');
+  await expect(small).toContainText('your home country');
+  await noSmallButtons(p);
+  await info.attach('small-map', { body: await p.screenshot(), contentType: 'image/png' });
+  // A tap on it takes the screen there, and puts the card away: the middle of the country, which nobody has seen.
+  const box = (await small.locator('canvas').boundingBox())!;
+  await small.locator('canvas').tap({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect(small).toHaveCount(0);
+  const cam = await ask<{ x: number; y: number }>(p, '(m) => ({ x: m.cam.x, y: m.cam.y })');
+  expect(Math.abs(cam.x - 48.5)).toBeLessThan(2);
+  expect(Math.abs(cam.y - 48.5)).toBeLessThan(2);
+  // Back home, and a day goes by: the hero walks to the mine nobody holds, and the rival moves too.
+  await ask(p, `(m) => m.centreOn(${land.town[0]}, ${land.town[1]})`);
+  const mine = await ask<{ x: number; y: number; name: string }>(p, `(m) => {
+    const t = m.g.sites.find((s) => s.kind === 1 && s.owner === 0);
+    return m.g.sites.filter((s) => s.kind === 2 && s.guards.length === 0).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
+  }`);
+  // (A country is new every time: the mine may lie any way from the town, so the screen is put over it first.)
+  await ask(p, `(m) => m.centreOn(${mine.x}, ${mine.y})`);
+  await tapTile(p, mine.x, mine.y);
+  await expect(p.locator('.r-site')).toContainText(mine.name);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  const sum = '(m) => { let h = 7; for (const v of m.g.map.ground) h = (h * 31 + v) >>> 0; for (const s of m.g.sites) h = (h * 31 + s.x * 200 + s.y + s.owner + 2) >>> 0; return [m.g.day, m.g.map.id, m.g.map.name, h, m.g.sides[0].gold, m.g.heroes[0].x, m.g.heroes[0].y]; }';
+  const was = await ask<(number | string)[]>(p, sum);
+  expect(was[0]).toBe(2);
+  // The hero is at the mine, with your flag on it, or on its way there if woods lay between.
+  const got = await ask<{ owner: number; x: number; y: number }>(p, `(m) => ({ owner: m.g.sites.find((s) => s.x === ${mine.x} && s.y === ${mine.y}).owner, x: m.g.heroes[0].x, y: m.g.heroes[0].y })`);
+  expect(got.owner === 0 || Math.hypot(got.x - mine.x, got.y - mine.y) < Math.hypot(land.town[0]! - mine.x, land.town[1]! - mine.y)).toBe(true);
+  // Picked up again it is the same country, to the tile, though it was never drawn again from its seed.
+  await p.reload();
+  await p.getByRole('button', { name: new RegExp(`^Go on with your realm: the Castle against the (Saurians|Dwarves) · week 1, day 2 · Normal · ${was[2]}`) }).tap();
+  await p.waitForFunction(() => !!(window as Any).__realm);
+  expect(await ask(p, sum)).toEqual(was);
+  expect(await ask(p, '(m) => m.g.map.regions.length')).toBe(13);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await dusk(p);
+  await expect(p.locator('.r-dusk')).toBeVisible();
+});
+
+test('a huge country: the ground is painted a piece at a time as it comes into view, wherever the screen goes', async ({ page: p }, info) => {
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await realm(p, 'realm=look&seed=7&country=H');
+  expect(await ask(p, '(m) => [m.g.map.w, m.g.map.regions.length]')).toEqual([129, 21]);
+  const sheet = () => p.evaluate(() => {
+    const v = (window as Any).__realmView.sheet;
+    return { wanting: v.wanting as boolean, kept: v.kept as number };
+  });
+  // What is in view is painted on the first frame, and no more than that and a ring about it is ever kept.
+  await p.waitForTimeout(300);
+  expect((await sheet()).wanting).toBe(false);
+  // From corner to corner and back, as far out as the screen goes: every piece comes when it is looked at,
+  // within a few frames, and the pieces longest out of sight are let go.
+  let most = 0;
+  for (const [x, y] of [[10, 10], [120, 120], [64, 64], [120, 8], [8, 120], [64, 30], [30, 64]]) {
+    await ask(p, `(m) => { m.cam.zoom = 18; m.centreOn(${x}, ${y}); }`);
+    await p.waitForFunction(() => (window as Any).__realmView.sheet.wanting === false, undefined, { timeout: 5000 });
+    most = Math.max(most, (await sheet()).kept);
+  }
+  // (A huge country is 81 pieces. A phone at its furthest out sees twelve of them.)
+  expect(most).toBeGreaterThan(5);
+  expect(most).toBeLessThan(70);
+  await info.attach('huge', { body: await p.screenshot(), contentType: 'image/png' });
+  expect(errors).toEqual([]);
+  await noSmallButtons(p);
+});

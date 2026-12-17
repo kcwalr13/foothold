@@ -64,6 +64,26 @@ export interface RealmMap {
   /** Roads as the painter draws them, in tiles (the rules go by `ground`). */
   roads: { x: number; y: number }[][];
   labels: { text: string; x: number; y: number; size: number; rot: number }[];
+  /** The regions of a country made from a seed (none on a map drawn by hand), and the region of every tile. */
+  regions: RegionDef[];
+  region: Uint8Array;
+  /** The ways between regions: the two regions a way joins and the den that stands on it (a place in `sites`). */
+  ways: { a: number; b: number; site: number }[];
+}
+
+/** A region of a generated country: a walled piece of it with a name, a few ways in, and things of its ring's worth. */
+export interface RegionDef {
+  name: string;
+  /** Its middle, where its roads meet. */
+  x: number;
+  y: number;
+  /** 0 a home, 1 the marches about a home, 2 the deeps, 3 the heart. */
+  ring: number;
+  biome: number;
+  /** Whose end of the country it is at (the nearer home), or -1 for neither. */
+  side: number;
+  /** The same region turned half a circle. */
+  twin: number;
 }
 
 export interface Site {

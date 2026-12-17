@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import { sfx } from './sound';
 import type { Faction } from '../sim/types';
 import { PLAYABLE, people, rivalOf } from '../realm/data';
+import { COUNTRIES } from '../realm/gen';
 import { RealmScreen } from './realm/Realm';
 import { clearRealm, loadRealm, wake, type SavedRealm } from './realm/save';
 
@@ -39,42 +40,81 @@ function lastPeople(): Faction {
   return PLAYABLE[0]!;
 }
 
+/** A choice kept between visits. */
+function kept(key: string, among: readonly string[], or: string): string {
+  try {
+    const k = localStorage.getItem(key);
+    if (k !== null && among.includes(k)) return k;
+  } catch { /* as above */ }
+  return or;
+}
+function keep(key: string, v: string): void {
+  try { localStorage.setItem(key, v); } catch { /* as above */ }
+}
+const COUNTRY_KEY = 'foothold.realm.country', LEVEL_KEY = 'foothold.realm.level';
+/** The countries a realm can be begun in: Greywater Vale, drawn by hand, and the sizes made new from a seed. */
+const LANDS: readonly { key: string; name: string; says: string }[] = [
+  { key: '', name: 'Greywater Vale', says: 'Small: two towns and a river between them. A game of some thirty days' },
+  ...COUNTRIES.map((c) => ({ key: c.key, name: c.name, says: c.says })),
+];
+const LEVEL_SAYS = ['Builds more slowly, and picks only fights it is sure of', 'Builds every morning, takes a fair fight, and looks to its own town'];
+
 function Menu({ onNew, onLook, saved, onResume, note }: {
-  onNew: (level: number, mine: Faction) => void; onLook: () => void; saved: SavedRealm | null; onResume: () => void; note: string;
+  onNew: (level: number, mine: Faction, land: string) => void; onLook: (land: string) => void; saved: SavedRealm | null; onResume: () => void; note: string;
 }) {
   const [help, setHelp] = useState(false);
+  const [setup, setSetup] = useState(false);
   const [mine, setMine] = useState<Faction>(lastPeople);
+  const [land, setLand] = useState<string>(() => kept(COUNTRY_KEY, LANDS.map((l) => l.key), 'L'));
+  const [level, setLevel] = useState<number>(() => Number(kept(LEVEL_KEY, ['0', '1'], '1')));
   const choose = (f: Faction) => {
     setMine(f);
-    try { localStorage.setItem(PEOPLE_KEY, f); } catch { /* as above */ }
+    keep(PEOPLE_KEY, f);
   };
   const update = updateReady.value;
+  const country = LANDS.find((l) => l.key === land) ?? LANDS[0]!;
   return (
     <div class="menu realm-menu">
-      <div class="card">
+      <div class={`card ${setup ? 'setup' : ''}`}>
         <h1>FOOTHOLD</h1>
-        <p class="tag">A town at the edge of a realm, and a rival across the river. Decide in the morning, with no clock running; then watch the day play out.</p>
-        {!help ? (
+        {!setup && <p class="tag">A town at the edge of a realm, and a rival somewhere across it. Decide in the morning, with no clock running; then watch the day play out.</p>}
+        {setup ? (
           <>
-            {note && <p class="note">{note}</p>}
-            {saved && (
-              <button class="chip wide resume" onClick={onResume}>
-                Go on with your realm: {people(saved.realm.sides[0]!.people).name} against {people(saved.realm.sides[1]!.people).name} · week {Math.floor((saved.realm.day - 1) / 7) + 1}, day {((saved.realm.day - 1) % 7) + 1} · {LEVELS[saved.level]}
-              </button>
-            )}
             <div class="levels peoples" role="group" aria-label="Your people">
               {PLAYABLE.map((f) => (
                 <button key={f} class={`chip ${mine === f ? 'on' : ''}`} aria-pressed={mine === f} aria-label={`Play ${people(f).name}`} onClick={() => choose(f)}>{cap(people(f).name)}</button>
               ))}
             </div>
             <p class="lvlnote">{people(mine).says}.</p>
-            <div class="levels" role="group" aria-label="A new realm">
-              {LEVELS.map((name, i) => <button key={name} class="chip big" aria-label={`A new realm: ${name}`} onClick={() => onNew(i, mine)}>New realm: {name}</button>)}
+            <div class="levels peoples" role="group" aria-label="The country">
+              {LANDS.map((l) => (
+                <button key={l.key} class={`chip ${land === l.key ? 'on' : ''}`} aria-pressed={land === l.key} aria-label={`Country: ${l.name}`} onClick={() => { setLand(l.key); keep(COUNTRY_KEY, l.key); }}>{l.name}</button>
+              ))}
             </div>
-            <p class="lvlnote">Your rival is of another people, by the same rules. An Easy one builds more slowly and picks only fights it is sure of.</p>
+            <p class="lvlnote">{country.says}{land ? ' It is made new for every realm.' : '.'}</p>
+            <div class="levels peoples" role="group" aria-label="Your rival">
+              {LEVELS.map((name, i) => (
+                <button key={name} class={`chip ${level === i ? 'on' : ''}`} aria-pressed={level === i} aria-label={`Rival: ${name}`} onClick={() => { setLevel(i); keep(LEVEL_KEY, String(i)); }}>{name} rival</button>
+              ))}
+            </div>
+            <p class="lvlnote">Your rival is of another people, by the same rules. {LEVEL_SAYS[level]}.</p>
+            <div class="pair">
+              <button class="chip wide" onClick={() => setSetup(false)}>Back</button>
+              <button class="chip wide begin" aria-label="Begin the realm" onClick={() => onNew(level, mine, land)}>Begin</button>
+            </div>
+          </>
+        ) : !help ? (
+          <>
+            {note && <p class="note">{note}</p>}
+            {saved && (
+              <button class="chip wide resume" onClick={onResume}>
+                Go on with your realm: {people(saved.realm.sides[0]!.people).name} against {people(saved.realm.sides[1]!.people).name} · week {Math.floor((saved.realm.day - 1) / 7) + 1}, day {((saved.realm.day - 1) % 7) + 1} · {LEVELS[saved.level]} · {saved.land?.name ?? 'Greywater Vale'}
+              </button>
+            )}
+            <button class="chip big wide" aria-label="A new realm" onClick={() => setSetup(true)}>A new realm</button>
             <div class="pair">
               <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
-              <button class="chip wide" onClick={onLook}>Look over the whole map</button>
+              <button class="chip wide" onClick={() => onLook(land)}>Look over a map</button>
             </div>
             {update && <button class="chip wide" onClick={update}>New version ready: tap to load it</button>}
             {!installed() && installOffer.value && (
@@ -94,7 +134,8 @@ function Menu({ onNew, onLook, saved, onResume, note }: {
               <li><b>Heroes.</b> Each is known for one thing: under a Knight, blades hit harder; under a Ranger, Archers shoot further, and she sees further through the fog; after a fight a Healer wins, some of the fallen get up again. Tap a hero's face to see it. A hero learns from every fight it wins and picks one of two skills at each level. A beaten hero is back in your town two days later with nobody under its banner. The Tavern hires a second and a third. Your heroes may stand in one town or on one tile, and walk past each other; tell one to travel with another and they march as one, as far as the slower can, and fight side by side, each leading its own army.</li>
               <li><b>Treasure.</b> An old grave holds an artifact, and its card says which before you fight for it: a trinket, a treasure or a relic. A hero carries four, and each does one thing while it is carried. Tap a hero's face to see what it carries; heroes standing together can hand things to each other, and in your own town a hero can leave something for another to take up. A fifth thing stays in its grave until a hand is free. A beaten hero keeps what it carries.</li>
               <li><b>Magic.</b> A Mages' Tower in your town teaches spells to heroes standing in it, and shrines on the map teach others to any hero who comes by. A hero knows four. Spells of the road are cast in the morning from the hero's sheet: a Tailwind to march further, a Hawk's Eye to see further. A spell of battle is made ready, and the hero casts it itself in every fight: a boon for its army (Fury, Stoneskin, Mending), or one that strikes the enemy, a Fireball where they stand thickest or a Thunderbolt on their dearest soldier. A fight's card counts it. Spells cost mana, which comes back a little every night, all of it in a town with a tower, and at a well.</li>
-              <li><b>The map.</b> Parchment covers what nobody has seen. Three bridges cross the Greywater and wild things hold each; they grow stronger every week. Take the rival's town to win. Lose your last town and you have lost.</li>
+              <li><b>The map.</b> Parchment covers what nobody has seen. Take the rival's town to win. Lose your last town and you have lost. Greywater Vale is small: three bridges cross the river between the two towns, and wild things hold each.</li>
+              <li><b>Countries.</b> A large or a huge country is made new for every realm: regions walled off from one another by mountains and rivers, with a few ways between them and wild things on every one. Your home is yours for the walking; the marches about it are held more strongly, the deeps beyond more strongly still, and the heart of the country, where the best of everything lies, most of all. Wild things grow every week, wherever they are. The map button, by the menu, shows the whole country as far as you have seen it: tap it there to go there.</li>
               <li><b>Peoples.</b> You choose yours before a realm begins, and your rival is of another. Each has its own town, its own six creatures and its own three heroes; the rules are the same for all. A town recruits its builders' creatures whoever holds it.</li>
               <li><b>Who beats whom: the Castle.</b> Swordsmen hold a line. Archers shoot over them, and at flyers. Pikemen break Knights and Ogres. Knights trample foot soldiers. Catapults flatten crowds from far off. A Dragon flies over everything but arrows.</li>
               <li><b>Who beats whom: the Saurians.</b> Raptors are cheap and run at whatever shoots; a line of Swordsmen cuts them down. Spitters are their only bows, and reach flyers. Hornbacks shrug off arrows, break Knights and stand up to Swordsmen, and fall to pikes. Skywings fly over a line: only arrows, spit and fire reach them. Thunderers trample crowds, Swordsmen among them. A Tyrant tears through Knights, and pikes are its end.</li>
@@ -107,7 +148,7 @@ function Menu({ onNew, onLook, saved, onResume, note }: {
             </div>
           </>
         )}
-        <p class="build">M7 · The Realm · {__BUILD__.commit} · {__BUILD__.date}</p>
+        <p class="build">M8 · The Deep Realm · {__BUILD__.commit} · {__BUILD__.date}</p>
       </div>
     </div>
   );
@@ -136,10 +177,10 @@ export function App() {
   // ?realm=look to look over the whole map. It is the Castle against the Castle unless the link names the
   // peoples: &people=dino for yours, &rival=green for the other (knight the Castle, dino the Saurians, green the Dwarves).
   const named = (k: string): Faction => (PLAYABLE.includes(params.get(k) as Faction) ? (params.get(k) as Faction) : 'knight');
-  const [realm, setRealm] = useState<{ seed: number; look: boolean; level: number; n: number; peoples?: readonly Faction[]; saved?: SavedRealm } | null>(
+  const [realm, setRealm] = useState<{ seed: number; look: boolean; level: number; n: number; peoples?: readonly Faction[]; land?: string; saved?: SavedRealm } | null>(
     params.has('realm') ? {
       seed: Number(params.get('seed') || 7), look: params.get('realm') === 'look', level: Math.max(0, Math.min(1, Number(params.get('realm')) - 1 || 0)), n: 0,
-      peoples: [named('people'), named('rival')],
+      peoples: [named('people'), named('rival')], land: COUNTRIES.find((c) => c.key === params.get('country'))?.key,
     } : null,
   );
   const [saved, setSaved] = useState<SavedRealm | null>(() => (params.has('realm') ? null : loadRealm()));
@@ -147,15 +188,15 @@ export function App() {
   return (
     <>
       {realm
-        ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} level={realm.level} peoples={realm.peoples} saved={realm.saved} onQuit={() => { setSaved(loadRealm()); setRealm(null); }} />
+        ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} level={realm.level} peoples={realm.peoples} land={realm.land} saved={realm.saved} onQuit={() => { setSaved(loadRealm()); setRealm(null); }} />
         : <Menu saved={saved} note={note}
-            onNew={(level, mine) => {
+            onNew={(level, mine, land) => {
               const seed = (Date.now() % 100000) + 1;
               clearRealm();
               setNote('');
-              setRealm({ seed, look: false, level, n: 1, peoples: [mine, rivalOf(mine, seed)] });
+              setRealm({ seed, look: false, level, n: 1, peoples: [mine, rivalOf(mine, seed)], land: land || undefined });
             }}
-            onLook={() => setRealm({ seed: 7, look: true, level: 1, n: 1 })}
+            onLook={(land) => setRealm({ seed: land ? (Date.now() % 100000) + 1 : 7, look: true, level: 1, n: 1, land: land || undefined })}
             onResume={() => {
               if (saved && wake(saved)) setRealm({ seed: saved.realm.seed, look: false, level: saved.level, n: 1, saved });
               else { clearRealm(); setSaved(null); setNote("That realm was kept by an older version of the game, and this one can't pick it up."); }

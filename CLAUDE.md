@@ -16,22 +16,28 @@ battlefield" below says what of it is still alive.
 
 Kyle is the visionary; Claude builds. The design doc is the source of truth:
 https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "The Realm (M7)" is the Realm's design, with
-where the build stands at its end; "The Deep Realm (M8)" is the proposal for what comes next; the first tab is
+where the build stood at its end; "The Deep Realm (M8)" is the design Kyle approved for what is being built
+now, with where its builds stand at its end; the first tab is
 the old games' design and the log of every decision since the start. Read it (docs tools) before
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.
 
-**Where things stand (Dec 16, 2026): M8 is proposed and not approved.** Kyle, having played the three peoples:
-"Gameplay is good so far, but feels very shallow. I want a ton of depth. Tech trees. Massive, sprawling maps.
-Maybe quests and more neutral enemies. The games can be much, much longer since it's not real time." Asked, he
-chose tech trees in all three places (a branching town, realm-wide research, a tree for each hero class), maps
-both generated from a seed and hand-shaped, several rival rulers all against all, and games of a few sittings
-(100 to 150 days). The design is the doc's third tab, "The Deep Realm (M8)": five gates (a bigger country; the
-town tree; research and hero trees; several rulers; quests and the long game), with three questions open (the
-order of the gates, timber and iron as resources, the Sundered Crown). **Build nothing of M8 until he
-approves it**: he asked at the start for questions first and then a design for his approval. What was left of
-M7's fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) folds into
-M8, and the story waits for it. This note lives on the branch `m8`; `main` is the build on his phone.
+**Where things stand (Dec 16, 2026): M8, the Deep Realm, is approved and its first gate is being built.** Kyle,
+having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton of depth. Tech
+trees. Massive, sprawling maps. Maybe quests and more neutral enemies. The games can be much, much longer since
+it's not real time." Asked, he chose tech trees in all three places (a branching town, realm-wide research, a
+tree for each hero class), maps both generated from a seed and hand-shaped, several rival rulers all against
+all, and games of a few sittings (100 to 150 days). The design is the doc's third tab, "The Deep Realm (M8)":
+five gates (a bigger country; the town tree; research and hero trees; several rulers; quests and the long
+game). He approved it as written ("Approved.", Dec 16), in that order. He gave no answer on the other two
+questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
+crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
+fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
+the story waits for it. **Gate 1, build 1 is "The Deep Realm (M8)" below**: countries made from a seed, large
+and huge, on the screen and playable against the present rival. Still to come at gate 1: a dozen kinds of wild
+thing by ring, roaming bands, neutral towns and dwellings, and a rival that remembers and plans by region; then
+the gate's note, balance report and questions. Work goes on the branch `m8` and is merged to `main`, which is
+the build on his phone, when a build is ready for it.
 
 Stop and ask Kyle only when a pillar conflicts with what can be built, a change would alter the core loop or
 anything Kyle owns (vision, pillars, theme and look, name, scope), or a taste call has no defensible default.
@@ -351,6 +357,94 @@ stack up waiting for him.
 - Not built yet (gate 3 was passed on Dec 14; the later gates): a rival that remembers the other hero and buys for what it has seen (next), Hard and Brutal rivals, dwellings on the map (Boar Riders, Bolt Throwers and Gyrocopters wait for them), neutral towns, a balance pass over the three peoples (late, the Castle is the weakest: Catapults), a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
+## The Deep Realm (M8)
+
+Gate 1, build 1 (Dec 16, 2026): a country made from a seed. Everything in "The Realm (M7)" above still holds;
+this is what was added.
+
+- **A country** (`src/realm/gen.ts`, `country(key, seed)`; `COUNTRIES`: `L` large, 97 tiles a side and 13
+  regions; `H` huge, 129 and 21) is a square of **regions** walled off from one another, with a few **ways**
+  between them, each a tile wide with a den on it. It is made as a map drawn by hand is: whole numbers only
+  (`dice`, `smooth`, `speck`; no `Math.random`, no `Math.sin`), and every stroke through `Draft.set` and
+  `Draft.site`, so it is its own half-turn. How:
+  - region middles: the heart on the middle tile, a home toward an edge (38% of a side from the middle at
+    least), and the rest wherever is furthest from everything already there, each with its twin; region `0` is
+    the heart, `1` and `2` the homes (side 0's and side 1's), and `twinOf(r)` pairs the rest (3 with 4, …);
+  - every tile goes to the nearest middle, by a ruler bent with slow noise (the noise less itself turned, so a
+    border is its twin's turned); a tile that touches another region is wall: a range of mountains, or a river
+    for about three borders in ten (the same for a border and its twin), and ranges are thickened here and there;
+  - a way is cut straight through a border where it is two regions' and nobody else's (`cutAt`): a pass or a
+    bridge, with the den on the first tile of it (`RealmMap.ways`: the two regions and the den's place). Never
+    from a home to the heart or to the other home. Enough ways are kept to join everything and four in ten
+    more, a home keeping two ways out if it has them (`joined`);
+  - **rings**: a home is 0, the regions one way from a home are the marches (1), the heart is 3 and the rest
+    are the deeps (2) (`RING`, `RegionDef.ring`; `side` is the nearer home's, or -1). A way is held by the
+    deeper of the two regions it joins (`GATE_GUARDS`: rows 3 and 4 of `GUARDS` out of a home, 6 and 7 into the
+    deeps, 8 and 9 into the heart), and a way between the two rulers' ends of the country as the deeps are at
+    the least. What a region holds is a list by ring (`HOME`, `MARCH`, `DEEP`, `HEART`): a home has a mine
+    nobody holds within seven tiles of its town, crystal behind row 3, a lookout, two graves, two shrines and
+    a well; the heart has the Tomb of Kings on the middle tile behind row 10. `GUARDS` rows 7 to 10 are new
+    (rows are only ever added at the end). No more graves are dug than there are things to bury (`GRAVES`):
+    one over is a chest;
+  - roads run from each region's middle (`hub`) to each of its ways, straight with a bend where the ground
+    allows and round whatever is in the way where it does not (`roadIn`); woods, rough ground, lakes and crags
+    go in last and close nothing; snow is the north and heath the south, a region at a time (`biome`, looks only);
+  - **and it is proved before it is handed over** (the end of `draft`): every place can be reached from the
+    first town, and with the dens standing a flood from any region's middle stays in that region. A draft that
+    fails, or whose home is under 420 open tiles, is drawn again with the dice thrown once more: of 400 large
+    and 200 huge countries the lab drew, 1.02 drafts each and never more than two (17 and 30 ms).
+  `src/realm/gen.test.ts` holds all of it for eight countries, and pins the checksum of two: they change only
+  when the way countries are made does, which is to be said out loud (the browser tests' games change with it).
+- **A realm in a country carries the country with it** (`SavedRealm.land`, `packMap`/`unpackMap` in `save.ts`:
+  a character a tile for ground, biome and region; about 100 KB): a later build that makes countries
+  differently still picks the realm up. A map drawn by hand is still drawn again from its id (`mapOf`).
+- **Wild things grow more slowly after the sixth week** (`guardGrowthAt`: twelve in the hundred through week
+  seven, then 84 over the week's number, never under three: four times what they began as by week twenty,
+  where twelve for ever made it nearly nine, more than one town raises). Greywater's games are the same to the checksum
+  up to day 49.
+- **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
+  - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
+    (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
+    before, and a morning of thinking in a large country went from 670 ms for the two rivals to 60;
+  - `fought` remembers the last 400 fights by who was seated (`FOUGHT`): a battle has no dice, so its seed
+    changes nothing, which a test holds it to;
+  - `looks` (generated countries only): the nearest edge of what it knows is an errand like any other, worth
+    half as much again in its own home, and when it goes looking it uses the day: up to three more stops, each
+    beyond what the last one will have shown (`then`, the first time the rival uses stops);
+  - `held`: a place wild things hold is never ground to go and look from (the nearest unseen ground was often
+    the far side of a den, and it walked into one held by twice what it led).
+  **Known, measured, and next:** it leaves chests behind it once its one leader has moved on; it cannot spend
+  what it earns (76,000 gold unspent at day 140: a week's creatures are all there is to buy, which gate 2's
+  town tree changes); two Normals in a large country mirror each other into a standoff in the heart; and it
+  still remembers nothing between mornings. `docs/BALANCE.md` has the leagues.
+- **In the app**:
+  - the ground is painted **a piece at a time** (`paintGround(map, tx0, ty0, tw, th)`, `CHUNK` 16 tiles;
+    `GroundSheet` in `paint.ts`): a huge country would be one sheet of 26 million pixels, more than a phone
+    allows. Every tile throws dice of its own for every coat of paint (`dice(tx, ty, coat)`), so a piece is the
+    same picture whatever is painted round it and the joins do not show; a piece is painted when it comes into
+    view (one a frame; all of them on the first frame), the ring just out of view in idle frames, and the
+    longest unseen are let go beyond what is in view, its ring and a few more. Pieces are laid on whole device
+    pixels. Greywater is painted the same way. `window.__realmView.sheet` says whether anything in view is
+    still `wanting`;
+  - a bridge lies the way its road runs; a peak just south of a pass is a low one (`propsOf`), or it hides the
+    road and whoever holds it;
+  - **the small map** (`smallmap.tsx`, the map button beside the menu's): the whole country as far as you have
+    seen it, a dot a tile, with the names of regions found, towns, flagged mines, dens that stand (black
+    diamonds), heroes, and what the screen shows; a tap goes there. It says how many regions are found and
+    which the screen is looking at;
+  - **the menu** is two steps: "A new realm" opens a sheet with your people, the country (`LANDS`: Greywater
+    Vale, a large country, a huge country; `foothold.realm.country`, a large one to begin with) and the rival
+    (`foothold.realm.level`), and Begin. The kept realm's button names its country. "Look over a map" looks
+    over a country of the size last chosen;
+  - links: `&country=L` or `&country=H` (with `realm=look` too); without it a link is Greywater Vale, which
+    the older touch tests rely on. `playRealm(seed, days, la, lb, peoples, land)` plays in a country.
+- Player-facing words: a country (Greywater Vale, a large country, a huge country); a region, by its name; your
+  home country, the marches, the deeps, the heart of the realm; a way that wild things hold (a pass, a gap, a
+  bridge); the map (the small one); the Tomb of Kings.
+- Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
+  (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
+  the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`).
+
 ## The battlefield (`src/sim`)
 
 - `src/sim` is pure and deterministic: no DOM, no `Date`, no `Math.random`, no floating-point results kept in
@@ -399,14 +493,16 @@ stack up waiting for him.
 ## Checks before a build goes to Kyle
 
 `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e` (**build before e2e: the suite
-serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (a minute and a half each: twelve
-games between Normal and Easy were too few to see a change of a few games in a hundred), and, when anything a
+serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (forty seconds each since the rival
+stopped fighting every battle it knew of every morning: twelve games between Normal and Easy were too few to
+see a change of a few games in a hundred), `36 1 0 --country=L` and `24 1 0 --country=H` when anything a
+country or the rival in one is made of has changed (three minutes each), and, when anything a
 people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=knight,dino` and the same for each
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-seven seconds and the touch tests about six minutes. Look at the screen, too: start the dev
+eight seconds and the touch tests about ten minutes (72 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
-into `docs/BALANCE.md` and the end of the design doc's Realm tab. Then confirm the deploy landed (the built
+into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the
 rules or the rival by a league run on the same seeds before and after, never by a handful of games.

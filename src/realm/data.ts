@@ -26,8 +26,15 @@ export const REALM = {
   /** A den cleared, by tier: gold and crystal. */
   denGold: [300, 600, 1200] as readonly number[],
   denCrystal: [0, 2, 4] as readonly number[],
-  /** Wild things grow by this many percent every week (and by one at least, a stack). */
+  /**
+   * Wild things grow by this many percent every week (and by one at least, a stack), for the first six weeks;
+   * after that by `guardSlow` over the number of the week that is beginning, and never by less than three: less
+   * every week. (At twelve in the hundred for ever they double every six weeks, and by the twentieth week of a
+   * long game, at nearly nine times what they were, nothing a town can raise would get past them; this way they
+   * are four times what they were by then.)
+   */
   guardGrowth: 12,
+  guardSlow: 84,
   /** Experience to go from level n to n + 1 is this times n; a hero's top level. */
   levelXp: 500,
   levelMax: 12,
@@ -51,6 +58,9 @@ export const REALM = {
   /** A battle is called off, with nobody the winner, after this many ticks. */
   fightTicks: 1800,
 } as const;
+
+/** How many percent wild things grow by as a week begins (the second week is the first they grow in). */
+export const guardGrowthAt = (week: number): number => Math.min(REALM.guardGrowth, Math.max(3, Math.trunc(REALM.guardSlow / week)));
 
 /** What a step onto each kind of ground costs; 0 where nothing walks. A step corner to corner costs 41% more. */
 export const STEP: readonly number[] = [150, 100, 225, 200, 0, 0, 100];
@@ -360,6 +370,11 @@ export const GUARDS: readonly (readonly Stack[])[] = [
   /* 4 */ [{ kind: K.Wolf, n: 10 }, { kind: K.Brigand, n: 8 }],
   /* 5 */ [{ kind: K.Ogre, n: 2 }, { kind: K.Goblin, n: 14 }],
   /* 6 */ [{ kind: K.Ogre, n: 4 }, { kind: K.Brigand, n: 12 }, { kind: K.Wolf, n: 8 }],
+  // What holds the deeps and the heart of a country made from a seed (M8). Rows are only ever added at the end.
+  /* 7 */ [{ kind: K.Ogre, n: 6 }, { kind: K.Brigand, n: 16 }, { kind: K.Wolf, n: 12 }],
+  /* 8 */ [{ kind: K.Ogre, n: 10 }, { kind: K.Goblin, n: 24 }, { kind: K.Brigand, n: 16 }],
+  /* 9 */ [{ kind: K.Ogre, n: 16 }, { kind: K.Brigand, n: 30 }, { kind: K.Wolf, n: 20 }],
+  /* 10 */ [{ kind: K.Ogre, n: 26 }, { kind: K.Brigand, n: 40 }, { kind: K.Wolf, n: 30 }],
 ];
 
 /** How many, in a word: what a scout would say from a distance. */

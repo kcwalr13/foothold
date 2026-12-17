@@ -7,7 +7,7 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, heroCard, people, rivalOf } from './data';
+import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, guardGrowthAt, heroCard, people, rivalOf } from './data';
 import { castOf, forecast, order, runDay } from './day';
 import { greywater } from './map';
 import { flood } from './path';
@@ -725,6 +725,41 @@ describe('fights and the rival', () => {
     for (const k of [0, 1]) {
       const left = survivors(again, k).reduce((s, st) => s + st.n, 0);
       expect(left).toBe(f.after[k]!.reduce((s, st) => s + st.n, 0) - (f.winner === k ? f.mended.reduce((s, st) => s + st.n, 0) : 0));
+    }
+  });
+  it('a fight is the same fight whatever its seed: a battle has no dice, so a fight fought once need not be fought again', () => {
+    const g = createRealm(7);
+    g.sides[0]!.seen.fill(1);
+    const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 1 && s.turn === 0)!;
+    order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+    let fight;
+    for (let d = 0; d < 8 && !fight; d++) fight = runDay(g).events.find((e) => e.t === 'fight');
+    if (!fight || fight.t !== 'fight') throw new Error('no fight');
+    const setup = fight.fight.setup;
+    // Staged with other seeds and stepped by hand (asking `fought` would only be told what it remembers).
+    const ends = [setup.seed, 1, 987654321].map((seed) => {
+      const b = stage({ ...setup, seed });
+      while (!ended(b, setup)) step(b);
+      return [b.tick, ended(b, setup)!.winner, survivors(b, 0), survivors(b, 1)];
+    });
+    expect(ends[1]).toEqual(ends[0]);
+    expect(ends[2]).toEqual(ends[0]);
+    // And what it remembers is its own to hand out: changing an answer does not change the next one.
+    const a = fought(setup);
+    a.after[0].length = 0;
+    a.parts[0].length = 0;
+    expect(fought({ ...setup, seed: 5 }).after[0].length).toBeGreaterThan(0);
+    expect(fought(setup).ticks).toBe(ends[0]![0]);
+  });
+  it('wild things grow more slowly after the sixth week, and never by less than three in the hundred', () => {
+    expect([2, 3, 7, 8, 9, 12, 14, 20, 28, 40].map(guardGrowthAt)).toEqual([12, 12, 12, 10, 9, 7, 6, 4, 3, 3]);
+    const g = createRealm(3);
+    const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 2)!, at = (): number => den.guards[0]!.n;
+    let n = at();
+    for (let week = 2; week <= 12; week++) {
+      while ((g.day - 1) / REALM.week + 1 < week) runDay(g);
+      n += Math.max(1, Math.trunc((n * guardGrowthAt(week)) / 100));
+      expect(at(), `week ${week}`).toBe(n);
     }
   });
   it('a hero that falls back keeps what it has left and is home the next morning', () => {

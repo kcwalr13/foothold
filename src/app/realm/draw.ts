@@ -10,7 +10,7 @@ import {
   paintPeak, paintRock, paintTown, paintTree, townLook, type Banner,
 } from './art';
 import type { RealmGame } from './game';
-import { PARCHMENT, paintGround, parchment } from './paint';
+import { GroundSheet, PARCHMENT, parchment } from './paint';
 
 /** Something that stands on the map and never moves: a tree, a peak, a rock. */
 interface Prop {
@@ -40,7 +40,13 @@ function propsOf(map: RealmMap): Prop[] {
       }
     } else if (g === GR.Mountain) {
       const v = Math.floor(r(1) * 3), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
-      out.push({ x: tx + 0.5 + (r(2) - 0.5) * 0.4, y: ty + 0.72 + (r(3) - 0.5) * 0.3, key: `peak${v}${look}`, half: 2.1, paint: (p) => paintPeak(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.86 + r(5) * 0.3 });
+      // A peak stands two tiles tall: one just south of a pass is a low one, or it hides the road and whoever holds it.
+      const way = (dy: number): boolean => [-1, 0, 1].some((dx) => {
+        const q = ty + dy < 0 || tx + dx < 0 || tx + dx >= w ? GR.Mountain : ground[(ty + dy) * w + tx + dx]!;
+        return q === GR.Road || q === GR.Bridge;
+      });
+      const low = way(-1) ? 0.5 : way(-2) ? 0.72 : 1;
+      out.push({ x: tx + 0.5 + (r(2) - 0.5) * 0.4, y: ty + 0.72 + (r(3) - 0.5) * 0.3, key: `peak${v}${look}`, half: 2.1, paint: (p) => paintPeak(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: (0.86 + r(5) * 0.3) * low });
     } else if (g === GR.Rough && r(6) < 0.8) {
       const v = Math.floor(r(7) * 3), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
       out.push({ x: tx + 0.3 + r(8) * 0.4, y: ty + 0.4 + r(9) * 0.4, key: `rock${v}${look}`, half: 0.7, paint: (p) => paintRock(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.9 + r(5) * 0.4 });
@@ -73,7 +79,8 @@ export class RealmRenderer {
   private readonly x: CanvasRenderingContext2D;
   private readonly toys = new ToyBox();
   private readonly pen: Pen;
-  private readonly sheet: HTMLCanvasElement;
+  /** The ground, in pieces (the tests ask it whether everything in view has been painted). */
+  readonly sheet: GroundSheet;
   private readonly props: Prop[];
   private readonly fog = document.createElement('canvas');
   private readonly dim = document.createElement('canvas');
@@ -89,7 +96,7 @@ export class RealmRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly m: RealmGame) {
     this.x = canvas.getContext('2d')!;
     this.pen = new Pen(this.x);
-    this.sheet = paintGround(m.g.map);
+    this.sheet = new GroundSheet(m.g.map);
     this.props = propsOf(m.g.map);
     this.paper = parchment();
     this.fog.width = this.dim.width = m.g.map.w;
@@ -509,7 +516,7 @@ export class RealmRenderer {
     const ox = this.sx(0), oy = this.sy(0);
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
-    x.drawImage(this.sheet, ox, oy, map.w * z, map.h * z);
+    this.sheet.draw(x, ox, oy, z, m.view.w, m.view.h, d);
     this.drawReach(ox, oy);
 
     // Everything that stands up, from the back of the picture to the front.

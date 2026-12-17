@@ -6,6 +6,7 @@ import { sfx } from '../sound';
 import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
+import { country } from '../../realm/gen';
 import { createRealm, heroAt, heroesAt, sightOf, siteAt } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
@@ -148,8 +149,9 @@ export class RealmGame {
   level = 1;
   whim = 0;
 
-  constructor(seed: number, look = false, from?: Realm, peoples?: readonly Faction[]) {
-    this.g = from ?? createRealm(seed, undefined, peoples);
+  /** `land` is the size of country to make from the seed ('L' or 'H'); without it, Greywater Vale. */
+  constructor(seed: number, look = false, from?: Realm, peoples?: readonly Faction[], land?: string) {
+    this.g = from ?? createRealm(seed, land ? country(land, seed) : undefined, peoples);
     this.look = look;
     this.whim = seed;
     const side = this.g.sides[this.me]!;

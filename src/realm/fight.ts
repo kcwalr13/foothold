@@ -62,8 +62,28 @@ export function ended(g: Game, setup: FightSetup): { winner: number; fled: boole
   return null;
 }
 
+/**
+ * Fights already fought, by who was seated: a battle has no dice (its seed changes nothing, which a test holds
+ * it to), so the same two seats are the same fight, and a ruler weighing its mornings asks about the same
+ * fights day after day. The newest few hundred are kept.
+ */
+const FOUGHT = new Map<string, Outcome>();
+const again = (o: Outcome): Outcome => ({
+  winner: o.winner, ticks: o.ticks, fled: o.fled, after: [copyArmy(o.after[0]), copyArmy(o.after[1])],
+  parts: [o.parts[0].map(copyArmy), o.parts[1].map(copyArmy)],
+});
+
 /** Fights a staged battle to its end. */
 export function fought(setup: FightSetup): Outcome {
+  const key = JSON.stringify(setup.seats), known = FOUGHT.get(key);
+  if (known) return again(known);
+  const out = fight(setup);
+  if (FOUGHT.size >= 400) FOUGHT.delete(FOUGHT.keys().next().value!);
+  FOUGHT.set(key, out);
+  return again(out);
+}
+
+function fight(setup: FightSetup): Outcome {
   const g = stage(setup);
   let end = ended(g, setup);
   while (!end) {

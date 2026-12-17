@@ -10,7 +10,7 @@ export function speck(x: number, y: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) % 1000;
 }
 
-class Draft {
+export class Draft {
   readonly ground: Uint8Array;
   readonly biome: Uint8Array;
   readonly sites: SiteDef[] = [];
@@ -59,17 +59,13 @@ class Draft {
   }
 
   /**
-   * A road through whole-number points: drawn on the ground a tile at a time, never corner to corner, in even
-   * steps so it runs as straight as tiles allow; and kept tile by tile for the painter (with its twin).
+   * The tiles of a way through whole-number points, a tile at a time and never corner to corner, in even steps so
+   * it runs as straight as tiles allow.
    */
-  road(pts: readonly (readonly [number, number])[]): void {
+  steps(pts: readonly (readonly [number, number])[]): [number, number][] {
     const seq: [number, number][] = [];
-    const put = (x: number, y: number) => {
-      if ([GR.Open, GR.Forest, GR.Rough].includes(this.at(x, y) as 0)) this.set(x, y, GR.Road);
-      seq.push([x, y]);
-    };
     let px = pts[0]![0], py = pts[0]![1];
-    put(px, py);
+    seq.push([px, py]);
     for (let i = 1; i < pts.length; i++) {
       const [tx, ty] = pts[i]!;
       const ax = Math.abs(tx - px), ay = Math.abs(ty - py), sx = Math.sign(tx - px), sy = Math.sign(ty - py);
@@ -83,11 +79,22 @@ class Draft {
           py += sy;
           iy++;
         }
-        put(px, py);
+        seq.push([px, py]);
       }
     }
+    return seq;
+  }
+
+  /** Lays a road along tiles that follow one another: on the ground, and kept tile by tile for the painter (with its twin). */
+  lay(seq: readonly (readonly [number, number])[]): void {
+    for (const [x, y] of seq) if ([GR.Open, GR.Forest, GR.Rough].includes(this.at(x, y) as 0)) this.set(x, y, GR.Road);
     this.roads.push(seq.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })));
     this.roads.push(seq.map(([x, y]) => ({ x: this.w - 1 - x + 0.5, y: this.h - 1 - y + 0.5 })));
+  }
+
+  /** A road through whole-number points (`steps`, laid). */
+  road(pts: readonly (readonly [number, number])[]): void {
+    this.lay(this.steps(pts));
   }
 
   /** A place and its twin. A place on the middle tile is its own twin and is put down once. */
@@ -203,7 +210,7 @@ export function greywater(): RealmMap {
     d.biome[y * w + x] = y + n <= 8 ? BIO.Snow : y + n >= 30 ? BIO.Heath : BIO.Meadow;
   }
   return {
-    id: 'greywater', name: 'Greywater Vale', w, h, ground: d.ground, biome: d.biome, sites: d.sites, roads: d.roads,
+    id: 'greywater', name: 'Greywater Vale', w, h, ground: d.ground, biome: d.biome, sites: d.sites, roads: d.roads, regions: [], region: new Uint8Array(0), ways: [],
     labels: [
       { text: 'The Greywater', x: 31.2, y: 13.4, size: 0.5, rot: 1.36 },
       { text: 'Frostmarch', x: 11, y: 6.2, size: 0.8, rot: -0.05 },

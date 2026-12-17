@@ -75,10 +75,12 @@ export interface BotLevel {
    * could turn away, its leader meets that hero if the fight looks good, and otherwise comes home and stays.
    */
   guards: boolean;
+  /** What a day spent looking at ground it has not seen is worth to it, in a country of regions (a mine is 900). */
+  looks: number;
 }
 export const BOT_LEVELS: readonly BotLevel[] = [
-  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, builds: { dino: BUILD_SAURIAN_EASY }, second: 0, digs: false, guards: false },
-  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, builds: { dino: BUILD_SAURIAN, green: BUILD_DWARF }, second: 0, digs: true, guards: true },
+  { dare: 0, buildEvery: 2, rest: 3, campaign: 29, build: BUILD_EASY, builds: { dino: BUILD_SAURIAN_EASY }, second: 0, digs: false, guards: false, looks: 200 },
+  { dare: 1, buildEvery: 1, rest: 0, campaign: 15, build: BUILD, builds: { dino: BUILD_SAURIAN, green: BUILD_DWARF }, second: 0, digs: true, guards: true, looks: 300 },
 ];
 
 /** Every order the opponent gives goes through here, so that `dawnOrders` can write them down. */
@@ -163,7 +165,8 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
     const goal = choose(g, h, i === 0, L, known, inSight, taken, whim);
     if (goal) {
       taken.add(goal.y * w + goal.x);
-      if (h.gx !== goal.x || h.gy !== goal.y) order(g, { t: 'go', p, hero: h.id, x: goal.x, y: goal.y });
+      if (h.gx !== goal.x || h.gy !== goal.y || goal.then || h.then.length > 0) order(g, { t: 'go', p, hero: h.id, x: goal.x, y: goal.y });
+      for (const q of goal.then ?? []) order(g, { t: 'then', p, hero: h.id, x: q.x, y: q.y });
       // With somewhere to go, a Tailwind, if it knows one and would still have the mana for the spell it has ready.
       const wind = h.spells.find((i) => SPELLS[i]!.march), held = SPELLS[h.ready]?.cost ?? 0;
       if (wind !== undefined && h.mana >= SPELLS[wind]!.cost + held) order(g, { t: 'cast', p, hero: h.id, spell: wind });
@@ -214,7 +217,7 @@ function waiting(g: Realm, p: number, t: Town, h: Hero): number {
 /** Where a hero should be going: the place worth the most for the days it takes, among those it can take. */
 function choose(
   g: Realm, h: Hero, leader: boolean, L: BotLevel, known: (s: Site) => boolean, inSight: (x: number, y: number) => boolean, taken: ReadonlySet<number>, whim: number,
-): { x: number; y: number } | null {
+): { x: number; y: number; then?: { x: number; y: number }[] } | null {
   const p = h.owner, { w, h: mh } = g.map, side = g.sides[p]!;
   // It reckons only with roads it knows for certain; the fog is for looking into, not for counting on.
   const f = flood(g, p, h.x, h.y, 1 << 30, -1, true);
@@ -226,29 +229,47 @@ function choose(
   const mine = worthOf(h.army);
   // (A side knows when it has beaten a hero: it was there.)
   const foeDown = g.heroes.some((o) => o.owner !== p) && g.heroes.every((o) => o.owner === p || o.down > 0);
-  let best: { x: number; y: number } | null = null, bestScore = 0;
+  // Everything it might do is put forward first, with what it would be worth if any fight there went well;
+  // then the best is found, working out a battle only for what could still be the best. (Fighting every battle
+  // it knew of, every morning, was most of a morning's thinking, and in a big country far too much of it.)
+  const offers: { x: number; y: number; value: number; fight: boolean; top: number }[] = [];
+  const stuck = (x: number, y: number, v: number, d: number): number => {
+    // Keep to what it is already doing unless something is clearly better; and a little by its own taste.
+    const taste = whim === 0 ? 100 : 90 + (speck(x, y, whim) % 21);
+    return Math.trunc(((x === h.gx && y === h.gy ? 130 : 100) * v * taste) / (d * 100));
+  };
   const offerUp = (x: number, y: number, value: number, fight: boolean) => {
     const d = days(x, y);
     if (d < 0 || value <= 0 || taken.has(y * w + x)) return;
-    let v = value;
-    if (fight) {
-      const fc = forecast(g, h, x, y);
+    offers.push({ x, y, value, fight, top: stuck(x, y, value, d) });
+  };
+  /** What an offer is worth once any fight there has been looked at: 0 for one it will not take. */
+  const weigh = (o: { x: number; y: number; value: number; fight: boolean }): number => {
+    let v = o.value;
+    if (o.fight) {
+      const fc = forecast(g, h, o.x, o.y);
       if (fc) {
         if (!fc.known) {
           // A town it can't see into: it goes only when it is far stronger than a town is likely to be by now,
           // or when it has just beaten the hero that would have defended it.
-          if (mine < (foeDown ? 300 + 40 * g.day : 600 + 120 * g.day)) return;
-        } else if (fc.verdict > L.dare) return;
+          if (mine < (foeDown ? 300 + 40 * g.day : 600 + 120 * g.day)) return 0;
+        } else if (fc.verdict > L.dare) return 0;
         else v = Math.trunc((v * (fc.verdict === 0 ? 100 : fc.verdict === 1 ? 70 : 35)) / 100);
       }
     }
-    // Keep to what it is already doing unless something is clearly better; and a little by its own taste.
-    const taste = whim === 0 ? 100 : 90 + (speck(x, y, whim) % 21);
-    const score = Math.trunc(((x === h.gx && y === h.gy ? 130 : 100) * v * taste) / (d * 100));
-    if (score > bestScore) {
-      bestScore = score;
-      best = { x, y };
+    return stuck(o.x, o.y, v, days(o.x, o.y));
+  };
+  /** The best of what was put forward: the most it is worth, and of equals the first put forward. */
+  const pick = (): { x: number; y: number } | null => {
+    const order = offers.map((_, i) => i).sort((a, b) => offers[b]!.top - offers[a]!.top || a - b);
+    let best = -1, bestScore = 0;
+    for (const i of order) {
+      const o = offers[i]!;
+      if (o.top < bestScore || (o.top === bestScore && best >= 0 && i > best)) break;
+      const score = weigh(o);
+      if (score > bestScore || (score === bestScore && score > 0 && i < best)) [best, bestScore] = [i, score];
     }
+    return best < 0 ? null : { x: offers[best]!.x, y: offers[best]!.y };
   };
   for (const s of g.sites) {
     if (s.gone || !known(s) || (s.x === h.x && s.y === h.y)) continue;
@@ -313,11 +334,16 @@ function choose(
   const campaign = leader && home !== undefined && (g.day >= L.campaign || foeDown);
   const fx = home ? w - 1 - g.sites[home.site]!.x : 0, fy = home ? mh - 1 - g.sites[home.site]!.y : 0;
   const n = w * mh;
+  // Ground that wild things hold is not ground to go and look from: to arrive there is to fight them. (In a
+  // country of regions the nearest ground it had not seen past was, often enough, the far side of a den, and
+  // it walked into one held by twice what it led.)
+  const held = new Set<number>();
+  for (const s of g.sites) if (!s.gone && s.guards.length > 0 && known(s)) held.add(s.y * w + s.x);
   if (campaign && side.seen[fy * w + fx] === 0) {
     let toward: { x: number; y: number } | null = null, least = 1 << 30;
     for (let k = 0; k < n; k++) {
       const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
-      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1 || f.cost[i]! <= 0) continue;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1 || f.cost[i]! <= 0 || held.has(i)) continue;
       if (side.seen[i + 1] === 1 && side.seen[i - 1] === 1 && side.seen[i + w] === 1 && side.seen[i - w] === 1) continue;
       const d = (x - fx) * (x - fx) + (y - fy) * (y - fy);
       if (d < least) {
@@ -328,20 +354,63 @@ function choose(
     // Worth more than most errands, and more still with the way open.
     if (toward) offerUp(toward.x, toward.y, foeDown ? 5000 : 1500, false);
   }
-  if (best) return best;
-  // Nothing to take: look for the nearest edge of the map it knows.
-  // (Looked for from its own end of the map, so the far side's choice is the near side's turned.)
+  // The nearest edge of the map it knows. (Looked for from its own end of the map, so the far side's choice is
+  // the near side's turned.)
   let edge: { x: number; y: number } | null = null, edgeCost = 1 << 30;
   for (let k = 0; k < n; k++) {
     const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
     if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1) continue;
     const c = f.cost[i]!;
-    if (c <= 0 || c >= edgeCost || taken.has(i)) continue;
+    if (c <= 0 || c >= edgeCost || taken.has(i) || held.has(i)) continue;
     if (side.seen[i + 1] === 0 || side.seen[i - 1] === 0 || side.seen[i + w] === 0 || side.seen[i - w] === 0) {
       edge = { x, y };
       edgeCost = c;
     }
   }
+  // In a country of regions there is always more to find than it has found: looking is an errand like any
+  // other, and not only what is left when there is nothing to take. (Without it a ruler took what it happened
+  // to walk past, and at day 60 had one mine of the four in its own region.) Its own home comes first: the
+  // nearest edge of what it knows of that is worth half as much again as any other. And a day's looking is a
+  // day's march: from the first edge it goes on to the next that the first will not already have shown it.
+  const home0 = townsOf(g, p)[0], homeAt = home0 ? g.map.region[g.sites[home0.site]!.y * w + g.sites[home0.site]!.x] : -1;
+  const frontier = (cost: Int32Array, clear: (i: number) => boolean, mine: boolean): { x: number; y: number } | null => {
+    let at: { x: number; y: number } | null = null, least = 1 << 30;
+    for (let k = 0; k < n; k++) {
+      const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1) continue;
+      const c = cost[i]!;
+      if (c <= 0 || c >= least || taken.has(i) || held.has(i) || !clear(i) || (mine && g.map.region[i] !== homeAt)) continue;
+      if (side.seen[i + 1] === 0 || side.seen[i - 1] === 0 || side.seen[i + w] === 0 || side.seen[i - w] === 0) {
+        at = { x, y };
+        least = c;
+      }
+    }
+    return at;
+  };
+  const looks: { x: number; y: number }[] = [];
+  if (g.map.regions.length > 0) {
+    const near = frontier(f.cost, () => true, true) ?? edge;
+    if (near) {
+      looks.push(near);
+      offerUp(near.x, near.y, g.map.region[near.y * w + near.x] === homeAt ? Math.trunc((L.looks * 3) / 2) : L.looks, false);
+    }
+  }
+  const best = pick();
+  if (best && looks[0] && best.x === looks[0].x && best.y === looks[0].y) {
+    // Going to look: as far as the day goes. Each stop is beyond what the last one sees.
+    const reach = REALM.heroSight + 2;
+    let spent = f.cost[best.y * w + best.x]!;
+    for (let k = 0; k < 3 && spent < h.mp; k++) {
+      const from = looks[looks.length - 1]!, f2 = flood(g, p, from.x, from.y, 1 << 30, -1, true);
+      const next = frontier(f2.cost, (i) => looks.every((q) => Math.max(Math.abs((i % w) - q.x), Math.abs(Math.floor(i / w) - q.y)) > reach), false);
+      if (!next) break;
+      spent += f2.cost[next.y * w + next.x]!;
+      looks.push(next);
+    }
+    return { ...best, then: looks.slice(1) };
+  }
+  if (best) return best;
+  // Nothing to take: look.
   return edge;
 }
 

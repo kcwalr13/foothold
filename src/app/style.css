@@ -57,7 +57,13 @@ button:disabled { opacity: 0.45; }
 .peoples .chip { flex: 1; font: italic 700 16px Georgia, 'Times New Roman', serif; }
 .lvlnote { margin: -2px 0 0; font-size: 11.5px; opacity: 0.75; text-align: center; }
 .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.menu .resume { margin-bottom: 10px; font-weight: 600; }
+.menu .resume { margin-bottom: 2px; font-weight: 600; }
+.chip.big.wide { flex: none; }
+.chip.begin { height: 52px; font: italic 700 18px Georgia, 'Times New Roman', serif; background: linear-gradient(#ffe38a, #f0b93a); }
+.card.setup { gap: 7px; }
+.card.setup h1 { font-size: 30px; letter-spacing: 4px; }
+.card.setup h1::after { margin-top: 4px; }
+.card.setup .pair { margin-top: 2px; align-items: center; }
 .menu .note { margin: 0 0 8px; font-size: 13px; font-weight: 500; line-height: 1.3; color: #8a3b1e; }
 .how { margin: 0; padding-left: 18px; text-align: left; font-weight: 500; font-size: 12.5px; line-height: 1.35; }
 .build { margin: 0; font-size: 11px; opacity: 0.6; font-weight: 500; }
@@ -72,11 +78,10 @@ button:disabled { opacity: 0.45; }
 }
 
 /* ---------- short screens ---------- */
-/* A short screen with a realm to go on with: the title gives way to the buttons, so none is below the fold. */
+/* A short screen: the title gives way to the buttons, so none is below the fold. */
 @media (max-height: 400px) {
   .card h1 { font-size: 36px; }
-  .card:has(.resume) .tag { display: none; }
-  .menu .resume { margin-bottom: 2px; }
+  .card.setup h1 { display: none; }
 }
 @media (max-height: 352px) {
   .card h1 { font-size: 34px; }
