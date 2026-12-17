@@ -26,6 +26,18 @@ async function tapTile(p: Page, tx: number, ty: number) {
   await p.locator('.realm canvas').tap({ position: at });
 }
 /** Lets the day run to its dusk, quickly, answering any battle on the way. */
+/** Waits until a watched battle is `tick` ticks in and slows it to a crawl there, so that a slow machine cannot
+ *  let it end by itself while the test is still looking at it (the Skip button would be gone, and the tap wait
+ *  for ever: it happened once on GitHub, in the build of Dec 17). Skip steps the fight to its end whatever the pace. */
+async function holdBattle(p: Page, tick: number) {
+  await p.waitForFunction((t) => {
+    const b = (window as Any).__battle;
+    if (!b || b.g.tick <= t) return false;
+    b.speed = 0.01;
+    return true;
+  }, tick);
+}
+
 async function dusk(p: Page) {
   await ask(p, '(m) => { m.speed.value = 30; }');
   for (let i = 0; i < 60; i++) {
@@ -83,10 +95,10 @@ test('the Realm: a fight is fought for what wild things guard, and a chest is go
     if (await p.getByRole('dialog', { name: 'The battle' }).count()) {
       // The battle fights itself on the screen: both sides are counted above it, and it can be hurried or skipped.
       const battle = p.getByRole('dialog', { name: 'The battle' });
+      await holdBattle(p, 8);
       await expect(battle.locator('.r-bside.s0')).toContainText('Sir Aldric');
       await expect(battle.locator('.r-bside.s1')).toContainText('Wild things');
       await noSmallButtons(p);
-      await p.waitForFunction(() => (window as Any).__battle.g.tick > 8);
       await p.screenshot({ path: info.outputPath('realm-battle.png') });
       await battle.getByRole('button', { name: 'Skip to the end' }).tap();
       await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
@@ -477,7 +489,7 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   const battle = p.getByRole('dialog', { name: 'The battle' });
   await expect(battle.locator('.r-bside.s0')).toContainText('Ssarak');
-  await p.waitForFunction(() => (window as Any).__battle.g.tick > 12);
+  await holdBattle(p, 12);
   await p.screenshot({ path: info.outputPath('saurian-battle.png') });
   await battle.getByRole('button', { name: 'Skip to the end' }).tap();
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
@@ -569,7 +581,7 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   const battle = p.getByRole('dialog', { name: 'The battle' });
   await expect(battle.locator('.r-bside.s0')).toContainText('Dorrin Hammerfell');
-  await p.waitForFunction(() => (window as Any).__battle.g.tick > 30);
+  await holdBattle(p, 30);
   await p.screenshot({ path: info.outputPath('dwarf-battle.png') });
   await battle.getByRole('button', { name: 'Skip to the end' }).tap();
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
