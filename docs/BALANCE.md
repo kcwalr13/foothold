@@ -1,4 +1,99 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 3: the rival remembers (Dec 17)
+# Balance report: M8 · The Deep Realm, gate 1, build 4: lairs and bands (Dec 17)
+
+"A world that pushes back": until now the wild grew and waited. Now most regions beyond a ruler's home have a
+**lair**, and while a lair stands a **band** comes out of it.
+
+## The rules
+
+- A lair is a place like any other held by wild things. Its **crossroads** is the middle of its region,
+  where the roads meet: nothing at all until a band sits there.
+- On the first morning of the third week (day 15), and after that ten days after its last band was broken or
+  settled, a lair sends a band to its crossroads: its row of `GUARDS` as the weeks have grown it (125 in the
+  hundred in week three, 250 in week ten, 410 by week twenty). Whoever has seen the crossroads sees the band, and its card.
+- When a mine in that region flies anybody's flag and nobody watches it (no hero of that side on it or within
+  two tiles at dusk), the band **marks** it: the mine's ruler is told, and the mine's card and the band's say
+  how long. Three days later, if there is still such a mine, the band takes the nearest: the flag is down, and
+  the band holds the mine as its guards.
+- Three answers: break the band at the crossroads (it pays 200 gold in the marches, 400 in the deeps, and the
+  lair sends the next in ten days); stand a hero by the mine; or clear the lair (700 gold and 1 crystal, or
+  1,400 and 3), which ends its bands.
+- Homes have no lairs, and nor has the heart. Greywater Vale has none: its games are the same to the checksum.
+
+**Bands do not walk the map.** The design says they "roam their region … sit on a road, and you can see them
+coming". Here a band comes out to the crossroads in the night and strikes from there three days after it
+marks a mine: it sits on the road, and it is seen coming, but it is not a thing that moves a tile at a time.
+A walking band is a third kind of thing on the map beside places and heroes (its own paths, its own
+playback, its own fights on the road), and this does the same work with what was there. It is on the list of
+questions for the gate.
+
+## The numbers
+
+Six lairs, three for the marches and three for the deeps, each with the band that comes out of it; against a
+led host of each people of the row's worth and of half as much again (`npx tsx lab/_wild.ts --rows`: what the
+host has left, in brackets what the wild things had left when the host lost):
+
+| Row | Who | Worth | Castle | ×1.5 | Saurians | ×1.5 | Dwarves | ×1.5 | |
+|---|---|---|---|---|---|---|---|---|---|
+| 27 | 10 Wolves, 6 Goblins | 630 | 80 | 100 | 73 | 80 | 0 | 89 | a band, the marches |
+| 28 | 8 Brigands, 8 Goblins | 640 | 90 | 100 | 73 | 85 | 70 | 100 | a band, the marches |
+| 29 | 5 Harpies | 575 | 64 | 100 | 76 | 68 | 58 | 82 | a band, the marches |
+| 30 | 20 Wolves, 10 Goblins | 1,200 | 68 | 96 | 70 | 96 | 0 | 94 | the Wolves' lair |
+| 31 | 16 Brigands, 12 Goblins | 1,160 | 79 | 89 | 71 | 83 | 62 | 94 | the Brigands' lair |
+| 32 | 10 Harpies | 1,150 | 65 | 92 | 58 | 73 | 51 | 87 | the Harpies' lair |
+| 33 | 3 Ogres, 12 Goblins | 1,260 | 73 | 90 | 50 | 63 | 76 | 89 | a band, the deeps |
+| 34 | 2 Trolls, 6 Giant Spiders | 1,360 | 86 | 93 | 75 | 76 | 82 | 93 | a band, the deeps |
+| 35 | 16 Wraiths | 1,280 | 84 | 100 | 27 | 59 | 88 | 95 | a band, the deeps |
+| 36 | 6 Ogres, 20 Goblins | 2,400 | 70 | 85 | (50) | 77 | 62 | 84 | the Ogres' lair |
+| 37 | 4 Trolls, 10 Giant Spiders | 2,600 | 95 | 93 | 74 | 86 | 72 | 86 | the Trolls' lair |
+| 38 | 24 Wraiths, 20 Skeletons | 2,620 | 51 | 87 | 62 | 81 | 48 | 94 | the Wraiths' lair |
+
+They sit in the band of the other rows of their rings. A band is about half its lair, so breaking bands is
+the cheap answer and clearing the lair the lasting one.
+
+A band comes out at its row times the weeks' growth, to the hundredth (`grownBy`), not by growing the row a
+week at a time: that way three Ogres became seventeen by week fifteen, because lesser wild things gain one a
+week at the least. (The old rows still grow so: two Ogres at a march mine are twenty-one by week twenty,
+where their share would be eight. That is how Greywater's games have always been, and is left alone here; it
+is on the list.)
+
+In 60 large and 30 huge countries: 6.8 lairs in a large one (of 10 regions of the marches and the deeps: a
+lair is the last thing put down, and a full region has none) and 14.8 in a huge one; 1.13 and 1.03 drafts
+each, two at most. The two pinned countries' checksums changed, as they do whenever a list does.
+
+## What happens in a game
+
+Normal against Easy in 24 large countries, 107 days a game: 158 lairs, of which the rulers cleared 77; 212
+bands came out, 61 were broken at the crossroads, and 67 mines were taken back (37 of Normal's, 30 of
+Easy's): under three a game. With rivals that did nothing about bands (the first run) it was ten a game.
+
+The rival: a band at a crossroads and a lair are errands like any other (the leader's), worth more where it
+holds a mine in that region. Worth nothing unless it holds a mine there was no better (50 won of 72 either
+way, 12 lost for 9), and nor was worth more wherever there is any mine it knows of (50, 8 lost).
+
+| Large countries, 72 games (seeds 100 to 171) | Normal | Easy | unfinished at day 140 | days a game |
+|---|---|---|---|---|
+| Build 3 | 57 | 7 | 8 | 98 |
+| **Build 4, with lairs and bands** | **50** | **9** | **13** | **101** |
+
+| Huge countries, 24 games | Normal | Easy | unfinished at day 200 | days a game |
+|---|---|---|---|---|
+| Build 3 | 15 | 3 | 6 | 149 |
+| **Build 4** | **16** | **2** | **6** | **148** |
+
+Over the 96 games 66 won, 11 lost and 19 unfinished, where build 3 had 72, 10 and 14. As with the new wild
+things, a world that costs the ruler who ventures costs Normal more than Easy, and here it shows as games
+not finished rather than games lost: its one leader has lairs to see to. A second hero to stand by a mine or
+break a band is the natural answer and the rival does not lead one; that is gate 4's rival again.
+
+Both ends of a country are treated alike: two rivals of one mind play mirror images of each other for forty
+days, through the bands' coming out and the first mines marked and taken, and every place stands as its twin
+does (a test holds it).
+
+Checks: 83 unit tests (one new, on everything above; the country mirror test now runs forty days and
+compares every place with its twin) and the touch tests on three screens, with a new one that reads the
+band's card and the marked mine's, and has a hero break the band.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 3: the rival remembers (Dec 17)
 
 Build 2's leagues ended on one finding: every game a Normal rival loses to an Easy one in a country, it
 loses by leaving its town to a host it did not keep track of. This build is the first answer to it, and was

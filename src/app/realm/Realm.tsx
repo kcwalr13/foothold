@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
 import { ARTIFACTS, REALM, SKILL_SAYS, SPELLS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
-import { buildBlock, castOf, hireBlock, lyingAt, teachesAt, type Forecast } from '../../realm/day';
+import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, lyingAt, teachesAt, type Forecast } from '../../realm/day';
 import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, unhired } from '../../realm/state';
-import { ST, type DayEvent, type FightReport, type Hero, type Site, type Stack } from '../../realm/types';
+import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K, type Faction } from '../../sim/types';
@@ -200,7 +200,25 @@ const SITE_WORDS: Record<number, string> = {
   [ST.Barrow]: 'An old grave. What lies in it is for the hero who gets to it',
   [ST.Shrine]: 'A shrine. Any hero who comes here learns its spell, if it has room for one more',
   [ST.Well]: 'A well. A hero who drinks here has its mana whole again',
+  [ST.Lair]: 'A lair. While it stands, a band comes out of it every week or two to the crossroads of this country',
+  [ST.Camp]: 'A band out of its lair, at the crossroads',
 };
+
+/** What a band at a crossroads is about, and what a mine has coming: a line for the card, or nothing. */
+function bandLine(g: Realm, s: Site, me: number): string {
+  const days = (camp: Site): number => Math.max(1, REALM.bandWaits - (g.day - (camp.at ?? g.day)));
+  const say = (n: number): string => (n === 1 ? 'tonight' : `in ${n} days`);
+  if (s.kind === ST.Camp) {
+    const mark = bandsMark(g, s);
+    if (!mark || (s.at ?? -1) < 0) return 'It waits for a mine in this country that flies a flag and that nobody watches';
+    return `It has marked ${mark.name}${mark.owner === me ? ', which is yours' : ''}, and takes it ${say(days(s))} unless a hero stands by the mine or the band is broken`;
+  }
+  if ((s.kind === ST.Gold || s.kind === ST.Crystal) && s.owner >= 0) {
+    const camp = crossroadsOf(g, s);
+    if (camp && !camp.gone && (camp.at ?? -1) >= 0 && bandsMark(g, camp) === s) return `The band at ${camp.name} has marked it, and takes it ${say(days(camp))}. A hero standing by keeps it; so does breaking the band`;
+  }
+  return '';
+}
 
 const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
 
@@ -234,6 +252,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   const owner = s.owner === m.me ? 'Yours' : s.owner >= 0 ? "The rival's" : '';
   // A town is of the people who built it, whoever holds it: theirs are the creatures it recruits.
   const builders = s.kind === ST.Town ? people(m.g.towns.find((q) => q.site === s.id)?.people ?? 'knight').name : '';
+  const band = m.phase.value === 'morning' && m.g.map.regions.length > 0 ? bandLine(m.g, s, m.me) : '';
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
@@ -241,6 +260,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
+      {band && <span class="r-band">{band}.</span>}
       {stop?.fight && <FightLines m={m} f={stop.fight} foe={s.owner} />}
       {pv && stop && <span class="r-eta">{eta(pv, stop)}</span>}
     </div>
@@ -712,6 +732,12 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
     if (o.owner === m.me || o.down || side.vis[o.y * g.map.w + o.x] === 0) continue;
     const t = g.sites.find((s) => s.kind === ST.Town && s.owner === m.me && Math.hypot(s.x - o.x, s.y - o.y) <= 22);
     if (t) near = `${m.name(o)}, the rival's hero, is in sight, within two days of ${t.name}.`;
+  }
+  // And when a band has marked a mine of yours.
+  if (!near && g.map.regions.length > 0) for (const c of g.sites) {
+    if (c.kind !== ST.Camp || c.gone || (c.at ?? -1) < 0) continue;
+    const mark = bandsMark(g, c);
+    if (mark && mark.owner === m.me) near = `The band at ${c.name} has marked ${mark.name}. ${bandLine(g, mark, m.me).replace(/^.*?, and takes it/, 'It takes it')}.`;
   }
   // A word of advice on the first mornings of a first realm: one thing at a time, and gone once it has been done.
   let tip = '';

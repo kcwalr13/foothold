@@ -7,13 +7,13 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, guardGrowthAt, growGuards, heroCard, people, rivalOf } from './data';
-import { castOf, forecast, order, runDay } from './day';
+import { ARTIFACTS, GUARDS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, bandOf, classOf, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { bandsMark, castOf, forecast, lairOf, order, runDay } from './day';
 import { country } from './gen';
 import { greywater } from './map';
 import { flood } from './path';
 import { cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
-import { GR, ST, type FightSeat, type Hero, type Realm, type Stack } from './types';
+import { GR, ST, type DayEvent, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
 
@@ -1045,6 +1045,106 @@ describe('fights and the rival', () => {
     expect(goes(stale.g)).toEqual(goes(free.g));
     // An Easy rival keeps no such watch, and on Greywater Vale nobody does (its games are as they were).
     expect(dawnOrders(near.g, 1, 0, 0).filter((o) => o.t === 'go').map((o) => (o.t === 'go' ? [o.x, o.y] : []))).not.toEqual([[near.home.x, near.home.y]]);
+  });
+  it('bands: out of a lair to the crossroads, a mine marked and three days later taken back, unless it is watched or the band broken', () => {
+    const scene = () => {
+      const g = createRealm(7, country('L', 7)), w = g.map.w, reg = (s: { x: number; y: number }) => g.map.region[s.y * w + s.x]!;
+      const lair = g.sites.find((s) => s.kind === ST.Lair)!, camp = lairOf(g, lair)!;
+      const mine = g.sites.find((s) => (s.kind === ST.Gold || s.kind === ST.Crystal) && reg(s) === reg(lair))!;
+      // Both heroes are kept out of the way; nobody gives an order.
+      const days = (n: number): DayEvent[] => {
+        const all: DayEvent[] = [];
+        for (let i = 0; i < n; i++) all.push(...runDay(g).events);
+        return all;
+      };
+      return { g, lair, camp, mine, days, me: g.heroes[0]! };
+    };
+    // A crossroads is nothing at all until the third week begins; then a band sits there, as its row has grown by then.
+    const a = scene();
+    expect([a.camp.gone, a.camp.guards.length, a.lair.at]).toEqual([true, 0, REALM.bandFirst]);
+    expect(lairOf(a.g, a.camp)).toBe(a.lair);
+    expect(a.days(13).filter((e) => e.t === 'band')).toEqual([]);
+    const out = a.days(1).filter((e) => e.t === 'band');
+    expect(a.g.day).toBe(15);
+    expect(out.length).toBe(a.g.sites.filter((s) => s.kind === ST.Lair).length);
+    const row = GUARDS[bandOf(a.g.map.sites[a.lair.id]!.guard)]!, by = grownBy(3);
+    expect(by).toBe(125);
+    expect([a.camp.gone, a.camp.at]).toEqual([false, -1]);
+    expect(a.camp.guards).toEqual(row.map((st) => ({ kind: st.kind, n: Math.trunc((st.n * by) / 100) })));
+    // With no flag in its country it sits, and goes on sitting.
+    expect(a.days(6).filter((e) => e.t === 'marked' || e.t === 'retaken')).toEqual([]);
+    // A flag goes up over a mine and nobody stays by it: marked that night, and three nights later taken back.
+    a.mine.owner = 0;
+    a.mine.guards = [];
+    expect(bandsMark(a.g, a.camp)).toBe(a.mine);
+    const marked = a.days(1).filter((e) => e.t === 'marked');
+    expect(marked).toEqual([{ t: 'marked', tick: REALM.dayTicks, site: a.mine.id, camp: a.camp.id }]);
+    const since = a.g.day, band = a.camp.guards.map((st) => ({ ...st }));
+    expect(a.days(REALM.bandWaits - 1).filter((e) => e.t === 'retaken')).toEqual([]);
+    expect(a.mine.owner).toBe(0);
+    const took = a.days(1).find((e) => e.t === 'retaken')!;
+    expect(a.g.day).toBe(since + REALM.bandWaits);
+    expect(took).toMatchObject({ site: a.mine.id, camp: a.camp.id, was: 0 });
+    expect([a.mine.owner, a.camp.gone, a.camp.guards, a.lair.at]).toEqual([-1, true, [], a.g.day + REALM.bandEvery]);
+    // (The band holds the mine now, grown by a week if one turned while it waited.)
+    expect(a.mine.guards.map((st) => st.kind)).toEqual(band.map((st) => st.kind));
+    expect(a.mine.guards.every((st, i) => st.n >= band[i]!.n)).toBe(true);
+    // And the lair sends another when its time has come.
+    expect(a.days(REALM.bandEvery - 1).filter((e) => e.t === 'band' && e.lair === a.lair.id)).toEqual([]);
+    expect(a.days(1).filter((e) => e.t === 'band' && e.lair === a.lair.id).length).toBe(1);
+
+    // A hero standing by the mine keeps it: the band marks nothing while it is watched, and its count begins again after.
+    const b = scene();
+    b.days(14);
+    b.mine.owner = 0;
+    b.mine.guards = [];
+    b.days(2);
+    expect(b.camp.at).toBeGreaterThan(0);
+    b.me.x = b.mine.x + REALM.bandWatch;
+    b.me.y = b.mine.y;
+    expect(bandsMark(b.g, b.camp)).toBeUndefined();
+    expect(b.days(4).filter((e) => e.t === 'retaken')).toEqual([]);
+    expect([b.mine.owner, b.camp.at]).toEqual([0, -1]);
+    b.me.x = b.mine.x + REALM.bandWatch + 1;
+    expect(b.days(1).filter((e) => e.t === 'marked').length).toBe(1);
+    expect(b.days(REALM.bandWaits - 1).filter((e) => e.t === 'retaken')).toEqual([]);
+    expect(b.days(1).filter((e) => e.t === 'retaken').length).toBe(1);
+
+    // Breaking the band at the crossroads pays, and the lair sends the next in its time; clearing the lair ends them.
+    const c = scene();
+    c.days(14);
+    const send = (to: { x: number; y: number }): DayEvent[] => {
+      c.g.sides[0]!.seen.fill(1);
+      c.me.army = [{ kind: K.Swordsman, n: 200 }, { kind: K.Archer, n: 100 }];
+      c.me.x = to.x - 1;
+      c.me.y = to.y;
+      // (Beside it, on ground a hero can stand on.)
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) {
+        const gr = c.g.map.ground[(to.y + dy) * c.g.map.w + to.x + dx];
+        if (gr !== GR.Mountain && gr !== GR.Water && !c.g.sites.some((s) => !s.gone && s.x === to.x + dx && s.y === to.y + dy)) {
+          c.me.x = to.x + dx;
+          c.me.y = to.y + dy;
+          break;
+        }
+      }
+      reveal(c.g);
+      expect(order(c.g, { t: 'go', p: 0, hero: c.me.id, x: to.x, y: to.y })).toBe('');
+      return c.days(1);
+    };
+    const gold = c.g.sides[0]!.gold;
+    const broke = send(c.camp).find((e) => e.t === 'clear')!;
+    expect(broke).toMatchObject({ site: c.camp.id, gold: REALM.campGold[c.camp.tier], crystal: 0 });
+    expect([c.camp.gone, c.lair.at]).toEqual([true, c.g.day - 1 + REALM.bandEvery]);
+    expect(c.g.sides[0]!.gold).toBeGreaterThanOrEqual(gold + REALM.campGold[c.camp.tier]!);
+    const cleared = send(c.lair).find((e) => e.t === 'clear')!;
+    expect(cleared).toMatchObject({ site: c.lair.id, gold: REALM.lairGold[c.lair.tier], crystal: REALM.lairCrystal[c.lair.tier] });
+    expect(c.lair.gone).toBe(true);
+    c.me.x = c.g.sites[townsOf(c.g, 0)[0]!.site]!.x;
+    c.me.y = c.g.sites[townsOf(c.g, 0)[0]!.site]!.y;
+    expect(c.days(30).filter((e) => e.t === 'band' && e.lair === c.lair.id)).toEqual([]);
+    expect(c.camp.gone).toBe(true);
+    // Greywater Vale has no lairs, and nothing of this touches it.
+    expect(createRealm(7).sites.some((s) => s.kind === ST.Lair || s.kind === ST.Camp || s.at !== undefined)).toBe(false);
   });
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);

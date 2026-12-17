@@ -26,6 +26,17 @@ export const REALM = {
   /** A den cleared, by tier: gold and crystal. */
   denGold: [300, 600, 1200] as readonly number[],
   denCrystal: [0, 2, 4] as readonly number[],
+  /** Bands (M8): the first morning a lair may send one out, and how long after one is broken or settles before the next. */
+  bandFirst: 15,
+  bandEvery: 10,
+  /** How many days after a band has marked a mine it takes it: the days a ruler has to see it coming and answer. */
+  bandWaits: 3,
+  /** A mine is watched while a hero of its side stands this near it at dusk. */
+  bandWatch: 2,
+  /** What breaking a band at the crossroads pays, and clearing a lair out, by tier. */
+  campGold: [100, 200, 400] as readonly number[],
+  lairGold: [300, 700, 1400] as readonly number[],
+  lairCrystal: [0, 1, 3] as readonly number[],
   /**
    * Wild things grow by this many percent every week (and by one at least, a stack), for the first six weeks;
    * after that by `guardSlow` over the number of the week that is beginning, and never by less than three: less
@@ -421,7 +432,37 @@ export const GUARDS: readonly (readonly Stack[])[] = [
   /* 24 */ [{ kind: K.Wyrm, n: 2 }, { kind: K.Wyvern, n: 4 }],
   /* 25 */ [{ kind: K.Lich, n: 3 }, { kind: K.Skeleton, n: 60 }, { kind: K.Wraith, n: 20 }],
   /* 26 */ [{ kind: K.Lich, n: 6 }, { kind: K.Skeleton, n: 40 }, { kind: K.Wraith, n: 24 }, { kind: K.HillGiant, n: 4 }],
+  // Bands and their lairs (M8, gate 1, build 4). Three rows of bands and then the three lairs they come out
+  // of, for the marches and again for the deeps: a lair's band is the row three before its own (`bandOf`).
+  /* 27 */ [{ kind: K.Wolf, n: 10 }, { kind: K.Goblin, n: 6 }],
+  /* 28 */ [{ kind: K.Brigand, n: 8 }, { kind: K.Goblin, n: 8 }],
+  /* 29 */ [{ kind: K.Harpy, n: 5 }],
+  /* 30 */ [{ kind: K.Wolf, n: 20 }, { kind: K.Goblin, n: 10 }],
+  /* 31 */ [{ kind: K.Brigand, n: 16 }, { kind: K.Goblin, n: 12 }],
+  /* 32 */ [{ kind: K.Harpy, n: 10 }],
+  /* 33 */ [{ kind: K.Ogre, n: 3 }, { kind: K.Goblin, n: 12 }],
+  /* 34 */ [{ kind: K.Troll, n: 2 }, { kind: K.Spider, n: 6 }],
+  /* 35 */ [{ kind: K.Wraith, n: 16 }],
+  /* 36 */ [{ kind: K.Ogre, n: 6 }, { kind: K.Goblin, n: 20 }],
+  /* 37 */ [{ kind: K.Troll, n: 4 }, { kind: K.Spider, n: 10 }],
+  /* 38 */ [{ kind: K.Wraith, n: 24 }, { kind: K.Skeleton, n: 20 }],
 ];
+
+/**
+ * How much a band of wild things has grown by a week, in the hundred: what the weeks' shares come to, one on
+ * another (100 in the first week, 250 in the tenth, 410 by the twentieth). A band that comes out of a lair is its row at this.
+ */
+export function grownBy(week: number): number {
+  let f = 100;
+  for (let w = 2; w <= week; w++) f += Math.trunc((f * guardGrowthAt(w)) / 100);
+  return f;
+}
+
+/** The rows of `GUARDS` that are lairs, by ring (the marches, the deeps), and the band that comes out of each. */
+export const LAIR_ROWS: readonly (readonly number[])[] = [[30, 31, 32], [36, 37, 38]];
+export const bandOf = (lairRow: number): number => lairRow - 3;
+/** What a lair is called after, by its row: who lives there. */
+export const LAIR_FOLK: Readonly<Record<number, string>> = { 30: 'Wolves', 31: 'Brigands', 32: 'Harpies', 36: 'Ogres', 37: 'Trolls', 38: 'Wraiths' };
 
 /** How many, in a word: what a scout would say from a distance. */
 export function howMany(n: number): string {

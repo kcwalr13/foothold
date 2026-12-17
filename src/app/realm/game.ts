@@ -505,10 +505,36 @@ export class RealmGame {
         if (mine(e.hero)) sfx.play('coin', 0.8, 0, 0.8);
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found ${this.g.sites[e.site]!.name}`);
         break;
-      case 'clear':
+      case 'clear': {
         this.gone[e.site] = true;
-        if (mine(e.hero)) this.say(`${this.g.sites[e.site]!.name} is open: ${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}`);
+        const s = this.g.sites[e.site]!, pay = `${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}`;
+        if (mine(e.hero)) this.say(s.kind === ST.Camp ? `The band is broken: ${pay}` : s.kind === ST.Lair ? `${s.name} is cleared out, and sends no more bands: ${pay}` : `${s.name} is open: ${pay}`);
         break;
+      }
+      case 'band': {
+        // In the night a band came out of its lair to the crossroads: said to whoever has seen the crossroads.
+        this.gone[e.site] = false;
+        this.guards[e.site] = e.guards.map((st) => ({ ...st }));
+        const s = this.g.sites[e.site]!;
+        if (this.g.sides[this.me]!.seen[s.y * this.g.map.w + s.x] === 1) this.say(`A band has come out of ${this.g.sites[e.lair]!.name} and sits at ${s.name}`);
+        break;
+      }
+      case 'marked': {
+        const s = this.g.sites[e.site]!;
+        if (s.owner === this.me) {
+          sfx.play('horn', 0.5);
+          this.say(`The band at ${this.g.sites[e.camp]!.name} has marked ${s.name}: ${REALM.bandWaits} days`);
+        }
+        break;
+      }
+      case 'retaken': {
+        this.gone[e.camp] = true;
+        this.guards[e.camp] = [];
+        this.owners[e.site] = -1;
+        this.guards[e.site] = e.guards.map((st) => ({ ...st }));
+        if (e.was === this.me) this.say(`A band has taken ${this.g.sites[e.site]!.name} back: your flag is down`);
+        break;
+      }
       case 'found':
         if (e.last) this.gone[e.site] = true;
         if (mine(e.hero)) sfx.play('level', 0.6);

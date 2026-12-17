@@ -33,12 +33,13 @@ game). He approved it as written ("Approved.", Dec 16), in that order. He gave n
 questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
 crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
 fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
-the story waits for it. **Gate 1's builds 1 to 3 are "The Deep Realm (M8)" below**: countries made from a
+the story waits for it. **Gate 1's builds 1 to 4 are "The Deep Realm (M8)" below**: countries made from a
 seed, large and huge, on the screen and playable against the rival; fourteen kinds of wild thing, each ring
-held by its own; and a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
+held by its own; a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
 last, Claude's call, logged: every game a Normal ruler loses in a country it loses by leaving its town to a
-host it did not keep track of). Still to come at gate 1: roaming bands, then neutral towns and dwellings;
-then the gate's note, balance report and questions. What the rival still lacks (somebody to watch the ways
+host it did not keep track of); and lairs, whose bands come out to the crossroads and take back a mine
+nobody watches. Still to come at gate 1: neutral towns and dwellings; then the gate's note, balance report
+and questions (one of them: should bands walk the roads, where now they come out to the crossroads). What the rival still lacks (somebody to watch the ways
 into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
@@ -453,6 +454,32 @@ this is what was added.
   Not the cause, tried and measured: the home-first rule below, and Normal fighting for chests and graves
   only when the fight is cheap. **A league of 36 games in countries is too few** (three of them on three sets
   of countries gave Normal 29, 27 and 20): play 72 (`--first=36` for the second half).
+- **Lairs and bands** (gate 1, build 4, Dec 17; "a world that pushes back"). Two kinds of place and no new
+  kind of thing: `ST.Lair`, held by wild things like any other place, and `ST.Camp`, the **crossroads** of a
+  region that has a lair (its middle, where the roads meet; put down last, when regions have their names),
+  which is `gone` (nothing at all, and walked over) until a band sits there. `bands` in `day.ts` runs at dusk:
+  - a lair that stands sends a band to its crossroads on the morning `Site.at` says (day 15 first, then
+    `REALM.bandEvery` days after its last was broken or settled): the row three before its own
+    (`LAIR_ROWS`, `bandOf`), times the weeks' growth (`grownBy`, not `growGuards` week by week: lesser things
+    gain one a week at the least, and three Ogres were seventeen by week fifteen);
+  - when a mine of the region flies a flag and nobody watches it (`bandsMark`: no hero of that side within
+    `REALM.bandWatch` tiles at dusk) the band marks it (`marked`, and the crossroads' `at` is the morning it
+    did); `REALM.bandWaits` days later it takes the nearest such mine: `retaken`, the flag down, the band the
+    mine's guards, the crossroads empty again. A mine watched in time is not taken, and the count begins again;
+  - beaten at the crossroads a band pays (`campGold`) and the lair sends another in its time; a lair beaten
+    is gone, pays (`lairGold`, `lairCrystal`) and sends no more. Both go through the arrival that a den does;
+  - homes and the heart have no lairs; a lair is the last of a region's list, so a full region has none
+    (6.8 in a large country, 14.8 in a huge one);
+  - the rival: a band and a lair are the leader's errands, worth 900 more where it holds a mine in the
+    region. Measured (`docs/BALANCE.md`): rivals that did nothing lost ten mines a game to bands, these under
+    three; over 96 games 66 won, 11 lost and 19 unfinished where build 3 had 72, 10 and 14;
+  - on the screen: a lair is `paintLair`, a band's camp the den's picture with its fire; the crossroads' card
+    and the marked mine's say what is coming and when (`bandLine`); the day says when a band comes out (to
+    whoever has seen the crossroads), marks a mine of yours, or takes one; the dusk line warns of a marked
+    mine; the small map marks both as it does a held way; How to play has "Lairs and bands";
+  - **a band does not walk the map**: Claude's call, logged, and a question for the gate. A walking band is a
+    third kind of thing beside places and heroes (paths, playback, fights on the road).
+  The mirror test runs forty days in a country, through the bands, and holds every place to its twin.
 - **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
@@ -509,6 +536,8 @@ this is what was added.
   home country, the marches, the deeps, the heart of the realm; a way that wild things hold (a pass, a gap, a
   bridge); the map (the small one); the Tomb of Kings. Wild things: Giant Spiders, Trolls, Harpies, Wraiths,
   Giants, Wyverns, Stone Golems, Skeletons, a Lich, an Old Dragon ("an old Dragon" in a sentence); the great ones.
+  A lair (by its own name: the Wolfwood, Cutpurse Keep, the Troll Caves); a band, which comes out of a lair,
+  sits at the crossroads, marks a mine and takes it back; a mine that is watched; to break a band, to clear a lair.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`); `lab/_wild.ts` sets
@@ -572,7 +601,7 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-fourteen seconds and the touch tests about eleven minutes (75 runs). Look at the screen, too: start the dev
+fourteen seconds and the touch tests about twelve minutes (78 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

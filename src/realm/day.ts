@@ -1,7 +1,7 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, REALM, SPELLS, TB, classOf, growGuards, people } from './data';
+import { ARTIFACTS, REALM, SPELLS, TB, GUARDS, bandOf, classOf, growGuards, grownBy, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
@@ -777,6 +777,24 @@ export function runDay(g: Realm): DayLog {
         side.stats.gold += gold;
         side.stats.crystal += crystal;
         log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal });
+      } else if (site.kind === ST.Camp || site.kind === ST.Lair) {
+        // A band broken at the crossroads, or a lair cleared out: it pays, and the crossroads is a crossroads
+        // again. A lair whose band was broken sends another in its time; a lair that is gone sends none (a band
+        // of its own already out sits where it is until somebody breaks it).
+        site.gone = true;
+        const lair = site.kind === ST.Lair;
+        const up = 100 + 30 * skillOf(h, SK.treasure);
+        const gold = Math.trunc(((lair ? REALM.lairGold : REALM.campGold)[site.tier]! * up) / 100), crystal = lair ? REALM.lairCrystal[site.tier]! : 0;
+        const side = g.sides[h.owner]!;
+        side.gold += gold;
+        side.crystal += crystal;
+        side.stats.gold += gold;
+        side.stats.crystal += crystal;
+        if (!lair) {
+          const from = lairOf(g, site);
+          if (from) from.at = g.day + REALM.bandEvery;
+        }
+        log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal });
       } else if (site.kind === ST.Barrow) {
         // What lies here goes to whoever of the party has room for it, the first of them first. What nobody
         // can carry lies here still, and the barrow stands open for whoever comes with a free hand.
@@ -817,6 +835,77 @@ export function runDay(g: Realm): DayLog {
   return { day, events: log };
 }
 
+/** The lair a crossroads' bands come out of, or the crossroads a lair's bands sit at: the other of the pair in the same region. */
+export function lairOf(g: Realm, s: Site): Site | undefined {
+  const { w, region } = g.map, r = region[s.y * w + s.x], other = s.kind === ST.Camp ? ST.Lair : ST.Camp;
+  return g.sites.find((q) => q.kind === other && region[q.y * w + q.x] === r);
+}
+
+/** The crossroads of the region a place is in, where a band of that region sits: none if the region has no lair. */
+export function crossroadsOf(g: Realm, s: { x: number; y: number }): Site | undefined {
+  const { w, region } = g.map, r = region[s.y * w + s.x];
+  return g.sites.find((q) => q.kind === ST.Camp && region[q.y * w + q.x] === r);
+}
+
+/** The mine a band at this crossroads would take tonight if its waiting were over: the nearest flagged one of its region that nobody watches. */
+export function bandsMark(g: Realm, camp: Site): Site | undefined {
+  const { w, region } = g.map, r = region[camp.y * w + camp.x];
+  let best: Site | undefined, least = 1 << 30;
+  for (const m of g.sites) {
+    if ((m.kind !== ST.Gold && m.kind !== ST.Crystal) || m.owner < 0 || m.gone || region[m.y * w + m.x] !== r) continue;
+    // Watched: a hero of the side whose flag it flies is on it or beside it.
+    if (g.heroes.some((h) => h.down === 0 && h.owner === m.owner && Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= REALM.bandWatch)) continue;
+    // (Of two as near, the one earlier in the list: a place and its twin are listed together, so the far end of
+    // the country chooses the twin.)
+    const d = (m.x - camp.x) * (m.x - camp.x) + (m.y - camp.y) * (m.y - camp.y);
+    if (d < least) [best, least] = [m, d];
+  }
+  return best;
+}
+
+/**
+ * The wild in the night (M8): bands. While a lair stands, a band comes out of it when its time has come and
+ * sits at the crossroads of its region, where everyone who has seen the crossroads can see it. When a mine of
+ * the region flies a flag and nobody watches it, the band marks it (`marked`: the ruler is told), and
+ * `REALM.bandWaits` days later, if there is still such a mine, takes the nearest: the flag comes down and the
+ * band holds the mine. With nothing to mark it sits where it is. A band is its row as the weeks have grown it
+ * when it comes out (`grownBy`), and grows on with every other wild thing.
+ */
+function bands(g: Realm, log: DayEvent[], tick: number): void {
+  if (g.map.regions.length === 0) return;
+  for (const lair of g.sites) {
+    if (lair.kind !== ST.Lair) continue;
+    const camp = lairOf(g, lair);
+    if (!camp) continue;
+    if (camp.gone) {
+      if (lair.gone || g.day < (lair.at ?? REALM.bandFirst)) continue;
+      // Not onto a crossroads somebody is standing on: it waits a night.
+      if (g.heroes.some((h) => h.down === 0 && h.x === camp.x && h.y === camp.y)) continue;
+      const by = grownBy(Math.trunc((g.day - 1) / REALM.week) + 1);
+      const band: Stack[] = GUARDS[bandOf(g.map.sites[lair.id]!.guard)]!.map((st) => ({ kind: st.kind, n: Math.trunc((st.n * by) / 100) }));
+      camp.gone = false;
+      camp.guards = band;
+      camp.at = -1;
+      log.push({ t: 'band', tick, site: camp.id, lair: lair.id, guards: copyArmy(band) });
+    }
+    const mine = bandsMark(g, camp);
+    if (!mine) camp.at = -1;
+    else if ((camp.at ?? -1) < 0) {
+      camp.at = g.day;
+      log.push({ t: 'marked', tick, site: mine.id, camp: camp.id });
+    } else if (g.day - camp.at! >= REALM.bandWaits) {
+      const was = mine.owner;
+      mine.owner = -1;
+      mine.guards = camp.guards;
+      camp.guards = [];
+      camp.gone = true;
+      camp.at = -1;
+      lair.at = g.day + REALM.bandEvery;
+      log.push({ t: 'retaken', tick, site: mine.id, camp: camp.id, was, guards: copyArmy(mine.guards) });
+    }
+  }
+}
+
 /** The end of a day: what came in, a new week if it is one, heroes home from their beds, and whether anyone has lost. */
 function dusk(g: Realm, log: DayEvent[]): void {
   const tick = REALM.dayTicks;
@@ -846,6 +935,7 @@ function dusk(g: Realm, log: DayEvent[]): void {
     }
     log.push({ t: 'week', tick, week: (g.day - 1) / REALM.week + 1 });
   }
+  bands(g, log, tick);
   for (const side of g.sides) {
     if (!side.out && townsOf(g, side.id).length === 0) {
       side.out = true;

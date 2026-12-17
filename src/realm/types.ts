@@ -29,6 +29,16 @@ export const ST = {
   Shrine: 8,
   /** A well: a hero who comes to it has its mana whole again. */
   Well: 9,
+  /**
+   * A lair: wild things live here, and while it stands a band comes out of it every week or so to sit at the
+   * crossroads of its region (`bands` in day.ts). Beaten, it is gone, pays, and sends no more.
+   */
+  Lair: 10,
+  /**
+   * The crossroads of a region with a lair, where its band sits: nothing at all while no band is out (`gone`).
+   * A band that has sat there long enough takes back the nearest mine of the region that nobody watches.
+   */
+  Camp: 11,
 } as const;
 export type SiteKind = (typeof ST)[keyof typeof ST];
 
@@ -108,6 +118,11 @@ export interface Site {
   items: number[];
   /** The spell a shrine teaches (an index into `SPELLS`), or -1. */
   spell: number;
+  /**
+   * A lair: the first morning its next band may come out. A crossroads with a band on it: the morning the band
+   * marked a mine to take (`bandsMark`), or -1 while there is none it could.
+   */
+  at?: number;
 }
 
 export interface Town {
@@ -265,6 +280,12 @@ export type DayEvent =
   | { t: 'fall'; tick: number; hero: number; back: number }
   | { t: 'town'; tick: number; site: number; owner: number; was: number }
   | { t: 'clear'; tick: number; hero: number; site: number; gold: number; crystal: number }
+  /** A band has come out of a lair in the night and sits at the crossroads (`site`). */
+  | { t: 'band'; tick: number; site: number; lair: number; guards: Stack[] }
+  /** The band at a crossroads (`camp`) has marked a mine: in `REALM.bandWaits` days it takes it, unless it is watched or the band broken. */
+  | { t: 'marked'; tick: number; site: number; camp: number }
+  /** A band has taken back a mine nobody watched: `was` flew its flag, and the band holds it now. */
+  | { t: 'retaken'; tick: number; site: number; camp: number; was: number; guards: Stack[] }
   /** A hero took an artifact from a place; `last` if nothing is left there. */
   | { t: 'found'; tick: number; hero: number; site: number; item: number; last: boolean }
   /** A hero came to artifacts it had no room to carry: they lie there still. */

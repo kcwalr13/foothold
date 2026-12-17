@@ -20,6 +20,9 @@ it a much bigger and longer game, has begun with the country):
   home; Ogres, Trolls that throw rocks, Harpies and Wraiths in the marches; Giants, Wyverns and Stone Golems
   in the deeps; and at the heart an old Dragon on each hoard and a Lich with its dead. What flies is touched
   only by what shoots, and Wraiths go through armour.
+- **Lairs and bands**: beyond your home most regions have a lair, and while it stands a band comes out of
+  it to the crossroads, marks a mine nobody watches, and three days later has taken it back. Break the band,
+  stand a hero by the mine, or clear the lair.
 - **A rival that remembers**: it keeps track of a host of yours it has seen, and in a country it will not
   leave its town to one that has come out.
 - **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
@@ -49,7 +52,7 @@ it a much bigger and longer game, has begun with the country):
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come, with the Deep Realm: roaming bands, neutral towns and dwellings; a
+Still to come, with the Deep Realm: neutral towns and dwellings; a
 town that branches, research, and a tree for every hero class; several rival rulers, who remember; quests; and
 a story of linked maps.
 

@@ -56,7 +56,7 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
   for (const s of m.g.sites) {
     if (m.seen[s.y * w + s.x] === 0) continue;
     const [px0, py0] = at(s.x, s.y), owner = m.owners[s.id] ?? -1;
-    if (s.kind === ST.Den && !m.gone[s.id]) {
+    if ((s.kind === ST.Den || s.kind === ST.Lair || s.kind === ST.Camp) && !m.gone[s.id]) {
       x.fillStyle = INK;
       x.beginPath();
       x.moveTo(px0, py0 - 3.2);

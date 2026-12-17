@@ -6,7 +6,7 @@ import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/ty
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintFir, paintHero, paintLookout, paintMine,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintLair, paintFir, paintHero, paintLookout, paintMine,
   paintPeak, paintRock, paintTown, paintTree, townLook, type Banner,
 } from './art';
 import type { RealmGame } from './game';
@@ -211,6 +211,15 @@ export class RealmRenderer {
         }
         break;
       case ST.Den:
+        this.stand(this.sprite('den', 1, (p) => paintDen(p)), px + 0.1 * z, py - 0.25 * z, 1, 0.8);
+        fire(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.25 + DEN_FIRE[1]) * z, 0.7, s.id);
+        home(this.st);
+        break;
+      case ST.Lair:
+        this.stand(this.sprite(`lair${s.tier}`, 1.5, (p) => paintLair(p, s.tier)), px, py - 0.1 * z);
+        break;
+      case ST.Camp:
+        // A band at a crossroads: its camp, and its fire. (Nothing at all while no band is out.)
         this.stand(this.sprite('den', 1, (p) => paintDen(p)), px + 0.1 * z, py - 0.25 * z, 1, 0.8);
         fire(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.25 + DEN_FIRE[1]) * z, 0.7, s.id);
         home(this.st);

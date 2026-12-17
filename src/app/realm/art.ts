@@ -1525,6 +1525,36 @@ export function paintDen(p: Pen): void {
 export const DEN_FIRE: readonly [number, number] = [0.22, 0.03];
 
 /**
+ * A lair: a crag with a black mouth in it, bones before the door and a skull on a stake. Bands come out of it
+ * while it stands. The deeper country's is the bigger, with a second fang of rock.
+ */
+export function paintLair(p: Pen, tier: number): void {
+  scaled(p, 1 + Math.max(0, tier - 1) * 0.18, () => {
+    if (tier >= 2) {
+      p.s(STONE_D, [0.42, 0, 0.5, -0.74, 0.72, -1.02, 0.94, -0.5, 1.0, 0]);
+      p.s(STONE, [0.5, -0.04, 0.56, -0.68, 0.72, -0.9, 0.78, -0.3, 0.74, -0.04]);
+    }
+    p.s(STONE_D, [-0.92, 0, -0.78, -0.52, -0.42, -0.94, 0.08, -1.06, 0.5, -0.7, 0.7, -0.22, 0.74, 0]);
+    p.s(STONE, [-0.84, -0.02, -0.7, -0.48, -0.38, -0.84, 0.04, -0.95, 0.3, -0.7, 0.12, -0.3, 0.2, -0.02]);
+    p.s(STONE_L, [-0.62, -0.5, -0.36, -0.78, -0.02, -0.88, -0.3, -0.6]);
+    // The mouth, and the dark in it.
+    p.s(INK, [-0.34, 0.01, -0.36, -0.3, -0.2, -0.52, 0.06, -0.56, 0.26, -0.36, 0.28, 0.01]);
+    p.s('#241c18', [-0.24, 0.01, -0.26, -0.26, -0.14, -0.42, 0.04, -0.45, 0.17, -0.3, 0.18, 0.01]);
+    // Two eyes, far back.
+    p.o('#ffd76a', -0.1, -0.22, 0.022);
+    p.o('#ffd76a', 0.02, -0.22, 0.022);
+    // Bones before the door, and a skull on a stake.
+    p.l(BONE, 0.03, [-0.62, 0.06, -0.42, 0.1]);
+    p.l(BONE, 0.03, [-0.56, 0.13, -0.46, 0.03]);
+    p.l(BONE, 0.03, [0.36, 0.09, 0.56, 0.05]);
+    p.l(WOOD_D, 0.035, [0.52, 0.04, 0.52, -0.42]);
+    p.o(BONE, 0.52, -0.47, 0.075, 0.07);
+    p.o(INK, 0.495, -0.48, 0.015);
+    p.o(INK, 0.545, -0.48, 0.015);
+  });
+}
+
+/**
  * A barrow: a turfed mound with a stone doorway, and the gleam of what lies inside until someone carries it off.
  * The richer the grave the bigger the mound: a treasure's has a kerb of stones, a relic's has standing stones
  * either side. `look` is the country it stands in (0 meadow, 1 snow, 2 heath); `open` once it is empty.

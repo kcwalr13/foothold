@@ -734,6 +734,75 @@ test('a country is held by wilder things the deeper it goes: a card names them, 
   expect(errors).toEqual([]);
 });
 
+test('a band at the crossroads: its card says which mine it has marked, the mine says so too, and a hero breaks it', async ({ page: p }, info) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await realm(p, 'realm=1&seed=7&country=L');
+  // (A band is set at a crossroads as the rules would have it by the third week, with a mine of yours in its country.)
+  const at = await ask<Record<string, { x: number; y: number; name: string }>>(p, `(m) => {
+    const g = m.g, w = g.map.w, reg = (s) => g.map.region[s.y * w + s.x];
+    g.sides[0].seen.fill(1);
+    m.seen.fill(1);
+    m.vis.fill(1);
+    m.fogRev++;
+    const camp = g.sites.find((s) => s.kind === 11), lair = g.sites.find((s) => s.kind === 10 && reg(s) === reg(camp));
+    const mine = g.sites.find((s) => (s.kind === 2 || s.kind === 3) && reg(s) === reg(camp));
+    camp.gone = false;
+    camp.guards = [{ kind: 82, n: 10 }, { kind: 80, n: 10 }];
+    camp.at = g.day - 1;
+    mine.owner = 0;
+    mine.guards = [];
+    m.bump();
+    const pick = (s) => ({ x: s.x, y: s.y, name: s.name });
+    return { camp: pick(camp), lair: pick(lair), mine: pick(mine) };
+  }`);
+  const card = p.locator('.r-site');
+  const look = async (s: { x: number; y: number }) => {
+    await ask(p, `(m) => m.centreOn(${s.x}, ${s.y})`);
+    await p.waitForFunction(() => !(window as Any).__realmView.sheet.wanting);
+    await tapTile(p, s.x, s.y);
+  };
+  await look(at.camp!);
+  await expect(card).toContainText('crossroads');
+  await expect(card).toContainText('A band out of its lair');
+  await expect(card).toContainText('Brigands');
+  await expect(card).toContainText(`It has marked ${at.mine!.name}, which is yours, and takes it in 2 days`);
+  await p.screenshot({ path: info.outputPath('band.png') });
+  await look(at.mine!);
+  await expect(card).toContainText(`The band at ${at.camp!.name} has marked it, and takes it in 2 days`);
+  await look(at.lair!);
+  await expect(card).toContainText('A lair');
+  await expect(card).toContainText('a band comes out of it');
+  // A hero beside the crossroads, with a host, sent at the band.
+  const sent = await ask<string>(p, `(m) => {
+    const g = m.g, h = g.heroes[0], w = g.map.w, x = ${at.camp!.x}, y = ${at.camp!.y};
+    h.army = [{ kind: 61, n: 40 }, { kind: 62, n: 30 }];
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
+      const gr = g.map.ground[(y + dy) * w + x + dx];
+      if (gr !== 4 && gr !== 5 && !g.sites.some((s) => !s.gone && s.x === x + dx && s.y === y + dy)) { h.x = x + dx; h.y = y + dy; break; }
+    }
+    m.bump();
+    m.centreOn(x, y);
+    return m.give({ t: 'go', p: 0, hero: h.id, x, y });
+  }`);
+  expect(sent).toBe('');
+  const gold = await ask<number>(p, '(m) => m.g.sides[0].gold');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
+  const battle = p.getByRole('dialog', { name: 'The battle' });
+  if (await battle.count()) await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
+  await dusk(p);
+  // The band is broken, it paid, and the crossroads is a crossroads again; the mine still flies your flag.
+  const after = await ask<{ gone: boolean; gold: number; owner: number }>(p, `(m) => ({ gone: m.g.sites.find((s) => s.x === ${at.camp!.x} && s.y === ${at.camp!.y}).gone, gold: m.g.sides[0].gold, owner: m.g.sites.find((s) => s.x === ${at.mine!.x} && s.y === ${at.mine!.y}).owner })`);
+  expect(after.gone).toBe(true);
+  expect(after.owner).toBe(0);
+  expect(after.gold).toBeGreaterThan(gold);
+  expect(errors).toEqual([]);
+});
+
 test('a huge country: the ground is painted a piece at a time as it comes into view, wherever the screen goes', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

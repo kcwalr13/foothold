@@ -209,10 +209,13 @@ export function shrined(map: RealmMap, seed: number): number[] {
 
 /** A place as it stands on the first morning. */
 export function newSite(d: RealmMap['sites'][number], id: number, items: readonly number[], spell = -1): Site {
-  return {
-    id, kind: d.kind, x: d.x, y: d.y, tier: d.tier, owner: d.kind === ST.Town ? d.side : -1, gone: false, name: d.name, turn: d.turn,
+  const site: Site = {
+    id, kind: d.kind, x: d.x, y: d.y, tier: d.tier, owner: d.kind === ST.Town ? d.side : -1, gone: d.kind === ST.Camp, name: d.name, turn: d.turn,
     guards: d.guard >= 0 ? GUARDS[d.guard]!.map((s) => ({ kind: s.kind, n: s.n })) : [], items: [...items], spell,
   };
+  // A crossroads is nothing until a band sits there; a lair sends its first when the third week begins.
+  if (d.kind === ST.Lair) site.at = REALM.bandFirst;
+  return site;
 }
 
 /** A new game: each side in its town with a hero, a week's swordsmen waiting, and the country under fog. */
@@ -282,6 +285,8 @@ export function hashRealm(g: Realm): number {
   }
   for (const s of g.sites) {
     mix(s.owner + 2 + (s.gone ? 8 : 0));
+    // (Only lairs and their crossroads have any: a realm without them hashes as it always did.)
+    if (s.at !== undefined) mix(s.at + 11);
     army(s.guards);
     for (const it of s.items) mix(it + 29);
   }

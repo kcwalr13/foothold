@@ -2,6 +2,7 @@
 // rivers, with a few guarded ways between them, richer and worse guarded the further in. Like a map drawn by hand
 // it is made with whole numbers only and every stroke is made twice, turned half a circle about the middle tile,
 // so two rulers have the same country to cross.
+import { LAIR_ROWS } from './data';
 import { Draft, greywater, realmMap, speck } from './map';
 import { BIO, GR, ST, type RealmMap, type RegionDef, type SiteKind } from './types';
 
@@ -57,6 +58,16 @@ function smooth(x: number, y: number, g: number, seed: number): number {
 }
 
 // Names. A place and its twin across the country have names of their own.
+/** What a lair is called, by who lives there (its row of `GUARDS`). */
+const LAIRS: Readonly<Record<number, readonly string[]>> = {
+  30: ['the Wolfwood', 'Greyfang Hollow', 'the Howling Dell', "Fenrick's Wood", 'the Pale Thicket', 'Moonbay Hollow'],
+  31: ["the Brigands' Hold", 'Cutpurse Keep', 'the Hanged Oak', "Red Jack's Camp", 'the Broken Toll', 'Gallows Rest'],
+  32: ['the Harpy Roost', 'Shriek Crag', 'the Feathered Stair', 'Carrion Heights', 'the Wailing Spire', 'Talon Rock'],
+  36: ['the Ogre Dens', 'Gristle Hole', 'the Bone Kitchens', 'Maulhome', 'the Stew Pits', 'Grumble Deep'],
+  37: ['the Troll Caves', 'Boulder Hollow', 'the Cracked Stair', 'Mosstooth Cave', 'the Rolling Stones', 'Under-the-Hill'],
+  38: ['the Wraith Barrows', 'the Hollow Downs', 'Gravemist', 'the Sighing Stones', 'Candle Hollow', 'the Long Dark'],
+};
+
 const NAMES = {
   snow: ['Frostmarch', 'the Winterfells', 'Hoarwold', 'Rimeholt', 'the White Reach', 'Icemere', 'Stormfell', 'the Pale Downs', 'Wintermoor', 'Snowmantle', 'Coldharrow', 'the Glass Hills'],
   meadow: ['Greenholm', 'the Long Meadows', 'Alderwold', "Miller's Dale", 'Larkfield', 'the Summer Lea', 'Willowmere', 'Hartsdown', 'Applegarth', 'the Bright Weald', 'Fallowmead', 'Oxbow Vale', 'Honeycombe', 'the Shepherd Hills'],
@@ -124,6 +135,8 @@ const MARCH: readonly Want[] = [
   { kind: ST.Shrine, tier: 0, guard: 3, odds: 50 },
   // Harpies on the high places.
   { kind: ST.Lookout, tier: 0, guard: [2, 14], odds: 50 },
+  // A lair, whose bands come out to the crossroads (which is put down when the regions have their names).
+  { kind: ST.Lair, tier: 1, guard: LAIR_ROWS[0]! },
 ];
 const DEEP: readonly Want[] = [
   { kind: ST.Gold, tier: 2, guard: [5, 13], must: true },
@@ -136,6 +149,7 @@ const DEEP: readonly Want[] = [
   { kind: ST.Well, tier: 0, guard: -1, odds: 60 },
   { kind: ST.Shrine, tier: 0, guard: [5, 15], odds: 60 },
   { kind: ST.Lookout, tier: 0, guard: [4, 14], odds: 60 },
+  { kind: ST.Lair, tier: 2, guard: LAIR_ROWS[1]! },
 ];
 const HEART: readonly Want[] = [
   { kind: ST.Gold, tier: 2, guard: [7, 17], must: true },
@@ -420,6 +434,8 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     };
   };
   const name = { gold: bag(NAMES.gold), crystal: bag(NAMES.crystal), lookout: bag(NAMES.lookout), way: bag(NAMES.way), grave: bag(NAMES.grave), shrine: bag(NAMES.shrine), well: bag(NAMES.well) };
+  const lairs: Record<number, () => string> = {};
+  for (const row of LAIR_ROWS.flat()) lairs[row] = bag(LAIRS[row]!);
 
   // The town, first in the list of places; then the ways, each with its den and its two roads.
   const th = hub[1]!;
@@ -536,6 +552,13 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     if (best < 0) return false;
     if (kind === ST.Barrow) graves[tier]!--;
     const [x, y] = xy(best);
+    if (kind === ST.Lair) {
+      // Who lives there first, since it is called after them.
+      const row = typeof w.guard === 'number' ? w.guard : w.guard[rnd(w.guard.length)]!, called = lairs[row]!;
+      d.site(kind, x, y, called(), called(), tier, row);
+      taken.push(best, flip(best));
+      return true;
+    }
     const [a, b] = kind === ST.Gold ? [name.gold(), name.gold()]
       : kind === ST.Crystal ? [name.crystal(), name.crystal()]
       : kind === ST.Lookout ? [name.lookout(), name.lookout()]
@@ -624,6 +647,13 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     regions.push({ name: r === 0 ? heart : called[bio(r)]!(), x, y, ring: ring(r), biome: bio(r), side: sideOf(r), twin: twinOf(r) });
   }
   for (let i = 0; i < n; i++) d.biome[i] = regions[reg[i]!]!.biome;
+  // A region with a lair has a crossroads for its bands to sit at: the middle of it, where its roads meet.
+  // (At the end of the list of places, and nothing at all until a band comes: `ST.Camp`.)
+  const cross = (r: number): string => `the ${regions[r]!.name.replace(/^the /, '')} crossroads`;
+  for (let r = 3; r < N; r += 2) {
+    const lair = d.sites.find((q) => q.kind === ST.Lair && reg[q.y * S + q.x] === r);
+    if (lair) d.site(ST.Camp, regions[r]!.x, regions[r]!.y, cross(r), cross(twinOf(r)), lair.tier, -1);
+  }
 
   // And the proof of it: every place can be reached from the first town, and with the dens standing nobody
   // gets out of a region.

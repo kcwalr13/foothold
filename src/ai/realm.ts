@@ -297,6 +297,15 @@ function choose(
       case ST.Barrow: if (L.digs && h.items.length < REALM.carry && s.items.length > 0) offerUp(s.x, s.y, 800 + 1000 * s.tier, guarded); break;
       // A crossing is worth opening once there is little left to take at home, and only for the leader.
       case ST.Den: if (leader) offerUp(s.x, s.y, 250 + 250 * s.tier + (g.day > 10 ? 600 : 0), true); break;
+      // A band at a crossroads is worth breaking, and most of all where it has a mine of this side's to take;
+      // the lair it came out of is worth more, since that is the end of its bands.
+      case ST.Camp:
+      case ST.Lair: {
+        if (!leader) break;
+        const r = g.map.region[s.y * w + s.x], held = g.sites.some((q) => q.owner === p && (q.kind === ST.Gold || q.kind === ST.Crystal) && g.map.region[q.y * w + q.x] === r);
+        offerUp(s.x, s.y, (s.kind === ST.Lair ? 500 + 400 * s.tier : 200 + 200 * s.tier) + (held ? 900 : 0), true);
+        break;
+      }
       case ST.Town:
         if (s.owner !== p && leader) offerUp(s.x, s.y, 6000, true);
         else if (s.owner === p && leader) {

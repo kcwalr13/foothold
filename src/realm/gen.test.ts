@@ -195,14 +195,24 @@ describe('a country made from a seed', () => {
 
   it('two rivals of one mind play mirror images of each other in it', () => {
     const g = createRealm(7, country('L', 7));
-    for (let d = 0; d < 16; d++) {
+    // (Forty days: past the morning the bands come out, and through the first mines they mark and take back.)
+    const bands: string[] = [];
+    for (let d = 0; d < 40; d++) {
       for (const o of [...dawnOrders(g, 0, 1, 0), ...dawnOrders(g, 1, 1, 0)]) order(g, o);
-      runDay(g);
+      for (const e of runDay(g).events) if (e.t === 'band' || e.t === 'marked' || e.t === 'retaken') bands.push(e.t);
       const h0 = g.heroes.find((h) => h.owner === 0)!, h1 = g.heroes.find((h) => h.owner === 1)!;
       expect({ x: h1.x, y: h1.y }, `day ${g.day}`).toEqual({ x: g.map.w - 1 - h0.x, y: g.map.h - 1 - h0.y });
       expect(h1.army).toEqual(h0.army);
       expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
+      // Every place is as its twin is, the far side's flag for the near side's.
+      for (const s of g.sites) {
+        const t = g.sites.find((q) => q.x === g.map.w - 1 - s.x && q.y === g.map.h - 1 - s.y)!;
+        expect([t.gone, t.guards, t.at, t.owner < 0 ? -1 : 1 - t.owner], `day ${g.day}: ${s.name} and ${t.name}`).toEqual([s.gone, s.guards, s.at, s.owner]);
+      }
     }
+    // And the bands did come out, each with its twin.
+    expect(bands.filter((t) => t === 'band').length).toBeGreaterThanOrEqual(2);
+    expect(bands.filter((t) => t === 'band').length % 2).toBe(0);
   });
 
   it('the rival finds its way about it: it looks, takes mines, opens a way out of its home, and never walks into wild things that beat it', () => {
@@ -268,4 +278,4 @@ describe('a country made from a seed', () => {
   });
 });
 
-const PINNED = [2793730680, 4222561400];
+const PINNED = [757076587, 1150295523];
