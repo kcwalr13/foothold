@@ -10,6 +10,9 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   fullyParallel: true,
+  // A minute a test. The longest takes fifteen seconds here, and twice that on the machine that ships the build
+  // when it is having a slow day (Dec 16: every test took double, and one ran out of the thirty seconds it had).
+  timeout: 60_000,
   reporter: [['list']],
   use: { baseURL: 'http://localhost:4173/', trace: 'retain-on-failure', launchOptions },
   webServer: {

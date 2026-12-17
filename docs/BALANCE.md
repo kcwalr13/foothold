@@ -101,15 +101,21 @@ What it says, and what it does not:
 ## On a phone
 
 - The ground is painted a piece at a time, sixteen tiles square, as it comes into view: a huge country in one
-  sheet would be 26 million pixels. A piece cost 18 ms of script on this machine; the paper grain, which was
-  thrown pixel by pixel and read back out of the picture, was most of it, and is now a pattern (3 ms). One
-  piece is painted a frame, the ring just out of view in idle frames, and no more than what is in view, its
+  sheet would be 26 million pixels. A piece takes about 15 ms to paint on this machine (19 before the paper
+  grain, which was thrown pixel by pixel and read back out of the picture, became a pattern). One piece is
+  painted a frame, the ring just out of view in idle frames, and no more than what is in view, its
   ring and a few more are kept: 24 pieces on a phone at its furthest out, of a huge country's 81.
 - With the processor slowed four times: from the link to the first morning on the screen, 2.3 seconds in a
   large country and 2.6 in a huge one; keeping the realm, 2 ms (69 KB large, 118 KB huge, the country
   included).
 - **Not measured: a real phone.** The browser the tests run in has no graphics chip, so how smoothly the map
   slides on Kyle's phone is a thing to ask him.
+- The machine that ships the build ran every browser test at half its usual speed on the day this went out
+  (its unit tests too: the battlefield's took 2.6 seconds where they take 1.0), and one old test, which taps
+  "Skip to the end" in a watched battle, found the battle already over. The test now allows for that and
+  every test has a minute. Looking for a cause in the build found none: frames cost the same before and
+  after here. A piece of ground is now finished as a picture the moment it is painted all the same, so that
+  no browser can keep it as a list of strokes to make again every frame.
 
 ## Checks
 

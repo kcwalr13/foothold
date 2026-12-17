@@ -29,8 +29,10 @@ async function tapTile(p: Page, tx: number, ty: number) {
 async function dusk(p: Page) {
   await ask(p, '(m) => { m.speed.value = 30; }');
   for (let i = 0; i < 60; i++) {
-    if (await p.getByRole('button', { name: 'Skip to the end' }).count()) await p.getByRole('button', { name: 'Skip to the end' }).tap();
-    if (await p.getByRole('button', { name: 'Go on' }).count()) await p.getByRole('button', { name: 'Go on' }).tap();
+    // (A button seen may be gone by the time it is tapped, on a slow machine: the battle fought itself out. The
+    // next turn of the loop finds what took its place.)
+    if (await p.getByRole('button', { name: 'Skip to the end' }).count()) await p.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 2000 }).catch(() => {});
+    if (await p.getByRole('button', { name: 'Go on' }).count()) await p.getByRole('button', { name: 'Go on' }).tap({ timeout: 2000 }).catch(() => {});
     if ((await ask<string>(p, '(m) => m.phase.value')) !== 'day') return;
     await p.waitForTimeout(150);
   }
@@ -332,7 +334,8 @@ test('the Realm: a spell that strikes is cast in the battle you watch, and the f
   });
   expect(await p.evaluate(() => (window as Any).__battle.g.ents.filter((e: Any) => e.owner === 1 && e.hp < 45).length)).toBeGreaterThan(0);
   await p.screenshot({ path: info.outputPath('realm-fireball.png') });
-  await p.getByRole('button', { name: 'Skip to the end' }).tap();
+  // (On a slow machine the battle may have fought itself out while the picture was taken: then there is nothing to skip.)
+  await p.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Sir Aldric cast Fireball.');
   await p.getByRole('button', { name: 'Go on' }).tap();
   await dusk(p);

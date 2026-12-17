@@ -248,10 +248,15 @@ export function paintGround(map: RealmMap, tx0 = 0, ty0 = 0, tw = map.w, th = ma
   });
 
   // The grain of the paper over it all: a sheet of fine specks, laid as a pattern from the map's own corner, so
-  // it runs on from one piece to the next. (It was thrown a pixel at a time, read out of the picture and put
-  // back, which was a third of the cost of a piece and more on a phone, where the picture lives on the graphics chip.)
+  // it runs on from one piece to the next. (It was thrown a pixel at a time, the whole picture read out and put
+  // back: a fifth of the cost of a piece here, and more where the picture lives on a graphics chip.)
   x.fillStyle = x.createPattern(grain(), 'repeat')!;
   x.fillRect(tx0 * PX, ty0 * PX, c.width, c.height);
+  // And the piece is finished now, as a picture: one pixel read back makes the browser do all of the above once.
+  // (A browser without a graphics chip may otherwise keep a piece as the list of its several thousand strokes
+  // and make every one of them again each time the piece is put on the screen: the touch tests ran at half
+  // speed on the machine that ships the build.)
+  x.getImageData(0, 0, 1, 1);
   return c;
 }
 
