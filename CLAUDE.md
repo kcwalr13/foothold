@@ -16,10 +16,22 @@ battlefield" below says what of it is still alive.
 
 Kyle is the visionary; Claude builds. The design doc is the source of truth:
 https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "The Realm (M7)" is the Realm's design, with
-where the build stands at its end; the first tab is the old games' design and the log of every decision since
-the start. Read it (docs tools) before
+where the build stands at its end; "The Deep Realm (M8)" is the proposal for what comes next; the first tab is
+the old games' design and the log of every decision since the start. Read it (docs tools) before
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.
+
+**Where things stand (Dec 16, 2026): M8 is proposed and not approved.** Kyle, having played the three peoples:
+"Gameplay is good so far, but feels very shallow. I want a ton of depth. Tech trees. Massive, sprawling maps.
+Maybe quests and more neutral enemies. The games can be much, much longer since it's not real time." Asked, he
+chose tech trees in all three places (a branching town, realm-wide research, a tree for each hero class), maps
+both generated from a seed and hand-shaped, several rival rulers all against all, and games of a few sittings
+(100 to 150 days). The design is the doc's third tab, "The Deep Realm (M8)": five gates (a bigger country; the
+town tree; research and hero trees; several rulers; quests and the long game), with three questions open (the
+order of the gates, timber and iron as resources, the Sundered Crown). **Build nothing of M8 until he
+approves it**: he asked at the start for questions first and then a design for his approval. What was left of
+M7's fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) folds into
+M8, and the story waits for it. This note lives on the branch `m8`; `main` is the build on his phone.
 
 Stop and ask Kyle only when a pillar conflicts with what can be built, a change would alter the core loop or
 anything Kyle owns (vision, pillars, theme and look, name, scope), or a taste call has no defensible default.
