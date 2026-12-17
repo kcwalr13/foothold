@@ -33,12 +33,13 @@ game). He approved it as written ("Approved.", Dec 16), in that order. He gave n
 questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
 crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
 fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
-the story waits for it. **Gate 1's builds 1 and 2 are "The Deep Realm (M8)" below**: countries made from a
-seed, large and huge, on the screen and playable against the present rival; and fourteen kinds of wild thing,
-each ring held by its own. Still to come at gate 1, in this order: **a rival that remembers and plans by
-region** (moved up from last, Claude's call, logged: every game a Normal ruler loses in a country it loses
-by leaving its town to a host it knew nothing of, and roaming bands will need the same of it), then roaming
-bands, then neutral towns and dwellings; then the gate's note, balance report and questions.
+the story waits for it. **Gate 1's builds 1 to 3 are "The Deep Realm (M8)" below**: countries made from a
+seed, large and huge, on the screen and playable against the rival; fourteen kinds of wild thing, each ring
+held by its own; and a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
+last, Claude's call, logged: every game a Normal ruler loses in a country it loses by leaving its town to a
+host it did not keep track of). Still to come at gate 1: roaming bands, then neutral towns and dwellings;
+then the gate's note, balance report and questions. What the rival still lacks (somebody to watch the ways
+into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -448,6 +449,7 @@ this is what was added.
   thing and in 54 with fourteen (46 while the great ones grew too fast, which is how that was found), every
   loss the same: its town taken by all Easy had saved while its own leader, with as much, was two regions
   away. Wild things that cost more to beat cost the ruler that fights them, and Easy fights only when sure.
+  (Build 3's leash is the first answer: "The rival in a country", below.)
   Not the cause, tried and measured: the home-first rule below, and Normal fighting for chests and graves
   only when the fight is cheap. **A league of 36 games in countries is too few** (three of them on three sets
   of countries gave Normal 29, 27 and 20): play 72 (`--first=36` for the second half).
@@ -462,14 +464,26 @@ this is what was added.
     beyond what the last one will have shown (`then`, the first time the rival uses stops);
   - `held`: a place wild things hold is never ground to go and look from (the nearest unseen ground was often
     the far side of a den, and it walked into one held by twice what it led);
+  - **it remembers** (build 3): `Side.met` is the rules' (each hero of the other side as a side last saw it:
+    where, on what day, what it led; written by `reveal`, forgotten by whoever sees it fall, kept with the
+    realm and not in the checksum). A Normal ruler in a country keeps a **leash** by it (`due`, `leash`,
+    `REMEMBERS` in `choose`): a host that its garrison and walls would not turn away, last seen nearer this
+    town than its own, would need so many days to be here; it goes home when that is no more than it needs
+    itself, stays while the host may still be coming (twice its march and four days beyond: hosts come
+    slowly), and before that takes up nothing it could not be home from in time. Over 72 large-country games
+    and 24 huge: 72 won, 10 lost, 14 unfinished, where it was 68, 16 and 12. Forgetting four days after the
+    host could have come saved four games and lost four others a day or two later;
   - `homeLeft` (build 2): it does not march on the other town while there is ground of its own home it has
     not looked at (at day 15 it left with a quarter of its home unseen and never came back; now both rulers
     have seen all of it by week four, and a test asks for 85% by week six); and marching through country it
     has not seen it goes on into the fog toward the town for the rest of the day (`toward`, one `then` stop).
   **Known, measured, and next:** it leaves chests behind it once its one leader has moved on; it cannot spend
   what it earns (76,000 gold unspent at day 140: a week's creatures are all there is to buy, which gate 2's
-  town tree changes); two Normals in a large country mirror each other into a standoff in the heart; and it
-  still remembers nothing between mornings. `docs/BALANCE.md` has the leagues.
+  town tree changes); two Normals in a large country mirror each other into a standoff in the heart; **a host
+  it never saw still walks into its town** (four of the seven large-country games it loses: nobody watches
+  the ways into its home, and one leader is all it leads); and what it remembers it does not yet use on
+  Greywater Vale, where a Saurian rival still walks up to a Castle host it has seen (in a country Normal won
+  all 20 fights on the road against Easy in 24 games: nothing to cure there). `docs/BALANCE.md` has the leagues.
 - **In the app**:
   - the ground is painted **a piece at a time** (`paintGround(map, tx0, ty0, tw, th)`, `CHUNK` 16 tiles;
     `GroundSheet` in `paint.ts`): a huge country would be one sheet of 26 million pixels, more than a phone

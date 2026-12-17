@@ -174,6 +174,9 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
   });
 }
 
+/** How many days after a host it remembers could have been at its town it goes on expecting it. */
+const REMEMBERS = 4;
+
 /** What it leaves at home when its leader marches: worth a sixth of the leader's army, and something besides. */
 const homeGuard = (h: Hero): number => 250 + Math.trunc(worthOf(h.army) / 6);
 
@@ -238,9 +241,14 @@ function choose(
     const taste = whim === 0 ? 100 : 90 + (speck(x, y, whim) % 21);
     return Math.trunc(((x === h.gx && y === h.gy ? 130 : 100) * v * taste) / (d * 100));
   };
+  let leash: { back: Int32Array; due: number } | null = null;
   const offerUp = (x: number, y: number, value: number, fight: boolean) => {
     const d = days(x, y);
     if (d < 0 || value <= 0 || taken.has(y * w + x)) return;
+    if (leash) {
+      const c = leash.back[y * w + x]!;
+      if (c < 0 || d + Math.ceil(c / mp) + 1 > leash.due) return;
+    }
     offers.push({ x, y, value, fight, top: stuck(x, y, value, d) });
   };
   /** What an offer is worth once any fight there has been looked at: 0 for one it will not take. */
@@ -306,6 +314,11 @@ function choose(
   // in plain sight for two days, while its own stronger hero went on to flag a mine.)
   const mine0 = townsOf(g, p)[0], hs = mine0 ? g.sites[mine0.site]! : undefined;
   let threat: Hero | undefined;
+  // In a country it also goes by what it remembers (`Side.met`): a host it saw two days ago behind a hill is
+  // still coming. `due` is how many days the nearest such host, by what it led when last seen, would need to
+  // be at this town, if it has marched for it ever since: its leash. (It had a host in sight 27 tiles from its
+  // town, went home, took the garrison out again the next morning, and lost the town four days later.)
+  let due = 1 << 30;
   if (L.guards && leader && mine0 && hs) {
     const inside = worthOf(mine0.garrison) + heroesAt(g, p, hs.x, hs.y).filter((q) => q.id !== h.id).reduce((n, q) => n + worthOf(q.army), 0);
     const holds = Math.trunc((inside * (100 + 40 * (mine0.built[TB.walls] ?? 0))) / 100);
@@ -314,13 +327,41 @@ function choose(
       if (Math.max(Math.abs(o.x - hs.x), Math.abs(o.y - hs.y)) > 16 || worthOf(o.army) <= holds) continue;
       if (!threat || worthOf(o.army) > worthOf(threat.army)) threat = o;
     }
+    if (g.map.regions.length > 0) for (const m of side.met) {
+      const o = g.heroes[m.hero];
+      if (!o || o.owner === p || m.worth <= holds) continue;
+      // Only a host that has come out: one seen nearer this town than its own (which is this one's, turned).
+      const far = Math.max(Math.abs(m.x - hs.x), Math.abs(m.y - hs.y)), fromIts = Math.max(Math.abs(m.x - (w - 1 - hs.x)), Math.abs(m.y - (mh - 1 - hs.y)));
+      if (far >= fromIts) continue;
+      // As the crow flies, at a day's march over middling ground: it is not to be late for.
+      const march = Math.ceil((far * 125) / mp), left = march - (g.day - m.day);
+      // Not seen again long after it could have come: it went elsewhere. (A host comes slowly, by ways it has
+      // to find and open: one seen 39 tiles off was nine days coming, and one 64 off, twelve.)
+      if (left < -(REMEMBERS + 2 * march)) continue;
+      if (left < due) {
+        due = left;
+        if (!threat && !o.down && inSight(o.x, o.y)) threat = o;
+      }
+    }
   }
   // That comes before every errand: it meets the hero if the fight looks good, and failing that goes home, and
   // there it stays while the danger is in sight.
-  if (threat && hs) {
+  if (threat && hs && (due === 1 << 30 || due <= days(hs.x, hs.y) + 1 || Math.max(Math.abs(threat.x - hs.x), Math.abs(threat.y - hs.y)) <= 16)) {
     const fc = forecast(g, h, threat.x, threat.y);
     if (fc && fc.known && fc.verdict <= L.dare && days(threat.x, threat.y) > 0) return { x: threat.x, y: threat.y };
     if (days(hs.x, hs.y) > 0) return { x: hs.x, y: hs.y };
+  }
+  // A host it remembers could be at its town as soon as it could itself: home, and stay.
+  if (hs && due <= days(hs.x, hs.y) + 1 && days(hs.x, hs.y) > 0) return { x: hs.x, y: hs.y };
+  // And nothing is worth going for that it could not be home from before that host could be there.
+  if (hs && due < 1 << 30) {
+    const back = flood(g, p, hs.x, hs.y), kept = offers.filter((o) => {
+      const c = back.cost[o.y * w + o.x]!;
+      return c >= 0 && days(o.x, o.y) + Math.ceil(c / mp) + 1 <= due;
+    });
+    offers.length = 0;
+    offers.push(...kept);
+    leash = { back: back.cost, due };
   }
   // A hero of the other side in plain sight: fought if the fight looks good.
   if (leader) for (const o of g.heroes) {

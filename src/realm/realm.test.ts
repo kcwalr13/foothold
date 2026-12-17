@@ -12,7 +12,7 @@ import { castOf, forecast, order, runDay } from './day';
 import { country } from './gen';
 import { greywater } from './map';
 import { flood } from './path';
-import { createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
+import { cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
 import { GR, ST, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -968,6 +968,83 @@ describe('fights and the rival', () => {
     reveal(weak.g);
     for (const o of dawnOrders(weak.g, 1, 1, 0)) order(weak.g, o);
     expect([weak.it.gx, weak.it.x, weak.it.y]).toEqual([-1, weak.home.x, weak.home.y]);
+  });
+  it('a side remembers the heroes it has seen: where, when and what they led; and forgets one it saw fall', () => {
+    const g = createRealm(7), you = g.heroes[0]!, it = g.heroes[1]!, home = g.sites[townsOf(g, 1)[0]!.site]!;
+    expect(g.sides.map((s) => s.met)).toEqual([[], []]);
+    // Your hero in sight of Thornwall: the rival has seen it, and what it leads.
+    you.x = home.x - 6;
+    you.y = home.y;
+    you.army = [{ kind: K.Swordsman, n: 40 }];
+    reveal(g);
+    expect(g.sides[1]!.met).toEqual([{ hero: you.id, x: you.x, y: you.y, day: 1, worth: 40 * def(K.Swordsman).cost }]);
+    // Gone from sight, it is remembered as it was; and what a side remembers is not part of the rules' checksum.
+    const seenAt = [you.x, you.y];
+    you.x = 8;
+    you.y = 19;
+    you.army = [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }];
+    g.day = 4;
+    reveal(g);
+    expect(g.sides[1]!.met.map((m) => [m.x, m.y, m.day, m.worth])).toEqual([[...seenAt, 1, 40 * def(K.Swordsman).cost]]);
+    g.day = 1;
+    const bare = cloneRealm(g);
+    for (const side of bare.sides) side.met = [];
+    expect(hashRealm(bare)).toBe(hashRealm(g));
+    // A realm put down and picked up remembers; one kept by a build from before this has met nobody.
+    const kept = JSON.parse(JSON.stringify({ v: 1, commit: '', level: 1, whim: 0, cam: { x: 0, y: 0, zoom: 1 }, sel: 0, realm: { ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: '', vis: '' })) } }));
+    expect(wake(kept)!.sides[1]!.met).toEqual(g.sides[1]!.met);
+    for (const side of kept.realm.sides) delete side.met;
+    expect(wake(kept)!.sides.map((s) => s.met)).toEqual([[], []]);
+    // Seen again, the memory is of now; and when it falls where the rival can see, the rival knows it is gone.
+    const g2 = createRealm(7), mine = g2.heroes[1]!, yours = g2.heroes[0]!, t = g2.sites[townsOf(g2, 1)[0]!.site]!;
+    yours.x = t.x - 3;
+    yours.y = t.y;
+    yours.army = [{ kind: K.Swordsman, n: 2 }];
+    mine.army = [{ kind: K.Swordsman, n: 60 }];
+    g2.sides[0]!.seen.fill(1);
+    g2.sides[1]!.seen.fill(1);
+    reveal(g2);
+    expect(g2.sides[1]!.met.length).toBe(1);
+    order(g2, { t: 'go', p: 1, hero: mine.id, x: yours.x, y: yours.y });
+    runDay(g2);
+    expect(yours.down).toBeGreaterThan(0);
+    expect(g2.sides[1]!.met).toEqual([]);
+  });
+  it('a Normal rival in a country keeps a leash by the hosts it remembers: home before one that has come out could be there', () => {
+    const scene = () => {
+      const g = createRealm(7, country('L', 7)), it = g.heroes[1]!, you = g.heroes[0]!, home = g.sites[townsOf(g, 1)[0]!.site]!;
+      g.sides[1]!.seen.fill(1);
+      g.day = 30;
+      // Its leader is out at a mine of its home country, with a fair army; nobody is in sight.
+      const mine = g.sites.find((s) => s.kind === ST.Gold && g.map.region[s.y * g.map.w + s.x] === 2 && s.guards.length === 0)!;
+      it.x = mine.x;
+      it.y = mine.y;
+      it.army = [{ kind: K.Swordsman, n: 30 }];
+      mine.owner = 1;
+      reveal(g);
+      return { g, it, you, home };
+    };
+    const goes = (g: Realm) => dawnOrders(g, 1, 1, 0).filter((o) => o.t === 'go').map((o) => (o.t === 'go' ? [o.x, o.y] : []));
+    // With nothing to remember it goes about its business, which is not at home.
+    const free = scene();
+    expect(goes(free.g)).not.toEqual([[free.home.x, free.home.y]]);
+    // A host far stronger than its garrison, seen yesterday ten tiles from its town: home, today.
+    const near = scene();
+    near.g.sides[1]!.met.push({ hero: near.you.id, x: near.home.x - 10, y: near.home.y, day: 29, worth: 20000 });
+    expect(goes(near.g)).toEqual([[near.home.x, near.home.y]]);
+    // The same host seen at its own end of the country has not come out: no leash.
+    const far = scene();
+    far.g.sides[1]!.met.push({ hero: far.you.id, x: far.g.map.w - 1 - far.home.x + 4, y: far.g.map.h - 1 - far.home.y, day: 29, worth: 20000 });
+    expect(goes(far.g)).toEqual(goes(free.g));
+    // One its garrison and walls would turn away is no matter either; nor one long overdue, which went elsewhere.
+    const small = scene();
+    small.g.sides[1]!.met.push({ hero: small.you.id, x: small.home.x - 10, y: small.home.y, day: 29, worth: 5 });
+    expect(goes(small.g)).toEqual(goes(free.g));
+    const stale = scene();
+    stale.g.sides[1]!.met.push({ hero: stale.you.id, x: stale.home.x - 10, y: stale.home.y, day: 8, worth: 20000 });
+    expect(goes(stale.g)).toEqual(goes(free.g));
+    // An Easy rival keeps no such watch, and on Greywater Vale nobody does (its games are as they were).
+    expect(dawnOrders(near.g, 1, 0, 0).filter((o) => o.t === 'go').map((o) => (o.t === 'go' ? [o.x, o.y] : []))).not.toEqual([[near.home.x, near.home.y]]);
   });
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);

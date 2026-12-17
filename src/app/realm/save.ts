@@ -139,7 +139,8 @@ export function wake(s: SavedRealm): Realm | null {
       mana: typeof h.mana === 'number' ? h.mana : REALM.mana + REALM.manaLvl * (h.lvl - 1), spells: Array.isArray(h.spells) ? h.spells : [], ready: typeof h.ready === 'number' ? h.ready : -1,
       wind: typeof h.wind === 'number' ? h.wind : 0, eye: typeof h.eye === 'number' ? h.eye : 0,
     })),
-    sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n) })),
+    // (A realm kept by a build from before a side remembered whom it had seen has met nobody.)
+    sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n), met: Array.isArray(side.met) ? side.met : [] })),
   };
 }
 

@@ -418,6 +418,8 @@ const seated = (mine: FightSeat, other: FightSeat): [FightSeat, FightSeat] => (m
 
 /** A fallen hero: off the map, and back at a town of its side some mornings later with nobody under its banner. */
 function fall(g: Realm, h: Hero, log: DayEvent[], tick: number, keep: Stack[] | null): void {
+  // Whoever saw it fall knows its host is no more (`Side.met`).
+  for (const side of g.sides) if (side.id !== h.owner && side.vis[h.y * g.map.w + h.x] === 1) side.met = side.met.filter((m) => m.hero !== h.id);
   h.army = keep ?? [];
   h.down = g.day + (keep ? 1 : REALM.heroBack);
   h.gx = h.gy = -1;

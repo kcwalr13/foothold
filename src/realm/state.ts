@@ -133,6 +133,13 @@ export function reveal(g: Realm): void {
       if (s.owner !== side.id || s.gone) continue;
       mark(side, w, h, s.x, s.y, s.kind === ST.Town ? REALM.townSight : s.kind === ST.Lookout ? REALM.lookoutSight : REALM.mineSight);
     }
+    // And it remembers the heroes of other sides it has in sight: where, when, and what they led.
+    for (const o of g.heroes) {
+      if (o.owner === side.id || o.down !== 0 || side.vis[o.y * w + o.x] !== 1) continue;
+      const was = side.met.find((m) => m.hero === o.id), worth = worthOf(o.army);
+      if (was) [was.x, was.y, was.day, was.worth] = [o.x, o.y, g.day, worth];
+      else side.met.push({ hero: o.id, x: o.x, y: o.y, day: g.day, worth });
+    }
   }
 }
 
@@ -214,7 +221,7 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   const g: Realm = {
     seed, rng: (seed * 2654435761) >>> 0, day: 1, map, sites: [], towns: [], heroes: [], winner: -1,
     sides: peoples.map((f, id) => ({
-      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, seen: new Uint8Array(n), vis: new Uint8Array(n), out: false,
+      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, seen: new Uint8Array(n), vis: new Uint8Array(n), met: [], out: false,
       stats: { gold: 0, crystal: 0, fights: 0, won: 0, lost: 0, taken: 0 },
     })),
   };

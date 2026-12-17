@@ -172,6 +172,15 @@ export interface Hero {
   eye: number;
 }
 
+/** What a side last saw of a hero of another side: where it stood, on what day, and what it led. */
+export interface Sighting {
+  hero: number;
+  x: number;
+  y: number;
+  day: number;
+  worth: number;
+}
+
 export interface Side {
   id: number;
   people: Faction;
@@ -180,6 +189,11 @@ export interface Side {
   /** 1 where this side has ever seen, and where it sees now, per tile. */
   seen: Uint8Array;
   vis: Uint8Array;
+  /**
+   * The heroes of other sides it has had in sight, each as last seen (`reveal`). Nothing in the rules goes by
+   * it (it is not in the checksum): it is what a ruler remembers, and the rival reads it as a person would.
+   */
+  met: Sighting[];
   out: boolean;
   stats: { gold: number; crystal: number; fights: number; won: number; lost: number; taken: number };
 }

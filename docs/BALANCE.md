@@ -1,4 +1,74 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 2: a dozen kinds of wild thing (Dec 17)
+# Balance report: M8 · The Deep Realm, gate 1, build 3: the rival remembers (Dec 17)
+
+Build 2's leagues ended on one finding: every game a Normal rival loses to an Easy one in a country, it
+loses by leaving its town to a host it did not keep track of. This build is the first answer to it, and was
+moved ahead of roaming bands for that reason.
+
+## What a side remembers
+
+The rules now keep, for each side, the heroes of the other it has had in sight, each as last seen: where it
+stood, on what day, and what it led (`Side.met`, written by `reveal`, so a mine's or a lookout's sight counts
+as a hero's does). A side that sees a hero fall forgets it. Nothing in the rules goes by it and it is not in
+the checksum: it is what a ruler knows, and the rival reads it as a person would. A realm kept by an older
+build has met nobody.
+
+## What the rival does with it, in a country
+
+Three patterns in the games Normal lost (the last twelve days of each, from the lab):
+
+- **It had seen the host coming and forgot.** A host 13,475 strong in sight 27 tiles from its town; its
+  leader went home, took the garrison out again the next morning, and the town fell four days later to what
+  it had seen.
+- **It never saw it.** The host came sixty tiles through country nobody watched, and was first seen two
+  tiles from the gate with the leader forty away.
+- **A beaten hero came back.** Normal beat Easy's host in the field, went on, and lost its town a week later
+  to the same hero with 8,925 raised since, against a garrison of 4,820.
+
+The first is what memory is for. Now a host it remembers that would be too much for the garrison and the
+walls, and that has **come out** (seen nearer this town than its own), keeps the leader on a **leash**: it
+reckons how many days that host would need to be at the town if it had marched for it ever since, goes home
+when that is no more than it needs itself, stays while the host may still be coming, and before that takes
+up nothing it could not be home from in time. A host comes slowly, by ways it has to find and open (one seen
+39 tiles off was nine days coming, one 64 off was twelve), so it is remembered for twice its march and four
+days beyond what the march would take.
+
+| Large countries, 72 games (seeds 100 to 171) | Normal | Easy | unfinished at day 140 | days a game |
+|---|---|---|---|---|
+| Build 1 (four kinds of wild thing) | 60 | 4 | 8 | 104 |
+| Build 2 | 54 | 9 | 9 | 96 |
+| A leash, the host forgotten four days after it could have come | 54 | 8 | 10 | 100 |
+| **A leash, the host remembered as long as it may take (ships)** | **57** | **7** | **8** | **98** |
+| The same, "come out" meaning beyond its own home country | 55 | 6 | 11 | 101 |
+
+| Huge countries, 24 games | Normal | Easy | unfinished at day 200 | days a game |
+|---|---|---|---|---|
+| Build 1 | 17 | 3 | 4 | 142 |
+| Build 2 | 14 | 7 | 3 | 142 |
+| **A leash, as it ships** | **15** | **3** | **6** | **149** |
+| The same, "come out" meaning beyond its own home country | 14 | 3 | 7 | 149 |
+
+Over the 96 games: 72 won, 10 lost and 14 unfinished, where build 2 had 68, 16 and 12. The first leash
+forgot too soon: it saved four games and lost four others the same old way, a day or two after forgetting.
+The two meanings of "come out" are within the noise of each other; the one that ships finishes more games.
+
+**What is left, and why it is not in this build.** Of the seven large-country games Normal still loses,
+four are hosts it never saw, one is a fair fight lost at its own walls on the last day, and two are hosts
+seen at the middle of the country and not counted as out. A host nobody sees needs somebody watching:
+a second hero posted at a way into the home country, and a leader that goes far only while it knows where
+the other host is. That is "a main army and smaller parties", which the design gives to gate 4, where the
+rival is rebuilt for several rulers. The standoffs (14 of 96) are the other half of the same work.
+
+The two rulers' hosts on the road, in 24 large-country games: 20 fights, and Normal won all 20 (it attacks
+when the card says so; Easy hardly ever does). So the other use of memory, not walking up to a stronger host
+it has seen, has nothing to cure against Easy in a country. It is for Greywater Vale, where a Saurian rival
+walks into a Castle host; that is not done here, and Greywater's games (the peoples' too) are the same to
+the checksum as before this build.
+
+Checks: 82 unit tests (two new: what a side remembers, forgets, keeps through a realm put down and picked
+up, and that it is not in the checksum; and the leash: home for a host that has come out, not for one at its
+own end, one the walls would turn away, or one long overdue), and the touch tests on three screens.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 2: a dozen kinds of wild thing (Dec 17)
 
 The second build of the Deep Realm's first gate. A country was held by the four wild things Greywater has, in
 greater numbers; now ten more kinds hold it, each ring by its own, and each fights by rules the battlefield
