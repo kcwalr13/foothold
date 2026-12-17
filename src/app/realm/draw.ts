@@ -6,7 +6,7 @@ import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/ty
 import { K } from '../../sim/types';
 import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine, paintSawmill, MILL_FLAG,
   paintPeak, paintRock, paintTown, paintTree, townLook, type Banner,
 } from './art';
 import type { RealmGame } from './game';
@@ -197,6 +197,16 @@ export class RealmRenderer {
         if (owner >= 0) {
           this.pole(px + MINE_FLAG[0] * z, py + MINE_FLAG[1] * z, 0.6);
           this.flag(px + MINE_FLAG[0] * z, py + (MINE_FLAG[1] - 0.6) * z, team, 0.8, s.id);
+        }
+        break;
+      }
+      case ST.Sawmill: case ST.IronMine: {
+        const iron = s.kind === ST.IronMine;
+        this.stand(iron ? this.sprite(`minei${snow ? 's' : ''}`, 1.4, (p) => paintMine(p, false, snow, true)) : this.sprite(`sawmill${snow ? 's' : ''}`, 1.4, (p) => paintSawmill(p, snow)), px, py);
+        if (owner >= 0) {
+          const [fx, fy] = iron ? MINE_FLAG : MILL_FLAG;
+          this.pole(px + fx * z, py + fy * z, 0.6);
+          this.flag(px + fx * z, py + (fy - 0.6) * z, team, 0.8, s.id);
         }
         break;
       }

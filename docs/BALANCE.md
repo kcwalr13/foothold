@@ -1,4 +1,185 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 6: dwellings (Dec 17)
+# Balance report: M8 · The Deep Realm, gate 2, build 1: timber, iron and the Market (Dec 17)
+
+"Two more resources. Timber and iron, from sawmills and iron mines on the map, beside gold and crystal. Early
+buildings want timber, arms and engines want iron, the top of the tree wants crystal. A Market trades one
+for another at a loss." The first build of gate 2, the town tree.
+
+## The rules
+
+- A ruler has four things: gold, timber, iron, crystal. A realm begins with 1,500 gold, 20 timber and 10
+  iron: its first four buildings, and its first arms.
+- A sawmill pays 2 timber a morning to whoever's flag flies on it, and an iron mine 1 iron, as a crystal mine
+  pays 1 crystal and a gold mine 150 gold. They are mines like the others: a band marks one that nobody
+  watches and takes it back.
+- A building is paid for in everything it is made of, and says the first thing that is lacking. Prices are
+  the same for every people's place:
+
+| Place (the Castle's names) | Gold | Timber | Iron | Crystal | Crystal before |
+|---|---|---|---|---|---|
+| Town Hall II, III | 2,000, 4,500 | 10, 15 | 0, 5 | 0, 4 | 0, 4 |
+| Barracks | 400 | 5 | | | |
+| Archery Range | 700 | 5 | | | |
+| Pike Yard | 1,100 | 5 | 2 | | |
+| Stable | 2,200 | 5 | 5 | | 2 |
+| Workshop | 2,000 | 10 | 6 | | 3 |
+| Dragon's Lair | 5,000 | 10 | 8 | 8 | 8 |
+| Walls I, II | 1,000, 2,200 | 10, 5 | 0, 6 | | 0, 2 |
+| Tavern | 600 | 5 | | | |
+| Smithy I, II, III | 1,000, 2,000, 3,500 | 5, 0, 0 | 3, 5, 8 | 0, 0, 3 | 0, 2, 5 |
+| Mages' Tower I, II | 800, 2,500 | 5, 5 | | 1, 4 | 1, 4 |
+| Market | 1,000 | | | | new |
+| **A whole town** | 31,500 | **100** | **48** | **20** | 31 |
+
+- Engines are made of iron: a Catapult and a Mortar cost 1 iron where they cost 1 crystal, and an Iron
+  Colossus 1 crystal and 3 iron where it cost 3 crystal. Nothing that is alive costs any.
+- **The Market** needs the hall's second level and costs gold alone (so that a ruler with no timber can
+  still raise one). There a ruler gives any of the four and takes another, by the lot. One timber is worth
+  80 gold there, one iron 160, one crystal 240, and whatever is taken costs twice its worth:
+
+| You give | for 1 timber | for 1 iron | for 1 crystal | for gold |
+|---|---|---|---|---|
+| Gold | 160 | 320 | 480 | |
+| Timber | | 4 | 6 | 40 gold a timber |
+| Iron | 1 | | 3 | 80 gold an iron |
+| Crystal | 1 crystal for 1 timber | 2 | | 120 gold a crystal |
+
+  There and back again leaves a quarter of what was given, and never more than half (a test holds it).
+
+## Where they are
+
+- **Greywater Vale**: Alderwood Mill at the edge of the wood south of the town, with nobody over it, and
+  Ironfoot Delve under the northern hills, which wolves keep; and their twins at the far end.
+- **A country**: every home has a sawmill nobody holds within sight of its town (three to six tiles) and an
+  iron mine behind Goblins or Wolves, seven to thirteen tiles off. The marches and the deeps have one or the
+  other where there is room, after the lair in a region's list, so that a full region keeps its lair and its
+  dwelling.
+
+| In a country (200 large, 100 huge) | Sawmills | Iron mines | Lairs | Dwellings | Drafts to make it |
+|---|---|---|---|---|---|
+| Large, before | | | 5.8 | 3.5 | 1.06 |
+| **Large, now** | **4.2** (2 at home, 1.6 in the marches, 0.6 in the deeps) | **4.4** (2, 1.3, 1.1) | 5.6 | 3.6 | 1.21, 4 at most |
+| Huge, before | | | 13.9 | 4.8 | |
+| **Huge, now** | **7.9** (2, 2.6, 3.3) | **10.4** (2, 2.3, 6.1) | 14.3 | 4.7 | 1.18 |
+
+  With the two new places before the lair in the lists, a large country had 4.3 lairs and 3.1 dwellings:
+  that is why they are after it. Every country is a different country now (the two pinned checksums changed).
+- A realm kept from before wakes with 20 timber and 10 iron. On Greywater it finds the mill and the pit on
+  its map. A kept country has no sawmills at all, so there a ruler's town brings in 2 timber and 1 iron a
+  morning itself.
+
+## How the numbers were arrived at
+
+Three sets were played, on the same seeds:
+
+1. Timber 3 to 8 a building, both mines paying 2 a morning, a start of 10 and 5. On Greywater neither ever
+   ran short: a ruler ended a thirty-day game with 21 timber and 25 iron it had no use for.
+2. Timber 5 to 15 a building, iron mines paying 1, the same start. On Greywater timber pinched a little in
+   the third week, as meant. In a country it strangled: a Normal rival sat on 6,900 gold on day 13 with four
+   buildings and no timber, and had by day 31 what it used to have by day 19. Two things were wrong. The
+   home's sawmill was up to eight tiles from the town, out of sight, and the rival flagged it on day 12 in
+   two countries of four. And a ruler rich in gold had no way to turn it into timber.
+3. So: the sawmill within sight of the town (flagged on day 2 in all four), a start of 20 and 10, and the
+   Market in this build and not the next.
+
+## What happens in a game
+
+Twelve large-country games, Normal against Easy, to day 140:
+
+| | A Market | Bought a game | Day 50 | Day 100 |
+|---|---|---|---|---|
+| Normal | in 8 games of 12, on day 36 | 12.8 iron, 0.6 timber, 0.4 crystal for 4,370 gold | 4,200 gold, 42 timber, 7 iron, 32 crystal | 28,100 gold, 152 timber, 38 iron, 152 crystal |
+| Easy | in 7 of 12, on day 73 | 3.8 iron for 1,200 gold | 3,400 gold, 52 timber, 13 iron, 34 crystal | 13,400 gold, 140 timber, 37 iron, 76 crystal |
+
+- **Iron is what pinches.** A rival is down to a handful of iron from day 30 to day 60, and iron is nearly
+  all it goes to its Market for.
+- **Timber is loose after the first fortnight**, and **crystal piles up**: with the Stable, the Workshop and
+  the Smithy no longer asking for it, a town wants 20 crystal where it wanted 31, and a rival has 150 by day
+  100. That is this build's known gap. The tree is the cure: a fourth level of the hall, a third of walls,
+  four of magic, the second level of every dwelling and the great work are where timber and crystal go.
+- By day 100 a ruler holds 1.4 sawmills and 1.6 iron mines: its own and, about half the time, one more.
+
+## The rival
+
+- A sawmill is worth 3,000 to a ruler with none (1,200 after), and an iron mine 2,400 (1,500 after); crystal
+  1,800 where it was 2,400, since it no longer opens the Stable.
+- When the building it means to put up next lacks timber, iron or crystal, and it has gold for what is
+  lacking and for the building too, it buys at its Market; and when it has no Market, and gold for one as
+  well, it raises one that morning in the building's place.
+- **The Castle's rival builds in a new order**: its Stable fifth, before its Pike Yard and its walls, and
+  its Workshop after the Smithy's second level. See the league between peoples, below.
+
+## The leagues
+
+| Greywater Vale, the Castle against the Castle | Before | Now |
+|---|---|---|
+| Normal against Easy, 72 games | 70 to 2 | **72 to 0** |
+| Easy against Normal, 72 | 0 to 72 | **0 to 72** |
+| Normal against Normal, 12 | 5, 2, 5 unfinished | 3, 7, 2 unfinished |
+
+| Countries, Normal against Easy | Normal | Easy | Unfinished | Days a game |
+|---|---|---|---|---|
+| Large, 72 games, build before | 44 | 2 | 26 | 106 |
+| **Large, now** | **40** | **4** | **28** | 110 |
+| Huge, 24 games, build before | 13 | 2 | 9 | 153 |
+| **Huge, now** | **9** | **1** | **14** | 180 |
+
+These are other countries than the build before played in, so the comparison is looser than usual. Games
+run a little longer. The unfinished ones are what they were: two rulers trading towns neither garrisons,
+which is gate 4's.
+
+| Greywater, Normal against Normal, 144 games a pair | Before | First prices | **Now** |
+|---|---|---|---|
+| The Castle against the Saurians | 75 to 69 | 59 to 85 | **66 to 78** |
+| The Castle against the Dwarves | 69 to 74 | 42 to 102 | **63 to 81** |
+| The Saurians against the Dwarves | 81 to 63 | 58 to 86 | **59 to 85** |
+
+**The Dwarves moved from last to first, and no price was touched.** Nothing a creature costs in gold was
+changed, and the open fights that prices are set by are what they were. What was measured, over 24 games of
+the Castle against the Dwarves, to day 30:
+
+| | Before | Now |
+|---|---|---|
+| A crystal mine held at some time, the Castle's rival | 6 games of 24 | 24 of 24 |
+| The same, the Dwarves' | 8 of 24 | 24 of 24 |
+| The Castle's Stable stands on day | 17.6 | 14.7 (new order) |
+| The Dwarves' Engine Shed stands on day | 13.6 | 14.1 |
+| A Workshop built, the Castle's rival | 8 of 24 | 0 of 24 (new order) |
+
+- The iron mine lies on the way to the crystal mine, and a rival that goes for iron in its first week goes
+  on to the crystal. Before, most rivals played a whole Greywater game without a crystal mine, so neither
+  had its late town: no third hall, no higher Smithy, few engines, no greatest creature. Now both have
+  crystal for all of it. It was already on the list that late the Castle is the weakest of the three
+  (Catapults); a thirty-day game now gets there. That fits what was measured, and is not proved by it.
+- The Castle's rival also reached its strong creature four days after the Dwarves' did (it always had),
+  and with crystal to spare it put 2,000 gold into a Workshop and Catapults about when the armies met. With
+  that order it won 42 games of 144 against the Dwarves. With its Stable fifth (before its Pike Yard and
+  walls) and its Workshop after the Smithy's second level: 63 of 144, and even with the Saurians again.
+- Tried under the old order, and without effect on that 42: the buildings' crystal put back; the engines'
+  crystal put back; the Dwarves' engines at 1, 2 and 4 iron; the rival valuing crystal and iron mines as
+  before. (Neither crystal nor iron binds in a thirty-day game any more.)
+
+What is left, 56 to 44 for the Dwarves against each of the others, is within what a league between rivals
+swings on a build order, and is for the balance pass that comes with the better creatures, where Catapults
+and Mortars are to be mended. It is on the list as known.
+
+## On the screen
+
+Four counts in the top bar, each with what the morning brings; a price as a picture and a number for each
+part; a refusal that names what is lacking ("Needs 5 timber"); a sawmill (an open shed, a wheel, logs and
+planks) and an iron mine (darker rock with rust in it, a cart of ore); the Market's counter in the town's
+sheet, where you say what you give and take the others by the lot, one or five at a tap. Looked at on 844
+by 390 and 740 by 360.
+
+## Checks
+
+92 unit tests, seven of them new (what a realm begins with and what a building is paid in; that every
+people's place costs the same timber and iron; a sawmill and an iron mine and their twins; engines and
+iron; the Market's lots, its refusals and that no round trip gains; a rich rival with no timber raising a
+Market and buying; a country and a realm kept from before), and the generator's sweep of ninety countries
+asks every home for its sawmill and its iron. 87 touch-test runs on three screens, with a new one that
+reads the four counts, a sawmill's card and a building's refusal, and trades at the Market.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 6: dwellings (Dec 17)
 
 "Dwellings in the marches sell a few creatures a week: the three Dwarven ones, and wild things that will
 serve for gold." The last build of gate 1.

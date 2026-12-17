@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people } from './data';
+import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people, type Purse } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -96,20 +96,35 @@ export function arms(g: Realm, p: number): number {
 }
 
 /** What a side takes in each morning. */
-export function income(g: Realm, p: number): { gold: number; crystal: number } {
-  let gold = 0, crystal = 0;
+export function income(g: Realm, p: number): Purse {
+  let gold = 0, crystal = 0, timber = 0, iron = 0;
   for (const t of townsOf(g, p)) gold += HALL_PAY[t.built[TB.hall] ?? 0] ?? 0;
   for (const s of g.sites) {
     if (s.owner !== p || s.gone) continue;
     if (s.kind === ST.Gold) gold += REALM.goldMine;
     else if (s.kind === ST.Crystal) crystal += REALM.crystalMine;
+    else if (s.kind === ST.Sawmill) timber += REALM.sawmill;
+    else if (s.kind === ST.IronMine) iron += REALM.ironMine;
+  }
+  // A country made before there were sawmills: a side that holds a town has timber and iron from it.
+  if (!hasMills(g.map) && townsOf(g, p).length > 0) {
+    timber += REALM.oldTimber;
+    iron += REALM.oldIron;
   }
   // What its heroes carry: a purse that is never empty, a stone that grows crystal.
   for (const h of g.heroes) if (h.owner === p) for (const id of h.items) {
     gold += ARTIFACTS[id]?.gold ?? 0;
     crystal += ARTIFACTS[id]?.crystal ?? 0;
   }
-  return { gold, crystal };
+  return { gold, timber, iron, crystal };
+}
+
+/** Whether a map has sawmills at all: every map does, but for a country kept from before there were any. */
+const MILLS = new WeakMap<RealmMap, boolean>();
+export function hasMills(map: RealmMap): boolean {
+  let v = MILLS.get(map);
+  if (v === undefined) MILLS.set(map, (v = map.sites.some((s) => s.kind === ST.Sawmill)));
+  return v;
 }
 
 /** Marks a disc of tiles as seen by a side. */
@@ -226,7 +241,7 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   const g: Realm = {
     seed, rng: (seed * 2654435761) >>> 0, day: 1, map, sites: [], towns: [], heroes: [], winner: -1,
     sides: peoples.map((f, id) => ({
-      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, seen: new Uint8Array(n), vis: new Uint8Array(n), met: [], out: false,
+      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, timber: REALM.startTimber, iron: REALM.startIron, seen: new Uint8Array(n), vis: new Uint8Array(n), met: [], out: false,
       stats: { gold: 0, crystal: 0, fights: 0, won: 0, lost: 0, taken: 0 },
     })),
   };
@@ -292,6 +307,7 @@ export function hashRealm(g: Realm): number {
   for (const s of g.sides) {
     mix(s.gold);
     mix(s.crystal + (s.out ? 65536 : 0));
+    mix(s.timber * 4096 + s.iron);
     let seen = 0;
     for (let i = 0; i < s.seen.length; i++) seen += s.seen[i]!;
     mix(seen);

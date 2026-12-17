@@ -1,13 +1,13 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, classOf, dwellingHolds, growGuards, grownBy, people } from './data';
+import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, marketLot, pay, people, short } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
   addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, worthOf,
 } from './state';
-import { ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
+import { RES, ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
@@ -34,9 +34,8 @@ export function buildBlock(g: Realm, t: Town, b: number): string {
   for (const [need, lvl] of B.needs) if ((t.built[need] ?? 0) < lvl) return `Needs the ${P.buildings[need]!.name}`;
   const side = g.sides[g.sites[t.site]!.owner];
   if (!side) return 'Not yours';
-  if (side.gold < B.gold[level]!) return `Needs ${B.gold[level]} gold`;
-  if (side.crystal < B.crystal[level]!) return `Needs ${B.crystal[level]} crystal`;
-  return '';
+  const cost = buildingCost(B, level), lack = short(side, cost);
+  return lack ? `Needs ${cost[lack]} ${lack}` : '';
 }
 
 /** The hero that another travels with, if it still can: one of its own side, on the map, and not itself following anyone. */
@@ -204,8 +203,7 @@ export function order(g: Realm, o: Order): string {
       const why = buildBlock(g, t, o.b);
       if (why) return why;
       const B = people(t.people).buildings[o.b]!, level = t.built[o.b] ?? 0;
-      side.gold -= B.gold[level]!;
-      side.crystal -= B.crystal[level]!;
+      pay(side, buildingCost(B, level));
       t.built[o.b] = level + 1;
       t.builtOn = g.day;
       // A new dwelling comes with its first week's creatures.
@@ -219,11 +217,11 @@ export function order(g: Realm, o: Order): string {
       if (!c) return 'No such creature';
       const n = Math.min(o.n, t.pool[o.slot] ?? 0);
       if (n <= 0) return 'None left this week';
-      if (side.gold < c.gold * n || side.crystal < c.crystal * n) return 'Not enough gold';
+      const lack = short(side, creatureCost(c, n));
+      if (lack) return `Not enough ${lack}`;
       const h = o.to === 1 ? inTown(t, o.hero) : undefined;
       if (o.to === 1 && !h) return 'No hero in town';
-      side.gold -= c.gold * n;
-      side.crystal -= c.crystal * n;
+      pay(side, creatureCost(c, n));
       t.pool[o.slot]! -= n;
       give(h ? h.army : t.garrison, c.kind, n);
       return '';
@@ -318,6 +316,17 @@ export function order(g: Realm, o: Order): string {
       h.spells.push(o.spell);
       // The first battle spell a hero learns, it makes ready.
       if (sp.kind === 'battle' && h.ready < 0) h.ready = o.spell;
+      return '';
+    }
+    case 'trade': {
+      const t = townOfMine(o.town);
+      if (!t || !whole(o.n) || o.n <= 0) return 'No such town';
+      if ((t.built[TB.market] ?? 0) < 1) return `Needs the ${people(t.people).buildings[TB.market]!.name}`;
+      if (!RES.includes(o.give) || !RES.includes(o.take) || o.give === o.take) return 'No such trade';
+      const [gives, takes] = marketLot(o.give, o.take);
+      if (side[o.give] < gives * o.n) return `Not enough ${o.give}`;
+      side[o.give] -= gives * o.n;
+      side[o.take] += takes * o.n;
       return '';
     }
     case 'enlist': {
@@ -874,7 +883,7 @@ export function bandsMark(g: Realm, camp: Site): Site | undefined {
   const { w, region } = g.map, r = region[camp.y * w + camp.x];
   let best: Site | undefined, least = 1 << 30;
   for (const m of g.sites) {
-    if ((m.kind !== ST.Gold && m.kind !== ST.Crystal) || m.owner < 0 || m.gone || region[m.y * w + m.x] !== r) continue;
+    if (!isMine(m.kind) || m.owner < 0 || m.gone || region[m.y * w + m.x] !== r) continue;
     // Watched: a hero of the side whose flag it flies is on it or beside it.
     if (g.heroes.some((h) => h.down === 0 && h.owner === m.owner && Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= REALM.bandWatch)) continue;
     // (Of two as near, the one earlier in the list: a place and its twin are listed together, so the far end of
@@ -936,9 +945,11 @@ function dusk(g: Realm, log: DayEvent[]): void {
     const inc = income(g, side.id);
     side.gold += inc.gold;
     side.crystal += inc.crystal;
+    side.timber += inc.timber;
+    side.iron += inc.iron;
     side.stats.gold += inc.gold;
     side.stats.crystal += inc.crystal;
-    log.push({ t: 'income', tick, p: side.id, gold: inc.gold, crystal: inc.crystal });
+    log.push({ t: 'income', tick, p: side.id, gold: inc.gold, crystal: inc.crystal, timber: inc.timber, iron: inc.iron });
   }
   g.day++;
   if ((g.day - 1) % REALM.week === 0) {

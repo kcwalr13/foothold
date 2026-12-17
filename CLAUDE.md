@@ -42,8 +42,11 @@ nobody watches; towns that are nobody's in the deeps, of all three peoples, for 
 dwellings in the marches (the Dwarves' Boar Riders, Bolt Throwers and Gyrocopters, and wild things that
 serve for gold). The gate's note and its three questions went to Kyle with build 6 (is a big country worth
 crossing; should bands walk the roads; is the wild's push about right): until he answers, what is built
-stands. **Next is gate 2, the town tree** (with timber
-and iron), by the design's third tab; Kyle said gates may stack up waiting for him. What the rival still lacks (somebody to watch the ways
+stands. **Gate 2, the town tree, is being built** behind it, by the design's third tab (Kyle said gates may
+stack up waiting for him). Its first build is in (Dec 17): timber and iron beside gold and crystal, sawmills
+and iron mines on every map, and the Market ("Timber, iron and the Market" below). Next: the town as a tree
+(what each place needs, the new levels, the either-or buildings, the Storehouse), then the eighteen better
+creatures, then lists and rounds and each people's great work. What the rival still lacks (somebody to watch the ways
 into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
@@ -512,6 +515,55 @@ this is what was added.
   hero standing there has "For hire here" at its head, with +1 and All. **A new kind of dwelling needs**: its
   line in `DWELLINGS`, its two names in `DWELLING_NAMES` (same order), a picture and a voice if its creature
   has none, and its price checked at equal gold (`docs/BALANCE.md`).
+- **Timber, iron and the Market** (gate 2, build 1, Dec 17). "Early buildings want timber, arms and engines
+  want iron, the top of the tree wants crystal. A Market trades one for another at a loss."
+  - a side has four things (`Purse`, `RES` in `types.ts`: gold, timber, iron, crystal, always in that order;
+    `Side.timber`, `Side.iron`), and begins with 20 timber and 10 iron: its first four buildings and its first
+    arms. Everything that is paid for goes through `buildingCost` or `creatureCost`, `short` (the first thing
+    lacking, which a refusal names: "Needs 5 timber") and `pay`; `affords` is how many of a creature a side
+    could pay for. A building's `timber` and `iron` by level stand beside its `gold` and `crystal`, **the same
+    for every people's place** (a test holds it). The Stable, the Workshop, the second level of walls and the
+    Smithy's first two no longer want crystal: iron is what gates the middle of a town now. Engines are made
+    of iron: a Catapult and a Mortar one iron where they were one crystal, an Iron Colossus one crystal and
+    three iron where it was three crystal;
+  - `ST.Sawmill` (two timber a morning) and `ST.IronMine` (one iron) are mines like the others: `isMine` is
+    what a band marks, what the small map flags, and what the lab counts. On Greywater they were added at the
+    end of the list (Alderwood Mill by the town with nobody over it, Ironfoot Delve under the northern hills
+    behind wolves, and their twins), so a kept realm wakes onto them. In a country a home `must` have a
+    sawmill nobody holds within sight of its town (three to six tiles) and an iron mine behind Goblins or
+    Wolves; the marches and the deeps have one or the other by the dice, **after the lair in the list**, so
+    that a full region keeps its lair and its dwelling: 4.2 sawmills and 4.4 iron mines in a large country,
+    7.9 and 10.4 in a huge one. A home holds twelve places at least. (This changed every country: the two
+    pinned checksums are new.) A country kept from before has no sawmills, and there a side's town brings in
+    timber and iron itself (`hasMills`, `REALM.oldTimber`, `REALM.oldIron`);
+  - **the Market** is the twelfth place in a town's list (`TB.market`; the Saurians' Barter Ground, the
+    Dwarves' Exchange): it needs the hall's second level and costs gold alone, so that a ruler with no timber
+    can still raise one. `MARKET.worth` is what one of each thing is worth in gold (timber 80, iron 160,
+    crystal 240) and whatever is taken costs twice its worth: `marketLot(give, take)` is a lot in the smallest
+    whole numbers (160 gold a timber; a timber for 40 gold; four timber an iron), and the order `trade` is so
+    many lots, at a Market in a town of one's own. A test holds that there and back again leaves half at most;
+  - the rival: a sawmill is worth 3,000 to a ruler with none and an iron mine 2,400 (1,200 and 1,500 after);
+    `supply` buys at its Market what the building it means to put up next lacks, when it has gold for that
+    and the building too, and `wantsMarket` raises one in that building's place when it has none and the gold
+    for all three. **The Castle's rival builds its Stable before its Pike Yard and its walls, and its Workshop
+    after the Smithy's second level**: its Stable stood four days after the Dwarves' Engine Shed (day 17.6
+    and 13.6; it always had), and with crystal to spare for the first time it put 2,000 gold into a Workshop
+    and Catapults about when the armies met. Measured: the Castle won 42 games of 144 against the Dwarves
+    with the old order and 63 with this (`docs/BALANCE.md`);
+  - on the screen: four counts in the top bar and in a town's heading (`.coin`, `.log`, `.ingot`, `.gem`); a
+    price is `Cost` (a picture and a number for each part; the words are in the button's label, by
+    `costWords`); the Market's counter (`MarketCounter`) takes the place of the town's two lists while it is
+    open: say what you give, and each of the other three is offered by the lot, one or five at a tap;
+    `paintSawmill`, and `paintMine(p, crystal, snow, iron)` for an iron mine (darker rock, rust in it).
+  **Known, and for the next builds:** timber is loose after the first fortnight (a rival has 60 to spare by
+  day 60) and crystal piles up (over a hundred by day 100) until the tree gives a town a top to spend them
+  on; iron is what pinches, and what the rival goes to its Market for. In the league between rivals of
+  different peoples the Dwarves moved ahead (81 games of 144 against the Castle, 85 against the Saurians,
+  where they had 74 and 63). No price was touched. What was measured: a rival used to hold a crystal mine
+  in a third of Greywater games and now holds one in all of them (the iron mine lies on the way to it), so
+  both rulers have their late town in thirty days, and late the Castle was already known to be the weakest.
+  That fits and is not proved. The balance pass is with the better creatures, where Catapults and Mortars
+  are to be mended.
 - **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
@@ -573,9 +625,12 @@ this is what was added.
   A town that is nobody's (Kingsbridge, Stillwater Hollow, Hammerdeep): "nobody's", never "neutral", on the screen.
   A dwelling (the Boar Pens, the Bolt Works, the Gyro Sheds, the Wolf Kennels, the Ogre Moot, the Harpy Cotes);
   Boar Riders, Bolt Throwers, Gyrocopters; creatures that serve for gold, wait there, and are hired.
+  Gold, timber, iron and crystal, in that order; a sawmill, an iron mine; the Market (the Saurians' Barter
+  Ground, the Dwarves' Exchange), where you give one thing and take another, by the lot.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
-  the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`); `lab/_wild.ts` sets
+  the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says
+  what each ruler has as `g`, `t`, `i` and `c`); `lab/_wild.ts` sets
   the wild things against the peoples' creatures and each row of `GUARDS` against a led host.
 
 ## The battlefield (`src/sim`)
@@ -636,7 +691,7 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-fifteen seconds and the touch tests about twelve minutes (84 runs). Look at the screen, too: start the dev
+fifteen seconds and the touch tests about twelve minutes (87 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

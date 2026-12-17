@@ -394,6 +394,46 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   await expect(town).toHaveCount(0);
 });
 
+test('timber and iron: the top bar counts four things, a building says what it is short of, and the Market trades one for another', async ({ page: p }, info) => {
+  await realm(p);
+  // A realm begins with a little timber and iron, counted beside the gold and the crystal.
+  await expect(p.getByLabel(/^20 timber/)).toBeVisible();
+  await expect(p.getByLabel(/^10 iron/)).toBeVisible();
+  // The sawmill by the town, with nobody over it: its card says what it pays.
+  await ask(p, '(m) => { m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++; m.centreOn(7, 21); }');
+  await tapTile(p, 6, 23);
+  await expect(p.locator('.r-site')).toContainText('A sawmill: 2 timber every morning');
+  await p.screenshot({ path: info.outputPath('realm-sawmill.png') });
+  // A building is priced in what it is made of, and says what is lacking.
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await expect(town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ })).toBeEnabled();
+  await expect(town.getByRole('button', { name: /^Pike Yard: build for 1100 gold, 5 timber, 2 iron$/ })).toBeEnabled();
+  await ask(p, '(m) => { m.g.sides[0].timber = 0; m.bump(); }');
+  await expect(town.getByRole('button', { name: /^Archery Range: Needs 5 timber$/ })).toBeDisabled();
+  // The Market (put up by the test: it needs a second level of the hall): gold for timber, by the lot.
+  await expect(town.getByRole('button', { name: /^Market: Needs the Town Hall/ })).toBeDisabled();
+  await ask(p, '(m) => { m.g.towns[0].built[11] = 1; m.g.sides[0].gold = 1700; m.bump(); }');
+  await town.getByRole('button', { name: 'Open the Market' }).tap();
+  await noSmallButtons(p);
+  await town.getByRole('button', { name: 'Trade 160 gold for 1 timber' }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.sides[0].timber]')).toEqual([1540, 1]);
+  await town.getByRole('button', { name: 'Trade 800 gold for 5 timber' }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.sides[0].timber]')).toEqual([740, 6]);
+  await p.screenshot({ path: info.outputPath('realm-market.png') });
+  // Anything for anything, always at a loss: iron back into timber is one for one, and timber into gold a quarter of what it cost.
+  await town.getByRole('button', { name: 'Give iron' }).tap();
+  await town.getByRole('button', { name: 'Trade 1 iron for 1 timber' }).tap();
+  await town.getByRole('button', { name: 'Give timber' }).tap();
+  await expect(town.getByRole('button', { name: 'Trade 4 timber for 1 iron' })).toBeEnabled();
+  await town.getByRole('button', { name: 'Trade 1 timber for 40 gold' }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.sides[0].timber, m.g.sides[0].iron]')).toEqual([780, 6, 9]);
+  // Back to the town: the range can go up now.
+  await town.getByRole('button', { name: 'Back to the town' }).tap();
+  await town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ }).tap();
+  expect(await ask(p, '(m) => [m.g.towns[0].built[2], m.g.sides[0].gold, m.g.sides[0].timber]')).toEqual([1, 80, 1]);
+});
+
 test('the menu leads to the Realm, and a realm is kept every morning and picked up again', async ({ page: p }) => {
   await p.goto('./?nosw');
   await expect(p.getByRole('heading', { name: 'FOOTHOLD' })).toBeVisible();

@@ -110,6 +110,16 @@ const NAMES = {
     'Raven', 'Wolf', 'Iron', 'Stone', 'Old', 'Broken', "King's", 'Toll', "Giant's", 'Eagle', 'Thorn', 'Black', 'Red', 'High', 'Low', 'Windy', 'Silent', 'Hollow', 'Crooked', 'Long',
     'Frost', 'Ember', "Hag's", "Beggar's", "Maiden's", "Hunter's", "Shepherd's", "Miller's", "Widow's", "Thief's", 'Mossy', 'Hanging',
   ],
+  timber: [
+    'Alderwood Mill', 'Oakshade Mill', 'the Long Saw', 'Birchwater Mill', "Carver's Mill", 'Greenbough Mill', 'the Old Sawpit', 'Ashfall Mill', 'Elmgate Mill', 'Rookwood Mill',
+    'Twin Wheels', 'Hazelford Mill', 'the Splitting Yard', 'Pinecleft Mill', 'Wainwood Mill', "Joiner's Rest", 'Larchfell Mill', 'Mossbank Mill', 'the Plank Yard', 'Beechlow Mill',
+    'Thicket Mill', 'Driftwood Mill', 'Sawtooth Mill', 'Heartwood Mill',
+  ],
+  iron: [
+    'Ironfoot Delve', 'Rustwater Pit', 'the Red Seam', 'Blackhammer Pit', 'Coldforge Delve', 'Orefall', 'the Anvil Pit', 'Slagheap Delve', 'Greyvein Pit', 'Clinker Hollow',
+    'the Iron Stair', 'Hardrock Pit', 'Pickfall Delve', 'Emberpit', 'the Bloomery', 'Rivetrock Pit', 'Darkseam Delve', 'Starmetal Pit', 'Cragbottom Pit', 'the Long Adit',
+    'Sootfall Pit', 'Hookhammer Delve', 'Tallow Pit', 'Ringing Deep',
+  ],
   grave: [
     'Alder', 'Thorn', 'Frost', 'Heath', 'Hollow', 'Sealed', 'Lost', 'Silent', 'Fallen', 'Nameless', 'Mossy', 'Sunken', 'Crow', 'Ash', 'Elder', 'Grey', 'Weeping', 'Forgotten', 'Broken',
     'Lonely', 'Whispering', "Warden's", "Herald's", 'Raven', 'Bramble', 'Hoar', 'Stag', 'Twilight',
@@ -128,9 +138,13 @@ interface Want { kind: SiteKind; tier: number; guard: number | readonly number[]
 // (Where a place has two rows to its name, the dice pick one: Goblins or Giant Spiders, Ogres or Trolls.)
 const HOME: readonly Want[] = [
   { kind: ST.Gold, tier: 0, guard: -1, near: [4, 7], must: true },
+  // Timber within sight of the town and nobody over it: its first buildings are made of it. Iron a little
+  // further off, behind Goblins or Wolves, since arms and engines come later.
+  { kind: ST.Sawmill, tier: 0, guard: -1, near: [3, 6], must: true },
   { kind: ST.Chest, tier: 0, guard: -1, near: [4, 8] },
   { kind: ST.Chest, tier: 0, guard: 0 },
   { kind: ST.Well, tier: 0, guard: -1, near: [5, 10] },
+  { kind: ST.IronMine, tier: 0, guard: [0, 1], near: [6, 13], must: true },
   { kind: ST.Crystal, tier: 1, guard: 3, must: true },
   // A home's second mine is the Giant Spiders': every ruler meets them, and early.
   { kind: ST.Gold, tier: 1, guard: 12, must: true },
@@ -158,6 +172,10 @@ const MARCH: readonly Want[] = [
   { kind: ST.Dwelling, tier: 0, guard: [4, 5, 14] },
   // A lair, whose bands come out to the crossroads (which is put down when the regions have their names).
   { kind: ST.Lair, tier: 1, guard: LAIR_ROWS[0]! },
+  // A second town's worth of timber and iron is out here, where there is room for it: one or the other in
+  // most of the marches. (After the lair, so that a full region keeps its lair and its dwelling.)
+  { kind: ST.Sawmill, tier: 1, guard: [2, 12], odds: 60 },
+  { kind: ST.IronMine, tier: 1, guard: [4, 14], odds: 60 },
 ];
 const DEEP: readonly Want[] = [
   { kind: ST.Gold, tier: 2, guard: [5, 13], must: true },
@@ -171,6 +189,8 @@ const DEEP: readonly Want[] = [
   { kind: ST.Shrine, tier: 0, guard: [5, 15], odds: 60 },
   { kind: ST.Lookout, tier: 0, guard: [4, 14], odds: 60 },
   { kind: ST.Lair, tier: 2, guard: LAIR_ROWS[1]! },
+  { kind: ST.IronMine, tier: 2, guard: [5, 13], odds: 70 },
+  { kind: ST.Sawmill, tier: 2, guard: [5, 13], odds: 50 },
 ];
 const HEART: readonly Want[] = [
   { kind: ST.Gold, tier: 2, guard: [7, 17], must: true },
@@ -454,7 +474,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       return left.splice(rnd(left.length), 1)[0]!;
     };
   };
-  const name = { gold: bag(NAMES.gold), crystal: bag(NAMES.crystal), lookout: bag(NAMES.lookout), way: bag(NAMES.way), grave: bag(NAMES.grave), shrine: bag(NAMES.shrine), well: bag(NAMES.well) };
+  const name = { gold: bag(NAMES.gold), crystal: bag(NAMES.crystal), timber: bag(NAMES.timber), iron: bag(NAMES.iron), lookout: bag(NAMES.lookout), way: bag(NAMES.way), grave: bag(NAMES.grave), shrine: bag(NAMES.shrine), well: bag(NAMES.well) };
   const holds = HOLDS.map((list) => bag(list));
   const lairs: Record<number, () => string> = {};
   for (const row of LAIR_ROWS.flat()) lairs[row] = bag(LAIRS[row]!);
@@ -599,6 +619,8 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     }
     const [a, b] = kind === ST.Gold ? [name.gold(), name.gold()]
       : kind === ST.Crystal ? [name.crystal(), name.crystal()]
+      : kind === ST.Sawmill ? [name.timber(), name.timber()]
+      : kind === ST.IronMine ? [name.iron(), name.iron()]
       : kind === ST.Lookout ? [name.lookout(), name.lookout()]
       : kind === ST.Chest ? [['a chest', 'a strongbox', 'a hoard'][tier]!, ['a chest', 'a strongbox', 'a hoard'][tier]!]
       : kind === ST.Barrow ? (tier === 2 ? ["the King's Barrow", "the Queen's Barrow"] : [0, 1].map(() => (tier === 0 ? `${name.grave()} Barrow` : rnd(2) === 0 ? `the ${name.grave()} Cairn` : `the ${name.grave()} Tomb`)))
@@ -627,7 +649,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     }
     // A region without what its ring must have is no region: the country is drawn again.
     for (const w of [HOME, MARCH, DEEP, HEART][ring(r)]!) if (!put(r, w) && w.must) return null;
-    if (r === 1 && d.sites.filter((q) => q.kind !== ST.Den && reg[q.y * S + q.x] === 1).length < 11) return null;
+    if (r === 1 && d.sites.filter((q) => q.kind !== ST.Den && reg[q.y * S + q.x] === 1).length < 12) return null;
   }
   if (d.sites.filter((s) => s.kind === ST.Gold).length < 6) return null;
 

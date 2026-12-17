@@ -3,17 +3,23 @@
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
 import { SK, worth } from '../sim/data';
 import type { Faction } from '../sim/types';
-import { DWELLINGS, REALM, SPELLS, TB, people } from '../realm/data';
+import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMine, marketLot, pay, people, type Purse, type Res } from '../realm/data';
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
 import { cloneRealm, heroAt, heroesAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
-/** What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can. */
+/**
+ * What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can.
+ * The Stable before the Pike Yard and the walls, and the Workshop late (M8, gate 2): with the Stable seventh
+ * it stood four days after a Dwarven rival's Engine Shed, and once crystal was no longer scarce this one put
+ * 2,000 gold into a Workshop and Catapults about when the armies met. The Castle won 42 games of 144 against
+ * the Dwarves that way, and 63 this way (`docs/BALANCE.md`).
+ */
 const BUILD: readonly (readonly [number, number])[] = [
-  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.pikeyard, 1], [TB.smithy, 1], [TB.walls, 1], [TB.stable, 1], [TB.tower, 1], [TB.workshop, 1],
-  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 1], [TB.tower, 1],
+  [TB.hall, 3], [TB.smithy, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
 ];
 
 /** The skill it takes at each pick: the first of each pair, but Learning early and Vitality late. */
@@ -138,7 +144,12 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
   for (const t of townsOf(g, p)) {
     if (g.day % L.buildEvery === 0 || g.day === 1) {
       const next = (L.builds?.[t.people] ?? L.build).find(([b, lvl]) => (t.built[b] ?? 0) < lvl);
-      if (next && buildBlock(g, t, next[0]) === '') order(g, { t: 'build', p, town: t.site, b: next[0] });
+      if (next) {
+        // Short of timber, iron or crystal for it, and gold to spare: that is what a Market is for. It buys what
+        // is lacking if it has one, and raises one (in place of today's building) if it has not.
+        if (!supply(g, p, t, next[0]) && wantsMarket(g, p, t, next[0])) order(g, { t: 'build', p, town: t.site, b: TB.market });
+        else if (buildBlock(g, t, next[0]) === '') order(g, { t: 'build', p, town: t.site, b: next[0] });
+      }
     }
     if (L.second > 0 && g.day >= L.second && heroesOf(g, p).length < 2 && hireBlock(g, t) === '') order(g, { t: 'hire', p, town: t.site });
     recruit(g, p, t);
@@ -197,7 +208,7 @@ function recruit(g: Realm, p: number, t: Town): void {
   let short = mine && g.day >= 8 ? homeGuard(mine) - worthOf(t.garrison) : 0;
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
     const c = P.creatures[slot]!, have = t.pool[slot] ?? 0;
-    const n = Math.min(have, Math.floor(side.gold / c.gold), c.crystal > 0 ? Math.floor(side.crystal / c.crystal) : have);
+    const n = affords(side, c, have);
     if (n <= 0) continue;
     const each = worthOf([{ kind: c.kind, n: 1 }]);
     // Foot soldiers and bows make the guard; knights and engines go with the army.
@@ -208,16 +219,53 @@ function recruit(g: Realm, p: number, t: Town): void {
   }
 }
 
+/** What a town's next level of a building lacks of timber, iron and crystal, and what the lot would cost at a Market in gold. */
+function lacking(g: Realm, p: number, t: Town, b: number): { need: [Res, number][]; gold: number; cost: Purse } | null {
+  const B = people(t.people).buildings[b], side = g.sides[p]!;
+  if (!B || (t.built[b] ?? 0) >= B.gold.length) return null;
+  const cost = buildingCost(B, t.built[b] ?? 0), need: [Res, number][] = [];
+  let gold = 0;
+  for (const r of ['timber', 'iron', 'crystal'] as const) {
+    const d = cost[r] - side[r];
+    if (d <= 0) continue;
+    need.push([r, d]);
+    gold += d * marketLot('gold', r)[0];
+  }
+  return { need, gold, cost };
+}
+
+/**
+ * Buys at a Market what the building it means to put up next is short of, when it has gold for that and for
+ * the building too. True when nothing is lacking any more (or nothing was). A ruler with a sawmill and time
+ * needs no Market; one with a full treasury and no timber, which is what a ruler in a big country is, does.
+ */
+function supply(g: Realm, p: number, t: Town, b: number): boolean {
+  const lack = lacking(g, p, t, b);
+  if (!lack || lack.need.length === 0) return true;
+  const market = townsOf(g, p).find((q) => (q.built[TB.market] ?? 0) > 0);
+  if (!market || g.sides[p]!.gold < lack.gold + lack.cost.gold) return false;
+  for (const [r, d] of lack.need) order(g, { t: 'trade', p, town: market.site, give: 'gold', take: r, n: d });
+  return true;
+}
+
+/** Whether to raise a Market today: none yet, this town can, and there is gold for it, for what is lacking and for the building after. */
+function wantsMarket(g: Realm, p: number, t: Town, b: number): boolean {
+  const lack = lacking(g, p, t, b);
+  if (!lack || lack.need.length === 0 || townsOf(g, p).some((q) => (q.built[TB.market] ?? 0) > 0)) return false;
+  const M = people(t.people).buildings[TB.market]!;
+  return buildBlock(g, t, TB.market) === '' && g.sides[p]!.gold >= M.gold[0]! + lack.gold + lack.cost.gold;
+}
+
 /** What waits in a town for a hero to collect: what it could recruit this morning, and any garrison beyond the home guard. */
 function waiting(g: Realm, p: number, t: Town, h: Hero): number {
   const P = people(t.people), side = g.sides[p]!;
-  let gold = side.gold, crystal = side.crystal, worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
+  const purse: Purse = { gold: side.gold, timber: side.timber, iron: side.iron, crystal: side.crystal };
+  let worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
-    // Only what it could pay for, in crystal as in gold: a Dragon it has no crystal for is not waiting for it.
-    // (It walked home for one, every other day, for the rest of a game.)
-    const c = P.creatures[slot]!, n = Math.min(t.pool[slot] ?? 0, Math.floor(gold / c.gold), c.crystal > 0 ? Math.floor(crystal / c.crystal) : 1 << 30);
-    gold -= n * c.gold;
-    crystal -= n * c.crystal;
+    // Only what it could pay for, in crystal and iron as in gold: a Dragon it has no crystal for is not waiting
+    // for it. (It walked home for one, every other day, for the rest of a game.)
+    const c = P.creatures[slot]!, n = affords(purse, c, t.pool[slot] ?? 0);
+    pay(purse, creatureCost(c, n));
     worth += worthOf([{ kind: c.kind, n }]);
   }
   return worth;
@@ -285,6 +333,7 @@ function choose(
     }
     return best < 0 ? null : { x: offers[best]!.x, y: offers[best]!.y };
   };
+  const holds = (kind: number): boolean => g.sites.some((q) => q.owner === p && q.kind === kind);
   for (const s of g.sites) {
     if (s.gone || !known(s) || (s.x === h.x && s.y === h.y)) continue;
     const guarded = s.guards.length > 0;
@@ -292,8 +341,12 @@ function choose(
     if (guarded && worthOf(s.guards) > mine * 2) continue;
     switch (s.kind) {
       case ST.Gold: if (s.owner !== p) offerUp(s.x, s.y, 900, guarded); break;
-      // Crystal opens the stable, the workshop and everything after: it is worth going a long way for.
-      case ST.Crystal: if (s.owner !== p) offerUp(s.x, s.y, 2400, guarded); break;
+      // Iron opens the stable, the workshop and the smithy's work: it is worth going a long way for, as crystal
+      // was when those were made of it. Timber is what everything early is made of. Crystal is for the top.
+      // A ruler with no sawmill at all wants one before anything; with one, another is worth what a gold mine is and a little more.
+      case ST.IronMine: if (s.owner !== p) offerUp(s.x, s.y, holds(ST.IronMine) ? 1500 : 2400, guarded); break;
+      case ST.Sawmill: if (s.owner !== p) offerUp(s.x, s.y, holds(ST.Sawmill) ? 1200 : 3000, guarded); break;
+      case ST.Crystal: if (s.owner !== p) offerUp(s.x, s.y, 1800, guarded); break;
       case ST.Chest: offerUp(s.x, s.y, 350 + 350 * s.tier, guarded); break;
       case ST.Lookout: if (s.owner !== p) offerUp(s.x, s.y, 200, guarded); break;
       // An artifact is worth a walk, to a hero with a hand free to carry it, but not an army: it digs only where
@@ -317,7 +370,7 @@ function choose(
       case ST.Camp:
       case ST.Lair: {
         if (!leader) break;
-        const r = g.map.region[s.y * w + s.x], held = g.sites.some((q) => q.owner === p && (q.kind === ST.Gold || q.kind === ST.Crystal) && g.map.region[q.y * w + q.x] === r);
+        const r = g.map.region[s.y * w + s.x], held = g.sites.some((q) => q.owner === p && isMine(q.kind) && g.map.region[q.y * w + q.x] === r);
         offerUp(s.x, s.y, (s.kind === ST.Lair ? 500 + 400 * s.tier : 200 + 200 * s.tier) + (held ? 900 : 0), true);
         break;
       }

@@ -1,6 +1,7 @@
 // The small map: the whole country on one card, as far as you have seen it, to find your way by and to jump
 // about on. A big country is far more than a screen: this is how you see where you are in it.
 import { useEffect, useRef } from 'preact/hooks';
+import { isMine } from '../../realm/data';
 import { RING_NAMES } from '../../realm/gen';
 import { BIO, GR, ST } from '../../realm/types';
 import { bannerOf } from './art';
@@ -64,7 +65,7 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
       x.lineTo(px0, py0 + 3.2);
       x.lineTo(px0 - 3.2, py0);
       x.fill();
-    } else if ((s.kind === ST.Gold || s.kind === ST.Crystal || s.kind === ST.Lookout) && owner >= 0) {
+    } else if ((isMine(s.kind) || s.kind === ST.Lookout) && owner >= 0) {
       x.fillStyle = bannerOf(owner).main;
       x.strokeStyle = INK;
       x.lineWidth = 0.8;

@@ -40,6 +40,9 @@ it a much bigger and longer game, has begun with the country):
   creatures and its own three heroes, and the rules are the same for all.
 - **A town** that grows from a list, one building a morning: six dwellings, a hall for gold, walls, a place
   to call more heroes, a place where arms are made, a place where magic is taught. Creatures grow by the week.
+- **Gold, timber, iron and crystal**: mines on the map pay whoever's flag flies on them. A town's first
+  buildings are made of timber, its arms and engines of iron, its best of crystal, and a Market trades any
+  of them for another at twice its worth.
 - **Heroes** with a face, a class and one thing each is known for (a Knight's blades, a Ranger's bows and
   far sight, a Healer's morning after; a Hunt-lord's teeth, a Stalker's long march, a Shaman's morning
   after; a Thane's clansfolk, an Engineer's engines, a Runesmith's deep mana). They lead armies, learn from the fights they win, and pick one of two

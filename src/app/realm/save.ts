@@ -140,7 +140,10 @@ export function wake(s: SavedRealm): Realm | null {
       wind: typeof h.wind === 'number' ? h.wind : 0, eye: typeof h.eye === 'number' ? h.eye : 0,
     })),
     // (A realm kept by a build from before a side remembered whom it had seen has met nobody.)
-    sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n), met: Array.isArray(side.met) ? side.met : [] })),
+    sides: s.realm.sides.map((side) => ({ ...side, seen: unpack(side.seen, n), vis: unpack(side.vis, n), met: Array.isArray(side.met) ? side.met : [],
+      // (And one from before timber and iron has what a new realm begins with.)
+      timber: typeof side.timber === 'number' ? side.timber : REALM.startTimber, iron: typeof side.iron === 'number' ? side.iron : REALM.startIron,
+    })),
   };
 }
 

@@ -165,7 +165,10 @@ describe('a country made from a seed', () => {
       const home = at(1);
       expect(home.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 13.5), `${m.id}: a mine nobody holds, near the town`).toBe(true);
       expect(home.some((s) => s.kind === ST.Crystal), `${m.id}: crystal at home`).toBe(true);
-      expect(home.length, `${m.id}: places at home`).toBeGreaterThanOrEqual(11);
+      // (M8, gate 2) Timber by the town with nobody over it, and iron behind Goblins or Wolves.
+      expect(home.some((s) => s.kind === ST.Sawmill && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 14.5), `${m.id}: a sawmill nobody holds, near the town`).toBe(true);
+      expect(home.some((s) => s.kind === ST.IronMine && (s.guard === 0 || s.guard === 1)), `${m.id}: iron at home`).toBe(true);
+      expect(home.length, `${m.id}: places at home`).toBeGreaterThanOrEqual(12);
       // (M8, build 2) Giant Spiders on a mine at home, and an old Dragon on a hoard at the heart.
       expect(home.some((s) => s.kind === ST.Gold && s.guard >= 0 && GUARDS[s.guard]!.some((g) => g.kind === K.Spider)), `${m.id}: the Spiders' mine`).toBe(true);
       expect(at(0).some((s) => s.kind === ST.Chest && s.guard >= 0 && GUARDS[s.guard]!.some((g) => g.kind === K.Wyrm)), `${m.id}: a Dragon's hoard`).toBe(true);
@@ -278,4 +281,4 @@ describe('a country made from a seed', () => {
   });
 });
 
-const PINNED = [3617970086, 3350584889];
+const PINNED = [1201603343, 2294571033];

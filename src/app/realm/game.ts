@@ -111,7 +111,7 @@ export class RealmGame {
    * The realm as the screen shows it. In the morning that is the realm itself. During a day the rules have
    * already played the whole of it, so the screen keeps the morning's picture and changes it an event at a time.
    */
-  readonly was = { day: 1, gold: 0, crystal: 0 };
+  readonly was = { day: 1, gold: 0, crystal: 0, timber: 0, iron: 0 };
   owners: number[] = [];
   gone: boolean[] = [];
   guards: Stack[][] = [];
@@ -443,6 +443,8 @@ export class RealmGame {
     this.was.day = this.g.day;
     this.was.gold = side.gold;
     this.was.crystal = side.crystal;
+    this.was.timber = side.timber;
+    this.was.iron = side.iron;
     this.owners = this.g.sites.map((s) => s.owner);
     this.gone = this.g.sites.map((s) => s.gone);
     this.guards = this.g.sites.map((s) => s.guards.map((st) => ({ ...st })));

@@ -7,7 +7,7 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, RES, SPELLS, TB, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
 import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
@@ -494,7 +494,7 @@ describe('treasure', () => {
     const far = sightOf(a), pay = income(g, 0);
     a.items = [art('spyglass'), art('purse'), art('heart')];
     expect(sightOf(a)).toBe(far + 2);
-    expect(income(g, 0)).toEqual({ gold: pay.gold + 75, crystal: pay.crystal + 1 });
+    expect(income(g, 0)).toEqual({ ...pay, gold: pay.gold + 75, crystal: pay.crystal + 1 });
     expect(income(g, 1)).toEqual(pay);
     // Two heroes alike, with armies alike, met on a road: nobody would win. The Sword of the Dawn settles it.
     a.items = [];
@@ -1297,6 +1297,157 @@ describe('fights and the rival', () => {
   });
 });
 
+describe('timber and iron', () => {
+  it('a realm begins with a little of each, and a building is paid for in everything it is made of or not built', () => {
+    const g = createRealm(7), side = g.sides[0]!, t = townsOf(g, 0)[0]!;
+    expect([side.timber, side.iron]).toEqual([REALM.startTimber, REALM.startIron]);
+    // An Archery Range is 700 gold and 5 timber.
+    expect(buildingCost(people('knight').buildings[TB.range]!, 0)).toEqual({ gold: 700, timber: 5, iron: 0, crystal: 0 });
+    side.timber = 4;
+    expect(buildBlock(g, t, TB.range)).toBe('Needs 5 timber');
+    expect(order(g, { t: 'build', p: 0, town: t.site, b: TB.range })).toBe('Needs 5 timber');
+    expect(side.gold).toBe(REALM.startGold);
+    side.timber = 5;
+    expect(order(g, { t: 'build', p: 0, town: t.site, b: TB.range })).toBe('');
+    expect([side.gold, side.timber, side.iron, side.crystal]).toEqual([REALM.startGold - 700, 0, REALM.startIron, 0]);
+    // A Pike Yard wants iron as well, and says which it is short of: gold first, then timber, then iron.
+    runDay(g);
+    Object.assign(side, { gold: 5000, timber: 5, iron: 1 });
+    expect(buildBlock(g, t, TB.pikeyard)).toBe('Needs 2 iron');
+    side.timber = 0;
+    expect(buildBlock(g, t, TB.pikeyard)).toBe('Needs 5 timber');
+    // Early buildings want timber, arms and engines iron, the top of a town crystal: for every people.
+    for (const f of PLAYABLE) {
+      const B = people(f).buildings, sum = (b: number, r: 'timber' | 'iron' | 'crystal') => B[b]![r].reduce((s, v) => s + v, 0);
+      for (const b of [TB.barracks, TB.range, TB.tavern]) expect([sum(b, 'timber') > 0, sum(b, 'iron'), sum(b, 'crystal')]).toEqual([true, 0, 0]);
+      for (const b of [TB.stable, TB.workshop, TB.smithy]) expect(sum(b, 'iron')).toBeGreaterThan(0);
+      for (const b of [TB.lair, TB.tower]) expect(sum(b, 'crystal')).toBeGreaterThan(0);
+    }
+  });
+
+  it('a sawmill and an iron mine are mines: a flag over one pays every morning, at both ends of the map alike', () => {
+    const g = createRealm(7), mills = g.sites.filter((s) => s.kind === ST.Sawmill), pits = g.sites.filter((s) => s.kind === ST.IronMine);
+    expect([mills.length, pits.length]).toEqual([2, 2]);
+    // Greywater's sawmill stands by the town with nobody over it; wolves keep the iron. Each has its twin.
+    const mill = mills[0]!, pit = pits[0]!, t = g.sites[townsOf(g, 0)[0]!.site]!;
+    expect(mill.guards).toEqual([]);
+    expect(Math.hypot(mill.x - t.x, mill.y - t.y)).toBeLessThan(6);
+    expect(pit.guards.length).toBeGreaterThan(0);
+    expect([mills[1]!.x, mills[1]!.y, pits[1]!.x, pits[1]!.y]).toEqual([g.map.w - 1 - mill.x, g.map.h - 1 - mill.y, g.map.w - 1 - pit.x, g.map.h - 1 - pit.y]);
+    expect(pits[1]!.guards).toEqual(pit.guards);
+    expect([isMine(ST.Sawmill), isMine(ST.IronMine), isMine(ST.Gold), isMine(ST.Lookout)]).toEqual([true, true, true, false]);
+    expect(income(g, 0)).toMatchObject({ timber: 0, iron: 0 });
+    // A hero is there on the first day, and the mill pays from the next morning.
+    order(g, { t: 'go', p: 0, hero: 0, x: mill.x, y: mill.y });
+    runDay(g);
+    expect(mill.owner).toBe(0);
+    const had = g.sides[0]!.timber, log = runDay(g);
+    expect(g.sides[0]!.timber).toBe(had + REALM.sawmill);
+    expect(log.events.find((e) => e.t === 'income' && e.p === 0)).toMatchObject({ timber: REALM.sawmill, iron: 0 });
+    pit.guards = [];
+    pit.owner = 0;
+    expect(income(g, 0)).toMatchObject({ timber: REALM.sawmill, iron: REALM.ironMine });
+    expect(income(g, 1)).toMatchObject({ timber: 0, iron: 0 });
+  });
+
+  it('engines are made of iron: a Catapult, a Mortar or a Colossus is not to be had without it', () => {
+    const g = createRealm(7), side = g.sides[0]!, t = townsOf(g, 0)[0]!, cat = people('knight').creatures[4]!;
+    expect(cat.kind).toBe(K.Catapult);
+    expect(creatureCost(cat, 2)).toEqual({ gold: 760, timber: 0, iron: 2, crystal: 0 });
+    for (const [f, slot] of [['green', 4], ['green', 5]] as const) expect(people(f).creatures[slot]!.iron).toBeGreaterThan(0);
+    // Nothing that is alive is made of it.
+    for (const c of people('dino').creatures) expect(c.iron ?? 0).toBe(0);
+    t.built[TB.workshop] = 1;
+    t.pool[4] = 2;
+    Object.assign(side, { gold: 5000, iron: 1 });
+    expect(affords(side, cat, 2)).toBe(1);
+    expect(order(g, { t: 'recruit', p: 0, town: t.site, slot: 4, n: 2, to: 0 })).toBe('Not enough iron');
+    expect(order(g, { t: 'recruit', p: 0, town: t.site, slot: 4, n: 1, to: 0 })).toBe('');
+    expect([side.gold, side.iron, t.pool[4]]).toEqual([5000 - 380, 0, 1]);
+  });
+
+  it('a Market trades any of the four for another, by the lot and always at a loss', () => {
+    const g = createRealm(7), side = g.sides[0]!, t = townsOf(g, 0)[0]!;
+    // Whatever is taken costs twice its worth: 160 gold a timber, and 40 gold for one sold.
+    expect([marketLot('gold', 'timber'), marketLot('gold', 'iron'), marketLot('gold', 'crystal')]).toEqual([[160, 1], [320, 1], [480, 1]]);
+    expect([marketLot('timber', 'gold'), marketLot('iron', 'gold'), marketLot('crystal', 'gold')]).toEqual([[1, 40], [1, 80], [1, 120]]);
+    expect([marketLot('timber', 'iron'), marketLot('iron', 'timber'), marketLot('iron', 'crystal'), marketLot('crystal', 'iron')]).toEqual([[4, 1], [1, 1], [3, 1], [2, 1]]);
+    // Nobody gains by going round: there and back again leaves half at the most.
+    for (const a of RES) for (const b of RES) if (a !== b) {
+      const [ga, tb] = marketLot(a, b), [gb, ta] = marketLot(b, a);
+      expect((tb * ta) / (ga * gb), `${a} to ${b} and back`).toBeLessThanOrEqual(0.5);
+    }
+    // It needs a second level of the hall, and without it there is no trading.
+    const trade = (give: 'gold' | 'timber' | 'iron' | 'crystal', take: 'gold' | 'timber' | 'iron' | 'crystal', n: number) => order(g, { t: 'trade', p: 0, town: t.site, give, take, n });
+    expect(buildBlock(g, t, TB.market)).toBe('Needs the Town Hall');
+    expect(trade('gold', 'timber', 1)).toBe('Needs the Market');
+    for (const f of PLAYABLE) expect(people(f).buildings[TB.market]!.key).toBe('market');
+    t.built[TB.market] = 1;
+    side.gold = 500;
+    expect(trade('gold', 'timber', 3)).toBe('');
+    expect([side.gold, side.timber]).toEqual([20, REALM.startTimber + 3]);
+    expect(trade('gold', 'timber', 1)).toBe('Not enough gold');
+    expect(trade('timber', 'timber', 1)).toBe('No such trade');
+    expect(trade('timber', 'iron', 2)).toBe('');
+    expect([side.timber, side.iron]).toEqual([REALM.startTimber - 5, REALM.startIron + 2]);
+    expect(trade('crystal', 'gold', 1)).toBe('Not enough crystal');
+    // Only in a town of your own.
+    expect(order(g, { t: 'trade', p: 1, town: t.site, give: 'gold', take: 'timber', n: 1 })).toBe('No such town');
+  });
+
+  it('a rival with a full treasury and no timber raises a Market, and buys there what its next building lacks', () => {
+    const g = createRealm(7), side = g.sides[1]!, t = townsOf(g, 1)[0]!;
+    runDay(g);
+    t.built[TB.hall] = 2;
+    Object.assign(side, { gold: 9000, timber: 0 });
+    const first = dawnOrders(g, 1, 1, 0);
+    expect(first.find((o) => o.t === 'build')).toMatchObject({ b: TB.market });
+    expect(first.some((o) => o.t === 'trade')).toBe(false);
+    for (const o of first) expect(order(g, o)).toBe('');
+    expect(t.built[TB.market]).toBe(1);
+    runDay(g);
+    // The next morning: timber bought for what it means to build, and the building built.
+    side.timber = 0;
+    const next = dawnOrders(g, 1, 1, 0), bought = next.find((o) => o.t === 'trade'), built = next.find((o) => o.t === 'build');
+    expect(bought).toMatchObject({ give: 'gold', take: 'timber' });
+    expect(next.indexOf(bought!)).toBeLessThan(next.indexOf(built!));
+    for (const o of next) expect(order(g, o)).toBe('');
+    expect(side.timber).toBe(0);
+    // A poor one waits for its sawmill, and buys nothing.
+    runDay(g);
+    Object.assign(side, { gold: 900, timber: 0 });
+    expect(dawnOrders(g, 1, 1, 0).some((o) => o.t === 'trade')).toBe(false);
+  });
+
+  it('a country kept from before there were sawmills has none: there a ruler\'s town brings in timber and iron', () => {
+    const now = country('L', 7), home = now.sites.filter((s) => now.region[s.y * now.w + s.x] === 1);
+    expect(home.some((s) => s.kind === ST.Sawmill && s.guard < 0)).toBe(true);
+    expect(home.some((s) => s.kind === ST.IronMine)).toBe(true);
+    expect(income(createRealm(7, now), 0)).toMatchObject({ timber: 0, iron: 0 });
+    const old = { ...now, sites: now.sites.filter((s) => s.kind !== ST.Sawmill && s.kind !== ST.IronMine) };
+    const g = createRealm(7, old);
+    expect(income(g, 0)).toMatchObject({ timber: REALM.oldTimber, iron: REALM.oldIron });
+    expect(income(g, 1)).toMatchObject({ timber: REALM.oldTimber, iron: REALM.oldIron });
+    runDay(g);
+    expect(g.sides[0]!.timber).toBe(REALM.startTimber + REALM.oldTimber);
+  });
+
+  it('a realm kept by a build from before timber and iron wakes with what a new one begins with, and the mill and the pit on its map', () => {
+    const g = createRealm(7);
+    for (let d = 0; d < 5; d++) runDay(g);
+    const realm = JSON.parse(JSON.stringify({ ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: '', vis: '' })) }));
+    realm.sites = realm.sites.slice(0, realm.sites.findIndex((s: { kind: number }) => s.kind === ST.Sawmill));
+    for (const s of realm.sides) {
+      delete s.timber;
+      delete s.iron;
+    }
+    const woke = wake({ v: 1, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 })!;
+    expect(woke.sides.map((s) => [s.timber, s.iron])).toEqual([[REALM.startTimber, REALM.startIron], [REALM.startTimber, REALM.startIron]]);
+    expect(woke.sites.filter((s) => isMine(s.kind)).length).toBe(g.sites.filter((s) => isMine(s.kind)).length);
+    expect(runDay(woke).day).toBe(6);
+  });
+});
+
 describe('peoples', () => {
   const saurians = people('dino');
   const price = (kind: number) => PLAYABLE.flatMap((f) => people(f).creatures).find((c) => c.kind === kind)!.gold;
@@ -1318,6 +1469,9 @@ describe('peoples', () => {
         expect(b.dwelling, `${P.name}: ${b.name}`).toBe(i >= TB.barracks && i <= TB.lair ? i - 1 : -1);
         expect(b.gold.length).toBe(people('knight').buildings[i]!.gold.length);
         expect(b.crystal.length).toBe(b.gold.length);
+        // Every level has its price in timber and iron too, and they are the same for every people's place.
+        expect([b.timber, b.iron]).toEqual([people('knight').buildings[i]!.timber, people('knight').buildings[i]!.iron]);
+        expect([b.timber.length, b.iron.length]).toEqual([b.gold.length, b.gold.length]);
       });
       // Dearer creatures are rarer, and a retinue is made of its own people.
       for (let i = 1; i < 6; i++) {

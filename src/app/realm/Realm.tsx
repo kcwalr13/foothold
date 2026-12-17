@@ -1,7 +1,7 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, TIER_NAMES, classOf, heroCard, howMany, people } from '../../realm/data';
+import { ARTIFACTS, DWELLINGS, REALM, RES, SKILL_SAYS, SPELLS, TB, TIER_NAMES, affords, buildingCost, classOf, costWords, heroCard, howMany, isMine, marketLot, people, type Purse, type Res } from '../../realm/data';
 import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
 import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack } from '../../realm/types';
@@ -190,10 +190,26 @@ export function Army({ army, owner, words }: { army: readonly Stack[]; owner: nu
   );
 }
 
+/** A list in words: "a, b and c". */
+const listed = (a: readonly string[]): string => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+
+/** A price, each part with its picture: gold, timber, iron, crystal. */
+const RES_ICON: Record<string, string> = { gold: 'coin', timber: 'log', iron: 'ingot', crystal: 'gem' };
+function Cost({ c }: { c: Purse }) {
+  const parts = RES.filter((r) => c[r] > 0);
+  return (
+    <b class="r-cost">
+      {parts.length === 0 ? 'Free' : parts.map((r) => <span key={r} class="r-res"><i class={RES_ICON[r]} />{c[r]}</span>)}
+    </b>
+  );
+}
+
 const SITE_WORDS: Record<number, string> = {
   [ST.Town]: 'A town',
   [ST.Gold]: `A gold mine: ${REALM.goldMine} gold every morning to whoever's flag flies here`,
   [ST.Crystal]: `A crystal mine: ${REALM.crystalMine} crystal every morning to whoever's flag flies here`,
+  [ST.Sawmill]: `A sawmill: ${REALM.sawmill} timber every morning to whoever's flag flies here`,
+  [ST.IronMine]: `An iron mine: ${REALM.ironMine} iron every morning to whoever's flag flies here`,
   [ST.Chest]: 'Gold, or experience for the hero who opens it',
   [ST.Lookout]: 'A lookout: its flag shows you the country for a long way round',
   [ST.Den]: 'Wild things hold the crossing. Nobody passes while they stand',
@@ -220,7 +236,7 @@ function bandLine(g: Realm, s: Site, me: number): string {
     if (!mark || (s.at ?? -1) < 0) return 'It waits for a mine in this country that flies a flag and that nobody watches';
     return `It has marked ${mark.name}${mark.owner === me ? ', which is yours' : ''}, and takes it ${say(days(s))} unless a hero stands by the mine or the band is broken`;
   }
-  if ((s.kind === ST.Gold || s.kind === ST.Crystal) && s.owner >= 0) {
+  if (isMine(s.kind) && s.owner >= 0) {
     const camp = crossroadsOf(g, s);
     if (camp && !camp.gone && (camp.at ?? -1) >= 0 && bandsMark(g, camp) === s) return `The band at ${camp.name} has marked it, and takes it ${say(days(camp))}. A hero standing by keeps it; so does breaking the band`;
   }
@@ -526,6 +542,47 @@ function seenRealm(): void {
 const ROMAN = ['', 'I', 'II', 'III'];
 
 /** A town from the inside: one thing to build this morning, creatures to recruit, and who stays home. */
+/**
+ * The Market's counter: say what you give, and each of the other three is offered for it by the lot, one lot
+ * or five at a tap. Whatever is taken costs twice its worth (`marketLot`).
+ */
+function MarketCounter({ m, town, name }: { m: RealmGame; town: number; name: string }) {
+  const side = m.g.sides[m.me]!;
+  const [give, setGive] = useState<Res>('gold');
+  return (
+    <div class="r-market" role="group" aria-label={name}>
+      <span class="r-lbl">{name}: you give</span>
+      <div class="r-seg r-seg4" role="group" aria-label="You give">
+        {RES.map((r) => (
+          <button key={r} class={`r-btn ${give === r ? 'on' : ''}`} aria-pressed={give === r} aria-label={`Give ${r}`} onClick={() => setGive(r)}>
+            <span class="r-res"><i class={RES_ICON[r]} />{r}</span>
+          </button>
+        ))}
+      </div>
+      <span class="r-lbl">And take</span>
+      <div class="r-list">
+        {RES.filter((r) => r !== give).map((take) => {
+          const [gives, takes] = marketLot(give, take), can = Math.floor(side[give] / gives);
+          return (
+            <div class="r-rec" key={take}>
+              <span class="r-rname">
+                <b class="r-res"><i class={RES_ICON[take]} />{takes} {take}</b>
+                <small>for {gives} {give} · you have {side[take]}</small>
+              </span>
+              {[1, 5].map((n) => (
+                <button key={n} class="r-btn" disabled={can < n} aria-label={`Trade ${gives * n} ${give} for ${takes * n} ${take}`} onClick={() => m.give({ t: 'trade', p: m.me, town, give, take, n })}>
+                  {n === 1 ? 'Trade' : '×5'}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      <small class="r-mnote">Whatever you take here costs twice what it is worth. A mine of your own is cheaper.</small>
+    </div>
+  );
+}
+
 function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const g = m.g, t = g.towns.find((q) => q.site === site.id)!, P = people(t.people), side = g.sides[m.me]!;
   // Every hero of yours in town: recruits join the one you choose (the picked hero, to begin with) unless you
@@ -541,25 +598,32 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const others = [...mine.slice(at + 1), ...mine.slice(0, Math.max(0, at))];
   const hireWhy = hireBlock(g, t);
   const canHire = (t.built[TB.tavern] ?? 0) > 0 && g.heroes.filter((h) => h.owner === m.me).length < REALM.heroMax;
+  // The Market, once it stands: its counter takes the place of the town's two lists while it is open.
+  const market = (t.built[TB.market] ?? 0) > 0 ? P.buildings[TB.market]!.name : '';
+  const [trading, setTrading] = useState(false);
   return (
     <div class="r-veil" onClick={() => { m.town.value = -1; }}>
       <div class="r-card r-town" role="dialog" aria-label={site.name} onClick={(e) => e.stopPropagation()}>
         <div class="r-thead">
           <b class="r-title">{site.name}</b>
           {others.length > 0 && <button class="r-btn r-nexttown" aria-label={`Open ${others[0]!.name}`} onClick={() => { m.town.value = others[0]!.id; }}>{others[0]!.name} ›</button>}
-          <span class="r-pill gold"><i class="coin" />{side.gold}</span>
-          <span class="r-pill crystal"><i class="gem" />{side.crystal}</span>
+          <span class="r-pill gold" aria-label={`${side.gold} gold`}><i class="coin" />{side.gold}</span>
+          <span class="r-pill" aria-label={`${side.timber} timber`}><i class="log" />{side.timber}</span>
+          <span class="r-pill" aria-label={`${side.iron} iron`}><i class="ingot" />{side.iron}</span>
+          <span class="r-pill crystal" aria-label={`${side.crystal} crystal`}><i class="gem" />{side.crystal}</span>
+          {market && <button class={`r-btn r-marketbtn ${trading ? 'on' : ''}`} aria-pressed={trading} aria-label={trading ? 'Back to the town' : `Open the ${market}`} onClick={() => setTrading(!trading)}>{trading ? '‹ Town' : market}</button>}
           <span class="r-grow" />
           <button class="r-btn r-x" aria-label="Back to the map" onClick={() => { m.town.value = -1; }}>✕</button>
         </div>
-        <div class="r-tcols">
+        {trading && market && <MarketCounter m={m} town={site.id} name={market} />}
+        <div class="r-tcols" hidden={trading && !!market}>
           <div class="r-tcol">
             <span class="r-lbl">{builtToday ? 'Built today: one building a day' : 'Build: one a day'}</span>
             <div class="r-list">
               {P.buildings.map((B, b) => {
                 const level = t.built[b] ?? 0, max = B.gold.length, done = level >= max;
                 const why = done ? '' : buildBlock(g, t, b);
-                const cost = done ? '' : `${B.gold[level]} gold${B.crystal[level]! > 0 ? `, ${B.crystal[level]} crystal` : ''}`;
+                const price = buildingCost(B, level), cost = done ? '' : costWords(price);
                 return (
                   <button
                     key={B.key} class={`r-row ${done ? 'done' : why ? 'no' : 'can'}`} disabled={done || !!why}
@@ -567,7 +631,7 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                     onClick={() => m.give({ t: 'build', p: m.me, town: site.id, b })}
                   >
                     <span class="r-rname"><b>{B.name}{max > 1 ? ` ${ROMAN[Math.min(max, level + (done ? 0 : 1))]}` : ''}</b><small>{B.says}</small></span>
-                    <span class="r-rcost">{done ? 'Built' : level > 0 && max === 1 ? 'Built' : <><b>{cost}</b>{why && why !== 'One building a day' && !why.startsWith('Needs ') ? null : why && <small>{why}</small>}</>}</span>
+                    <span class="r-rcost">{done ? 'Built' : level > 0 && max === 1 ? 'Built' : <><Cost c={price} />{why && why !== 'One building a day' && !why.startsWith('Needs ') ? null : why && <small>{why}</small>}</>}</span>
                   </button>
                 );
               })}
@@ -590,8 +654,8 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                 const dwelling = P.buildings.findIndex((B) => B.dwelling === slot);
                 if ((t.built[dwelling] ?? 0) === 0) return null;
                 const have = t.pool[slot] ?? 0;
-                const afford = Math.min(have, Math.floor(side.gold / c.gold), c.crystal > 0 ? Math.floor(side.crystal / c.crystal) : have);
-                const price = `${c.gold}${c.crystal > 0 ? ` + ${c.crystal} crystal` : ''}`;
+                const afford = affords(side, c, have);
+                const price = `${c.gold}${c.iron ? ` + ${c.iron} iron` : ''}${c.crystal > 0 ? ` + ${c.crystal} crystal` : ''}`;
                 return (
                   <div class="r-rec" key={c.kind}>
                     <img src={creatureIcon(c.kind, m.me)} alt="" />
@@ -719,7 +783,7 @@ function line(m: RealmGame, e: DayEvent): string | null {
     case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
     case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;
     case 'town': return e.owner === m.me ? `${g.sites[e.site]!.name} is yours.` : `${g.sites[e.site]!.name} has fallen to the rival.`;
-    case 'income': return e.p === m.me ? `The morning brings ${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}.` : null;
+    case 'income': return e.p === m.me ? `The morning brings ${listed(RES.filter((r) => e[r] > 0).map((r) => `${e[r]} ${r}`)) || 'nothing'}.` : null;
     case 'week': return `Week ${e.week} begins: new creatures have come to the towns, and the wild things have grown.`;
     case 'fight': {
       const f = e.fight;
@@ -744,6 +808,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const inc = income(g, m.me);
   // While a day plays, the bar shows the day being played and what was in the chest that morning.
   const day = phase === 'day' ? m.was.day : g.day, gold = phase === 'day' ? m.was.gold : side.gold, crystal = phase === 'day' ? m.was.crystal : side.crystal;
+  const timber = phase === 'day' ? m.was.timber : side.timber, iron = phase === 'day' ? m.was.iron : side.iron;
   const week = Math.floor((day - 1) / REALM.week) + 1, dow = ((day - 1) % REALM.week) + 1;
   const toast = m.toast.value;
   const [, setTick] = useState(0);
@@ -774,7 +839,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   let tip = '';
   if (phase === 'morning' && !m.look && firstRealm() && !m.battle.value && m.town.value < 0) {
     const lead = heroes[0], t0 = g.towns.find((t) => g.sites[t.site]!.owner === m.me);
-    if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. ${g.map.regions.length > 0 ? 'There is a mine near your town that nobody holds' : 'The mine to the north-east is free for the taking'}.`;
+    if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. ${g.map.regions.length > 0 ? 'There is a mine near your town that nobody holds, and a sawmill' : 'The mine to the north-east is free for the taking, and so is the sawmill to the south'}.`;
     else if (g.day === 1 && lead && lead.then.length === 0 && picked === lead && road && road.spare >= 100) tip = `${m.name(lead)} will be there with some of the day to spare. Tap another place, even one in the fog, and it goes on there today.`;
     else if (g.day === 1 && t0 && t0.builtOn !== 1) tip = 'Now open your Town: build one thing, and recruit. Then Begin the day.';
     else if (g.day === 1) tip = 'That is a morning. Begin the day, and watch.';
@@ -795,7 +860,9 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       <div class="r-top">
         <span class="r-pill" aria-label={`Week ${week}, day ${dow}`}><b>Week {week}</b> · day {dow}</span>
         <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" />{gold}<small>+{inc.gold}</small></span>
-        <span class="r-pill crystal" aria-label={`${crystal} crystal`}><i class="gem" />{crystal}{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
+        <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" />{timber}{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
+        <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" />{iron}{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
+        <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" />{crystal}{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
         <span class="r-grow" />
         <button class="r-btn r-menu r-mapbtn" aria-label="The map" onClick={() => setSmall(true)}>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#f3e6bf" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.3" /><circle cx="12" cy="11" r="1.7" fill="#cc4638" /></svg>

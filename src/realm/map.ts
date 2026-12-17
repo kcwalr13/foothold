@@ -203,6 +203,10 @@ export function greywater(): RealmMap {
   d.site(ST.Shrine, 12, 9, 'the Shrine of the Reeds', 'the Shrine of the Ashes', 0, 1);
   d.site(ST.Shrine, 14, 31, 'the Wayside Shrine', 'the Hillside Shrine');
   d.site(ST.Well, 18, 22, 'the Greenwell', 'the Stonewell');
+  // Timber and iron (M8, gate 2): a sawmill at the edge of the wood south of the town, with nobody over it,
+  // and an iron pit under the northern hills that wolves keep.
+  d.site(ST.Sawmill, 6, 23, 'Alderwood Mill', 'Thornwood Mill');
+  d.site(ST.IronMine, 7, 11, 'Ironfoot Delve', 'Rustwater Pit', 0, 1);
   d.clearings();
   // Snow in the north, heath in the south, meadow between: looks only.
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -229,7 +233,7 @@ export function mapText(m: RealmMap): string {
     let r = '';
     for (let x = 0; x < m.w; x++) {
       const s = m.sites.find((q) => q.x === x && q.y === y);
-      r += s ? 'T$*c!DBSW'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
+      r += s ? 'T$*c!DBSWLxHti'[s.kind - 1]! : '.=f:^~#'[m.ground[y * m.w + x]!]!;
     }
     rows.push(r);
   }

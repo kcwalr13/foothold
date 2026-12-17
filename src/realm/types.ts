@@ -45,8 +45,16 @@ export const ST = {
    * It is nobody's and stays so. Wild things hold it at first.
    */
   Dwelling: 12,
+  /** A sawmill and an iron mine (M8, gate 2): mines like the others, paying timber and iron to their flag's side. */
+  Sawmill: 13,
+  IronMine: 14,
 } as const;
 export type SiteKind = (typeof ST)[keyof typeof ST];
+
+/** What something costs, or what a side has: gold, timber, iron and crystal, always said in this order. */
+export interface Purse { gold: number; timber: number; iron: number; crystal: number }
+export const RES = ['gold', 'timber', 'iron', 'crystal'] as const;
+export type Res = (typeof RES)[number];
 
 /** So many of one kind of creature. An army, a garrison and a guard are each a few of these. */
 export interface Stack {
@@ -209,6 +217,9 @@ export interface Side {
   people: Faction;
   gold: number;
   crystal: number;
+  /** Timber and iron (M8, gate 2): what buildings are made of, beside gold and crystal. */
+  timber: number;
+  iron: number;
   /** 1 where this side has ever seen, and where it sees now, per tile. */
   seen: Uint8Array;
   vis: Uint8Array;
@@ -272,6 +283,8 @@ export type Order =
   | { t: 'learn'; p: number; hero: number; spell: number }
   /** Hire `n` of the creatures waiting at the dwelling the hero stands on. */
   | { t: 'enlist'; p: number; hero: number; n: number }
+  /** At a Market in a town of yours: so many lots of one thing for another (`marketLot` in data.ts says what a lot is). */
+  | { t: 'trade'; p: number; town: number; give: Res; take: Res; n: number }
   /** The hero puts a spell out of its mind, to make room for another. */
   | { t: 'forget'; p: number; hero: number; spell: number }
   /** The hero makes a battle spell it knows ready (-1 for none): it casts it at the start of each fight. */
@@ -305,7 +318,7 @@ export type DayEvent =
   /** A hero drank at a well. */
   | { t: 'well'; tick: number; hero: number; site: number }
   | { t: 'level'; tick: number; hero: number; lvl: number }
-  | { t: 'income'; tick: number; p: number; gold: number; crystal: number }
+  | { t: 'income'; tick: number; p: number; gold: number; crystal: number; timber: number; iron: number }
   | { t: 'week'; tick: number; week: number }
   | { t: 'back'; tick: number; hero: number }
   | { t: 'out'; tick: number; p: number };

@@ -4,7 +4,7 @@ import { dawnOrders } from '../src/ai/realm';
 import { order, runDay } from '../src/realm/day';
 import { country } from '../src/realm/gen';
 import { createRealm, hashRealm, income, townsOf, worthOf } from '../src/realm/state';
-import { ST } from '../src/realm/types';
+import { isMine } from '../src/realm/data';
 import type { Faction } from '../src/sim/types';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -25,7 +25,7 @@ for (let i = first; i < first + games; i++) {
     const log = runDay(g);
     fights += log.events.filter((e) => e.t === 'fight').length;
     if (trace && i === first) {
-      const s = (p: number) => `${g.sides[p]!.gold}g ${g.sides[p]!.crystal}c +${income(g, p).gold} army ${g.heroes.filter((h) => h.owner === p).map((h) => (h.down ? 'down' : `${worthOf(h.army)}@${h.x},${h.y} L${h.lvl}`)).join('/')} town ${townsOf(g, p).map((t) => t.built.join('')).join(' ')}`;
+      const s = (p: number) => `${g.sides[p]!.gold}g ${g.sides[p]!.timber}t ${g.sides[p]!.iron}i ${g.sides[p]!.crystal}c +${income(g, p).gold} army ${g.heroes.filter((h) => h.owner === p).map((h) => (h.down ? 'down' : `${worthOf(h.army)}@${h.x},${h.y} L${h.lvl}`)).join('/')} town ${townsOf(g, p).map((t) => t.built.join('')).join(' ')}`;
       console.log(`day ${g.day - 1}: A ${s(0)} | B ${s(1)}`);
       for (const e of log.events) {
         if (e.t === 'fight') console.log(`   fight at ${e.fight.site >= 0 ? g.sites[e.fight.site]!.name : 'the road'}: seats ${e.fight.setup.seats.map((q) => `${q.owner}:${worthOf(q.army)}`).join(' v ')} winner seat ${e.fight.winner} in ${e.fight.ticks}`);
@@ -37,7 +37,7 @@ for (let i = first; i < first + games; i++) {
   ms += performance.now() - t0;
   wins[g.winner === 0 ? 0 : g.winner === 1 ? 1 : 2]!++;
   days += g.day;
-  const mines = (p: number) => g.sites.filter((s) => (s.kind === ST.Gold || s.kind === ST.Crystal) && s.owner === p).length;
+  const mines = (p: number) => g.sites.filter((s) => isMine(s.kind) && s.owner === p).length;
   console.log(`game ${i}: winner ${g.winner} on day ${g.day}, ${fights} fights, mines ${mines(0)}/${mines(1)}, hash ${hashRealm(g)}`);
 }
 console.log(`A (${peoples[0]}, level ${la}) ${wins[0]}, B (${peoples[1]}, level ${lb}) ${wins[1]}, unfinished ${wins[2]}; ${Math.round(days / games)} days a game; ${Math.round(ms / games)} ms a game`);

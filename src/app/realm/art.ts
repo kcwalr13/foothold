@@ -1508,8 +1508,9 @@ export function paintTown(p: Pen, team: Banner, walls = 0, look = 0): void {
 
 
 /** A mine: a timbered mouth in a rocky mound, a cart of what it gives on the rails. */
-export function paintMine(p: Pen, crystal: boolean, snow: boolean): void {
-  const rock = snow ? '#aeb4ba' : '#a8957a', rockD = snow ? '#858c94' : '#7d6c55', rockL = snow ? '#e8eef2' : '#c5b497';
+export function paintMine(p: Pen, crystal: boolean, snow: boolean, iron = false): void {
+  // (An iron pit is darker rock, with rust in it.)
+  const rock = snow ? '#aeb4ba' : iron ? '#8f8882' : '#a8957a', rockD = snow ? '#858c94' : iron ? '#69625d' : '#7d6c55', rockL = snow ? '#e8eef2' : iron ? '#b2aba4' : '#c5b497';
   p.s(rockD, [-0.95, 0, -0.75, -0.7, -0.2, -1.12, 0.45, -0.98, 0.9, -0.5, 0.98, 0]);
   p.s(rock, [-0.9, 0, -0.72, -0.62, -0.25, -1.02, 0.3, -0.9, 0.62, -0.45, 0.7, 0]);
   p.s(rockL, [-0.7, -0.5, -0.3, -0.98, 0.1, -0.9, -0.3, -0.7]);
@@ -1518,6 +1519,12 @@ export function paintMine(p: Pen, crystal: boolean, snow: boolean): void {
       p.p(c, [cx - s * 0.3, cy + s * 0.5, cx - s * 0.15, cy - s * 0.5, cx + s * 0.1, cy - s * 0.75, cx + s * 0.32, cy + s * 0.5]);
       p.p('#e3fbff', [cx - s * 0.15, cy - s * 0.5, cx + s * 0.1, cy - s * 0.75, cx + s * 0.02, cy + s * 0.4]);
     }
+  }
+  if (iron) {
+    // Seams of rust in the rock.
+    p.l('#a5532a', 0.06, [-0.66, -0.3, -0.5, -0.66, -0.36, -0.82]);
+    p.l('#c06a35', 0.05, [0.42, -0.84, 0.56, -0.56, 0.5, -0.3]);
+    p.l('#a5532a', 0.045, [-0.08, -1.0, 0.1, -0.8]);
   }
   // The mouth.
   p.s(INK, [-0.3, 0, -0.3, -0.5, 0, -0.66, 0.3, -0.5, 0.3, 0]);
@@ -1534,6 +1541,10 @@ export function paintMine(p: Pen, crystal: boolean, snow: boolean): void {
   if (crystal) {
     p.p('#7fe3f0', [0.44, -0.16, 0.5, -0.34, 0.58, -0.16]);
     p.p('#a5f0f7', [0.56, -0.16, 0.64, -0.38, 0.72, -0.16]);
+  } else if (iron) {
+    p.o('#5d6873', 0.5, -0.19, 0.075, 0.06);
+    p.o('#98a4b0', 0.6, -0.22, 0.07, 0.065);
+    p.o('#4a525c', 0.69, -0.18, 0.065, 0.055);
   } else {
     p.o(GOLD, 0.5, -0.19, 0.07, 0.055);
     p.o('#ffe27a', 0.6, -0.21, 0.07, 0.06);
@@ -1543,6 +1554,42 @@ export function paintMine(p: Pen, crystal: boolean, snow: boolean): void {
 }
 /** Where a mine's flag stands. */
 export const MINE_FLAG: readonly [number, number] = [-0.72, -0.62];
+
+/** A sawmill: an open shed under a plank roof, a great wheel at its end, a log on the bench, logs waiting and planks stacked. */
+export function paintSawmill(p: Pen, snow: boolean): void {
+  const cut = '#e6c48a', plank = '#d9b376';
+  // The wheel, at the shed's far end.
+  p.o(WOOD_D, 0.66, -0.44, 0.4);
+  p.o('#bfa27a', 0.66, -0.44, 0.31);
+  p.l(WOOD_D, 0.04, [0.36, -0.44, 0.96, -0.44]);
+  p.l(WOOD_D, 0.04, [0.66, -0.74, 0.66, -0.14]);
+  p.l(WOOD_D, 0.035, [0.45, -0.65, 0.87, -0.23]);
+  p.l(WOOD_D, 0.035, [0.45, -0.23, 0.87, -0.65]);
+  p.o(WOOD_D, 0.66, -0.44, 0.07);
+  // The shed: a back wall in shadow, posts, a pitched roof of planks.
+  p.p('#6b5338', [-0.72, 0, -0.72, -0.44, 0.4, -0.44, 0.4, 0]);
+  p.s(WOOD_D, [-0.9, -0.4, -0.54, -0.86, 0.26, -0.86, 0.58, -0.4]);
+  p.s(WOOD, [-0.82, -0.42, -0.5, -0.8, 0.1, -0.8, 0.24, -0.42]);
+  for (const x of [-0.62, -0.36, -0.1]) p.l(WOOD_D, 0.02, [x + 0.12, -0.78, x - 0.08, -0.44]);
+  for (const x of [-0.72, 0.4]) p.l(WOOD_D, 0.06, [x, 0.02, x, -0.44]);
+  // A log on the bench, and the blade that is halfway through it.
+  p.b(WOOD_D, -0.16, -0.06, 0.8, 0.05);
+  p.b(WOOD, -0.24, -0.16, 0.56, 0.14, 0.06);
+  p.o(cut, -0.52, -0.16, 0.05, 0.07);
+  p.o('#d7dde2', 0.1, -0.2, 0.14);
+  p.o('#8d99a6', 0.1, -0.2, 0.04);
+  // Logs waiting, and planks stacked.
+  for (const [x, y] of [[-1.0, -0.07], [-0.8, -0.07], [-0.9, -0.24]] as [number, number][]) {
+    p.o(WOOD_D, x, y, 0.105);
+    p.o(cut, x, y, 0.06);
+  }
+  p.b(plank, 0.9, -0.03, 0.4, 0.06);
+  p.b(cut, 0.92, -0.1, 0.38, 0.06);
+  p.b(plank, 0.89, -0.17, 0.34, 0.06);
+  if (snow) p.s('#f4f8fb', [-0.82, -0.44, -0.52, -0.82, 0.18, -0.82, 0.02, -0.72, -0.46, -0.72, -0.66, -0.46]);
+}
+/** Where a sawmill's flag stands: on the gable. */
+export const MILL_FLAG: readonly [number, number] = [-0.56, -0.8];
 
 /** A chest by how rich it is: a plain one, a strongbox, a hoard with gold spilling out. */
 export function paintChest(p: Pen, tier: number): void {
