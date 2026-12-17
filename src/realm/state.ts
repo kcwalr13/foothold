@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { ARTIFACTS, GUARDS, HALL_PAY, REALM, SPELLS, TB, classOf, people } from './data';
+import { ARTIFACTS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -232,6 +232,17 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   map.sites.forEach((d, id) => g.sites.push(newSite(d, id, lies[id]!, teach[id]!)));
   for (const s of g.sites) {
     if (s.kind !== ST.Town) continue;
+    if (s.owner < 0) {
+      // A town that is nobody's (M8): of the people its place on the map says, with a hall, its first three
+      // dwellings and walls, and a garrison of its own creatures that grows as wild things do. Nothing waits
+      // to be recruited there until somebody holds it.
+      const whose = PLAYABLE[s.tier % PLAYABLE.length]!, Q = people(whose);
+      const built = Q.buildings.map(() => 0);
+      for (const [b, lvl] of HOLD_BUILT) built[b] = lvl;
+      const garrison: Stack[] = Q.creatures.slice(0, 3).map((c) => ({ kind: c.kind, n: c.growth * REALM.holdWeeks }));
+      g.towns.push({ site: s.id, people: whose, built, pool: Q.creatures.map(() => 0), garrison, builtOn: 0 });
+      continue;
+    }
     const P = people(g.sides[Math.max(0, s.owner)]!.people);
     // A town is called what its people call it.
     if (s.owner >= 0) s.name = P.towns[s.owner === 0 ? 0 : 1];

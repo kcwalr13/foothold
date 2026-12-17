@@ -16,11 +16,13 @@ export interface Country {
   side: number;
   /** How many regions: odd, the heart and pairs. */
   regions: number;
+  /** How many pairs of towns that are nobody's stand in its deeps, each pair of another people (`PLAYABLE`, from where the seed says). */
+  holds: number;
 }
 
 export const COUNTRIES: readonly Country[] = [
-  { key: 'L', name: 'A large country', says: 'Thirteen regions, walled off from one another. A long game: an evening or two.', side: 97, regions: 13 },
-  { key: 'H', name: 'A huge country', says: 'Twenty-one regions. A game for several sittings.', side: 129, regions: 21 },
+  { key: 'L', name: 'A large country', says: 'Thirteen regions, walled off from one another. A long game: an evening or two.', side: 97, regions: 13, holds: 2 },
+  { key: 'H', name: 'A huge country', says: 'Twenty-one regions. A game for several sittings.', side: 129, regions: 21, holds: 3 },
 ];
 
 /** The rings a region can be in. */
@@ -58,6 +60,13 @@ function smooth(x: number, y: number, g: number, seed: number): number {
 }
 
 // Names. A place and its twin across the country have names of their own.
+/** What a town that is nobody's is called, by the people who built it (in `PLAYABLE`'s order): two to a pair. */
+const HOLDS: readonly (readonly string[])[] = [
+  ['Kingsbridge', 'Highmoor', 'Ravenhold', 'Eastmarch Keep'],
+  ['Mossfang Hollow', 'Amberclaw Hollow', 'Stillwater Hollow', 'Sunken Hollow'],
+  ['Hammerdeep', 'Ironhearth', 'Stonegate', 'Deepanvil'],
+];
+
 /** What a lair is called, by who lives there (its row of `GUARDS`). */
 const LAIRS: Readonly<Record<number, readonly string[]>> = {
   30: ['the Wolfwood', 'Greyfang Hollow', 'the Howling Dell', "Fenrick's Wood", 'the Pale Thicket', 'Moonbay Hollow'],
@@ -434,6 +443,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     };
   };
   const name = { gold: bag(NAMES.gold), crystal: bag(NAMES.crystal), lookout: bag(NAMES.lookout), way: bag(NAMES.way), grave: bag(NAMES.grave), shrine: bag(NAMES.shrine), well: bag(NAMES.well) };
+  const holds = HOLDS.map((list) => bag(list));
   const lairs: Record<number, () => string> = {};
   for (const row of LAIR_ROWS.flat()) lairs[row] = bag(LAIRS[row]!);
 
@@ -552,6 +562,15 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     if (best < 0) return false;
     if (kind === ST.Barrow) graves[tier]!--;
     const [x, y] = xy(best);
+    if (kind === ST.Town) {
+      // A town that is nobody's: `tier` says whose it was (a home's town is put down before any of this).
+      const called = holds[tier]!;
+      d.site(kind, x, y, called(), called(), tier, -1);
+      d.sites[d.sites.length - 1]!.side = -1;
+      d.sites[d.sites.length - 2]!.side = -1;
+      taken.push(best, flip(best));
+      return true;
+    }
     if (kind === ST.Lair) {
       // Who lives there first, since it is called after them.
       const row = typeof w.guard === 'number' ? w.guard : w.guard[rnd(w.guard.length)]!, called = lairs[row]!;
@@ -571,6 +590,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     return true;
   };
   // The homes first and then the heart, so that whatever runs short runs short in between.
+  let held = 0;
   const order = [1, 0];
   for (let r = 3; r < N; r += 2) if (ring(r) === RING.Deeps) order.push(r);
   for (let r = 3; r < N; r += 2) if (ring(r) === RING.Marches) order.push(r);
@@ -579,6 +599,12 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       // The middle of everything: a tomb with the best of what was buried, and the worst of what guards.
       graves[2]!--;
       d.site(ST.Barrow, mid, mid, 'the Tomb of Kings', 'the Tomb of Kings', 2, TOMB);
+    }
+    // Towns that are nobody's, in the first of the deeps to be furnished: each pair of another people, and
+    // before anything else of the region, so that there is room. (Without room, the region has none.)
+    if (ring(r) === RING.Deeps && held < C.holds) {
+      put(r, { kind: ST.Town, tier: (held + seed) % HOLDS.length, guard: -1 });
+      held++;
     }
     // A region without what its ring must have is no region: the country is drawn again.
     for (const w of [HOME, MARCH, DEEP, HEART][ring(r)]!) if (!put(r, w) && w.must) return null;

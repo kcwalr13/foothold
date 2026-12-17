@@ -253,10 +253,15 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   // A town is of the people who built it, whoever holds it: theirs are the creatures it recruits.
   const builders = s.kind === ST.Town ? people(m.g.towns.find((q) => q.site === s.id)?.people ?? 'knight').name : '';
   const band = m.phase.value === 'morning' && m.g.map.regions.length > 0 ? bandLine(m.g, s, m.me) : '';
+  // A town that is nobody's: whose creatures it raises, and (in sight) who holds it.
+  const hold = s.kind === ST.Town && s.owner < 0 ? m.g.towns.find((q) => q.site === s.id) : undefined;
+  const raises = hold ? people(hold.people).creatures.filter((_, slot) => people(hold.people).buildings.some((b, i) => b.dwelling === slot && (hold.built[i] ?? 0) > 0)).map((c) => def(c.kind).plural) : [];
+  const inSight = m.g.sides[m.me]!.vis[s.y * m.g.map.w + s.x] === 1;
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
-      <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}</span>
+      <span>{owner ? `${owner}. ` : ''}{SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
+      {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
       {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
@@ -509,6 +514,9 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
   const hero = inside.find((h) => h.id === whom) ?? inside.find((h) => h.id === m.sel.value) ?? inside[0];
   const to = hero && !stay ? 1 : 0;
   const builtToday = t.builtOn === g.day;
+  // The other towns of yours, the next after this one first: a ruler may hold several in a country.
+  const mine = g.sites.filter((q) => q.kind === ST.Town && q.owner === m.me), at = mine.indexOf(site);
+  const others = [...mine.slice(at + 1), ...mine.slice(0, Math.max(0, at))];
   const hireWhy = hireBlock(g, t);
   const canHire = (t.built[TB.tavern] ?? 0) > 0 && g.heroes.filter((h) => h.owner === m.me).length < REALM.heroMax;
   return (
@@ -516,6 +524,7 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
       <div class="r-card r-town" role="dialog" aria-label={site.name} onClick={(e) => e.stopPropagation()}>
         <div class="r-thead">
           <b class="r-title">{site.name}</b>
+          {others.length > 0 && <button class="r-btn r-nexttown" aria-label={`Open ${others[0]!.name}`} onClick={() => { m.town.value = others[0]!.id; }}>{others[0]!.name} ›</button>}
           <span class="r-pill gold"><i class="coin" />{side.gold}</span>
           <span class="r-pill crystal"><i class="gem" />{side.crystal}</span>
           <span class="r-grow" />
@@ -752,9 +761,13 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
     else if (g.day === 8) tip = 'A new week: more creatures are waiting in your town, and the wild things have grown.';
     if (g.day > 8) seenRealm();
   }
-  const myTown = g.sites.find((s) => s.kind === ST.Town && s.owner === m.me);
-  const myT = myTown ? g.towns.find((t) => t.site === myTown.id) : undefined;
-  const canBuild = !!myT && myT.builtOn !== g.day && people(myT.people).buildings.some((_, b) => buildBlock(g, myT, b) === '');
+  const myTowns = g.sites.filter((s) => s.kind === ST.Town && s.owner === m.me);
+  const builds = (s: Site): boolean => {
+    const t = g.towns.find((q) => q.site === s.id);
+    return !!t && t.builtOn !== g.day && people(t.people).buildings.some((_, b) => buildBlock(g, t, b) === '');
+  };
+  const myTown = myTowns.find(builds) ?? myTowns[0];
+  const canBuild = !!myTown && builds(myTown);
   return (
     <div class="r-hud" data-rev={rev}>
       <div class="r-top">

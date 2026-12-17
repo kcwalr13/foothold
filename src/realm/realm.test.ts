@@ -8,11 +8,11 @@ import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
 import { ARTIFACTS, GUARDS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, bandOf, classOf, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
-import { bandsMark, castOf, forecast, lairOf, order, runDay } from './day';
-import { country } from './gen';
+import { bandsMark, buildBlock, castOf, forecast, lairOf, order, runDay } from './day';
+import { RING, country } from './gen';
 import { greywater } from './map';
 import { flood } from './path';
-import { cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
+import { cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
 import { GR, ST, type DayEvent, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -1145,6 +1145,75 @@ describe('fights and the rival', () => {
     expect(c.camp.gone).toBe(true);
     // Greywater Vale has no lairs, and nothing of this touches it.
     expect(createRealm(7).sites.some((s) => s.kind === ST.Lair || s.kind === ST.Camp || s.at !== undefined)).toBe(false);
+  });
+  it('towns that are nobody\'s stand in the deeps: a garrison that grows, and a town of its own people for whoever takes it', () => {
+    for (const [key, pairs] of [['L', 2], ['H', 3]] as const) {
+      const g = createRealm(7, country(key, 7)), w = g.map.w;
+      const holds = g.sites.filter((s) => s.kind === ST.Town && s.owner < 0);
+      expect(holds.length, key).toBe(pairs * 2);
+      // Each pair of another people (all three in a huge country), each in the deeps, a town and its twin of the same.
+      const whose = holds.map((s) => townOf(g, s.id)!.people);
+      expect(new Set(whose).size, key).toBe(pairs);
+      for (const s of holds) {
+        expect(g.map.regions[g.map.region[s.y * w + s.x]!]!.ring).toBe(RING.Deeps);
+        const twin = holds.find((q) => q.x === w - 1 - s.x && q.y === g.map.h - 1 - s.y)!;
+        expect(townOf(g, twin.id)!.people).toBe(townOf(g, s.id)!.people);
+        // A hall, its first three dwellings and walls; two weeks of those three creatures inside; nothing waiting.
+        const t = townOf(g, s.id)!, P = people(t.people);
+        expect(t.built.map((lvl, b) => (lvl > 0 ? b : -1)).filter((b) => b >= 0)).toEqual([TB.hall, TB.barracks, TB.range, TB.pikeyard, TB.walls]);
+        expect(t.garrison).toEqual(P.creatures.slice(0, 3).map((c) => ({ kind: c.kind, n: c.growth * REALM.holdWeeks })));
+        expect(t.pool.every((n) => n === 0)).toBe(true);
+      }
+      // The two rulers' own towns are the first two in the list, as they were.
+      expect(g.towns.slice(0, 2).map((t) => g.sites[t.site]!.owner)).toEqual([0, 1]);
+    }
+    const g = createRealm(7, country('L', 7)), me = g.heroes[0]!;
+    const hold = g.sites.find((s) => s.kind === ST.Town && s.owner < 0)!, t = townOf(g, hold.id)!, P = people(t.people);
+    expect(t.people).not.toBe(g.sides[0]!.people);
+    // A week on, the garrison has grown as wild things do, and still nothing waits to be recruited.
+    const before = worthOf(t.garrison);
+    for (let d = 0; d < 7; d++) runDay(g);
+    expect(worthOf(t.garrison)).toBeGreaterThan(before);
+    expect(t.pool.every((n) => n === 0)).toBe(true);
+    // Taken, it is yours: the garrison is gone, it pays its hall's gold, and you are not out while you hold it.
+    g.sides[0]!.seen.fill(1);
+    me.army = [{ kind: K.Swordsman, n: 300 }, { kind: K.Archer, n: 150 }];
+    for (const [dx, dy] of [[-3, 0], [3, 0], [0, 3], [0, -3]] as const) {
+      const gr = g.map.ground[(hold.y + dy) * g.map.w + hold.x + dx];
+      if (gr !== GR.Mountain && gr !== GR.Water && !g.sites.some((s) => !s.gone && s.x === hold.x + dx && s.y === hold.y + dy)) {
+        me.x = hold.x + dx;
+        me.y = hold.y + dy;
+        break;
+      }
+    }
+    reveal(g);
+    const fc = forecast(g, me, hold.x, hold.y)!;
+    expect([fc.what, fc.known, fc.towers]).toEqual(['town', true, 2]);
+    const pay = income(g, 0).gold;
+    expect(order(g, { t: 'go', p: 0, hero: me.id, x: hold.x, y: hold.y })).toBe('');
+    const events = runDay(g).events;
+    expect(events.find((e) => e.t === 'town')).toMatchObject({ site: hold.id, owner: 0, was: -1 });
+    expect([hold.owner, t.garrison]).toEqual([0, []]);
+    expect(income(g, 0).gold).toBeGreaterThan(pay);
+    expect(townsOf(g, 0).map((q) => q.site)).toEqual([g.towns[0]!.site, hold.id]);
+    // When the week turns its builders' creatures wait there, and a ruler of another people recruits them and builds.
+    while ((g.day - 1) % REALM.week !== 0) runDay(g);
+    expect(t.pool.slice(0, 3)).toEqual(P.creatures.slice(0, 3).map((c) => c.growth));
+    me.x = hold.x;
+    me.y = hold.y;
+    g.sides[0]!.gold = 50000;
+    g.sides[0]!.crystal = 50;
+    expect(order(g, { t: 'recruit', p: 0, town: hold.id, slot: 2, n: 2, to: 1, hero: me.id })).toBe('');
+    expect(me.army.find((st) => st.kind === P.creatures[2]!.kind)?.n).toBe(2);
+    const b = P.buildings.findIndex((_, i) => (t.built[i] ?? 0) === 0 && buildBlock(g, t, i) === '');
+    expect(b).toBeGreaterThanOrEqual(0);
+    expect(order(g, { t: 'build', p: 0, town: hold.id, b })).toBe('');
+    // Your first town falls: you are not out while you hold another.
+    g.sites[g.towns[0]!.site]!.owner = 1;
+    runDay(g);
+    expect([g.sides[0]!.out, g.winner]).toEqual([false, -1]);
+    // Greywater Vale has two towns, as it always had.
+    expect(createRealm(7).towns.length).toBe(2);
   });
   it('two rivals of one mind, on a map that is the same from both ends, play mirror images of each other', () => {
     const g = createRealm(33);

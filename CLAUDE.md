@@ -37,9 +37,11 @@ the story waits for it. **Gate 1's builds 1 to 4 are "The Deep Realm (M8)" below
 seed, large and huge, on the screen and playable against the rival; fourteen kinds of wild thing, each ring
 held by its own; a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
 last, Claude's call, logged: every game a Normal ruler loses in a country it loses by leaving its town to a
-host it did not keep track of); and lairs, whose bands come out to the crossroads and take back a mine
-nobody watches. Still to come at gate 1: neutral towns and dwellings; then the gate's note, balance report
-and questions (one of them: should bands walk the roads, where now they come out to the crossroads). What the rival still lacks (somebody to watch the ways
+host it did not keep track of); lairs, whose bands come out to the crossroads and take back a mine
+nobody watches; and towns that are nobody's in the deeps, of all three peoples, for whoever takes them.
+Still to come at gate 1: dwellings in the marches (the Dwarves' Boar Riders, Bolt Throwers and Gyrocopters,
+and wild things that serve for gold); then the gate's note, balance report and questions (one of them:
+should bands walk the roads, where now they come out to the crossroads). What the rival still lacks (somebody to watch the ways
 into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
@@ -480,6 +482,19 @@ this is what was added.
   - **a band does not walk the map**: Claude's call, logged, and a question for the gate. A walking band is a
     third kind of thing beside places and heroes (paths, playback, fights on the road).
   The mirror test runs forty days in a country, through the bands, and holds every place to its twin.
+- **Towns that are nobody's** (gate 1, build 5, Dec 17). `Country.holds` pairs of them stand in the deeps
+  (two in a large country, three in a huge one), each pair of another people: a `ST.Town` whose `SiteDef.side`
+  is -1 and whose `tier` says whose it was (`PLAYABLE`, from where the seed says), put down before anything
+  else of its region. `createRealm` gives one a hall, its first three dwellings and walls (`HOLD_BUILT`) and
+  `REALM.holdWeeks` weeks of those three creatures as its garrison; the week's turn grows that garrison as
+  wild things grow (`growGuards`) and leaves its pool empty while nobody holds it. Everything else was there:
+  a town is stormed, taken, built on and recruited from by its site, a town is of the people who built it,
+  and a ruler is out when its last town is. The two rulers' own towns are still the first two in the list.
+  On the screen: its card says whose it was, what it raises, and who holds it when in sight; a town's sheet
+  has the next town of yours in its heading (`.r-nexttown`); the Town button opens the first of yours that
+  can still build. **Known, and gate 4's:** the rival takes these towns and garrisons none of them, so two
+  rulers trade towns where they used to stand off: a third of large-country games are unfinished at day 140
+  (`docs/BALANCE.md`). Leaving its home guard in every town it holds was tried and was worse.
 - **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
@@ -538,6 +553,7 @@ this is what was added.
   Giants, Wyverns, Stone Golems, Skeletons, a Lich, an Old Dragon ("an old Dragon" in a sentence); the great ones.
   A lair (by its own name: the Wolfwood, Cutpurse Keep, the Troll Caves); a band, which comes out of a lair,
   sits at the crossroads, marks a mine and takes it back; a mine that is watched; to break a band, to clear a lair.
+  A town that is nobody's (Kingsbridge, Stillwater Hollow, Hammerdeep): "nobody's", never "neutral", on the screen.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`); `lab/_wild.ts` sets
@@ -601,7 +617,7 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-fourteen seconds and the touch tests about twelve minutes (78 runs). Look at the screen, too: start the dev
+fifteen seconds and the touch tests about twelve minutes (81 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

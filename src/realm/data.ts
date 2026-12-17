@@ -26,6 +26,8 @@ export const REALM = {
   /** A den cleared, by tier: gold and crystal. */
   denGold: [300, 600, 1200] as readonly number[],
   denCrystal: [0, 2, 4] as readonly number[],
+  /** A town that is nobody's (M8) begins with this many weeks' growth of its first three creatures in it, and they grow as wild things do. */
+  holdWeeks: 2,
   /** Bands (M8): the first morning a lair may send one out, and how long after one is broken or settles before the next. */
   bandFirst: 15,
   bandEvery: 10,
@@ -457,6 +459,9 @@ export function grownBy(week: number): number {
   for (let w = 2; w <= week; w++) f += Math.trunc((f * guardGrowthAt(w)) / 100);
   return f;
 }
+
+/** What stands in a town that is nobody's when a realm begins: a hall, its first three dwellings, and walls. */
+export const HOLD_BUILT: readonly (readonly [number, number])[] = [[TB.hall, 1], [TB.barracks, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.walls, 1]];
 
 /** The rows of `GUARDS` that are lairs, by ring (the marches, the deeps), and the band that comes out of each. */
 export const LAIR_ROWS: readonly (readonly number[])[] = [[30, 31, 32], [36, 37, 38]];

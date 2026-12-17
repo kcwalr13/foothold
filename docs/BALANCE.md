@@ -1,4 +1,55 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 4: lairs and bands (Dec 17)
+# Balance report: M8 · The Deep Realm, gate 1, build 5: towns that are nobody's (Dec 17)
+
+"Towns of all three peoples stand in the deeps with garrisons of their own. Take one and it is yours to
+build, with its own people's creatures: that is how a Castle ruler comes to lead Hornbacks."
+
+## The rules
+
+- A large country has two pairs of such towns and a huge one three, each pair of another people (which
+  first, the seed says: a huge country has all three), a town and its twin in twin regions of the deeps.
+- One begins with a hall, its first three dwellings and walls, and inside it two weeks' growth of those
+  three creatures: 2,450 worth for the Castle (16 Swordsmen, 12 Archers, 10 Pikemen), 2,840 for the Saurians,
+  2,550 for the Dwarves, behind two towers. The garrison grows by the week as wild things do. Nothing waits
+  to be recruited there until somebody holds it.
+- Taken, it is a town like any other: its hall pays, it is built on one building a day, and when the week
+  turns its builders' creatures wait in it for whoever holds it, of whatever people. A ruler has lost only
+  when its last town has.
+
+That last line was always the rule; until now nobody had a second town to keep. On the screen, a town's
+name in the heading of another's sheet goes from one to the next, and the Town button opens whichever of
+yours can still build today.
+
+## What it does to a game between rivals
+
+| Large countries, 72 games (seeds 100 to 171) | Normal | Easy | unfinished at day 140 | days a game |
+|---|---|---|---|---|
+| Build 4 | 50 | 9 | 13 | 101 |
+| **Build 5, with towns that are nobody's** | **46** | **2** | **24** | **107** |
+| The same, the rival leaving a guard out of its host in any town of its own that has none | 42 | 3 | 27 | 110 |
+
+| Huge countries, 24 games | Normal | Easy | unfinished at day 200 | days a game |
+|---|---|---|---|---|
+| Build 4 | 16 | 2 | 6 | 148 |
+| **Build 5** | **12** | **0** | **12** | **163** |
+
+A town that was nobody's is first taken about day 69, in 11 large-country games of 24. Easy all but stops
+winning, because walking into Normal's home no longer ends the game. But a third of the games are not over
+at day 140, and they are not standoffs: they are the old trading of towns. One ruler, with 84,000 under its
+banner to the other's 15,000, takes a town; the other takes an empty one behind it; eight times in forty
+days. The rival leads one host and garrisons nothing it takes. Having it leave its usual home guard in any
+town of its own that had none was tried and was worse (42 of 72): a sixth of the host in every town is a
+host that finishes nobody off. A ruler with several towns needs several parties and a plan for which town
+matters, and that is the rival of gate 4; until then it is a fair description of this one that it takes
+towns well and keeps them badly, which a person can use against it.
+
+Greywater Vale has two towns, as it always had, and its games are the same to the checksum.
+
+Checks: 84 unit tests (one new: where these towns stand and whose they are, what is in them, that the
+garrison grows and nothing waits, taking one, its income, recruiting another people's creatures and building
+there, and not being out while holding one) and the touch tests on three screens, with a new one that reads
+such a town's card, takes it, and goes from its sheet to the first town's and back.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 4: lairs and bands (Dec 17)
 
 "A world that pushes back": until now the wild grew and waited. Now most regions beyond a ruler's home have a
 **lair**, and while a lair stands a **band** comes out of it.

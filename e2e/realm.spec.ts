@@ -803,6 +803,66 @@ test('a band at the crossroads: its card says which mine it has marked, the mine
   expect(errors).toEqual([]);
 });
 
+test('a town that is nobody\'s: its card says whose it was and who holds it; taken, it is yours to build, and its sheet leads to your other town', async ({ page: p }, info) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await realm(p, 'realm=1&seed=7&country=L');
+  const at = await ask<{ x: number; y: number; name: string; home: string }>(p, `(m) => {
+    const g = m.g;
+    g.sides[0].seen.fill(1);
+    g.sides[0].vis.fill(1);
+    m.seen.fill(1);
+    m.vis.fill(1);
+    m.fogRev++;
+    m.bump();
+    const s = g.sites.find((q) => q.kind === 1 && q.owner < 0);
+    return { x: s.x, y: s.y, name: s.name, home: g.sites.find((q) => q.kind === 1 && q.owner === 0).name };
+  }`);
+  await ask(p, `(m) => m.centreOn(${at.x}, ${at.y})`);
+  await p.waitForFunction(() => !(window as Any).__realmView.sheet.wanting);
+  await tapTile(p, at.x, at.y);
+  const card = p.locator('.r-site');
+  await expect(card).toContainText(at.name);
+  await expect(card).toContainText("A town of the Saurians, and nobody's");
+  await expect(card).toContainText('it raises Raptors, Spitters and Hornbacks');
+  await p.screenshot({ path: info.outputPath('hold.png') });
+  // A host beside it, sent in.
+  const sent = await ask<string>(p, `(m) => {
+    const g = m.g, h = g.heroes[0], w = g.map.w, x = ${at.x}, y = ${at.y};
+    h.army = [{ kind: 61, n: 200 }, { kind: 62, n: 120 }];
+    for (const [dx, dy] of [[-3, 0], [3, 0], [0, 3], [0, -3]]) {
+      const gr = g.map.ground[(y + dy) * w + x + dx];
+      if (gr !== 4 && gr !== 5 && !g.sites.some((s) => !s.gone && s.x === x + dx && s.y === y + dy)) { h.x = x + dx; h.y = y + dy; break; }
+    }
+    m.bump();
+    m.centreOn(x, y);
+    return m.give({ t: 'go', p: 0, hero: h.id, x, y });
+  }`);
+  expect(sent).toBe('');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
+  const battle = p.getByRole('dialog', { name: 'The battle' });
+  if (await battle.count()) await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
+  await dusk(p);
+  expect(await ask(p, `(m) => m.g.sites.find((s) => s.x === ${at.x} && s.y === ${at.y}).owner`)).toBe(0);
+  // Its sheet, in the morning: a Saurian town in a Castle ruler's hands, and a way to the other town in its heading.
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  await ask(p, `(m) => { m.town.value = m.g.sites.find((s) => s.x === ${at.x} && s.y === ${at.y}).id; }`);
+  const sheet = p.getByRole('dialog', { name: at.name });
+  await expect(sheet).toContainText('Raptor Run');
+  await expect(sheet).toContainText('Hornbacks');
+  await p.screenshot({ path: info.outputPath('hold-sheet.png') });
+  await noSmallButtons(p);
+  await sheet.getByRole('button', { name: `Open ${at.home}` }).tap();
+  await expect(p.getByRole('dialog', { name: at.home })).toContainText('Barracks');
+  await p.getByRole('dialog', { name: at.home }).getByRole('button', { name: `Open ${at.name}` }).tap();
+  await expect(p.getByRole('dialog', { name: at.name })).toContainText('Raptor Run');
+  expect(errors).toEqual([]);
+});
+
 test('a huge country: the ground is painted a piece at a time as it comes into view, wherever the screen goes', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

@@ -920,13 +920,18 @@ function dusk(g: Realm, log: DayEvent[]): void {
   }
   g.day++;
   if ((g.day - 1) % REALM.week === 0) {
+    const week = (g.day - 1) / REALM.week + 1;
     for (const t of g.towns) {
+      // A town that is nobody's keeps no creatures waiting: its garrison grows, as wild things do.
+      if (g.sites[t.site]!.owner < 0) {
+        growGuards(t.garrison, week);
+        continue;
+      }
       const P = people(t.people);
       P.buildings.forEach((b, i) => {
         if (b.dwelling >= 0 && (t.built[i] ?? 0) > 0) t.pool[b.dwelling] = (t.pool[b.dwelling] ?? 0) + P.creatures[b.dwelling]!.growth;
       });
     }
-    const week = (g.day - 1) / REALM.week + 1;
     for (const s of g.sites) if (!s.gone) growGuards(s.guards, week);
     // Leadership: volunteers find their way to a hero's banner each week.
     for (const h of g.heroes) {
