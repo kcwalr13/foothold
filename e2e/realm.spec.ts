@@ -20,10 +20,20 @@ async function begin(p: Page, o: { rival: 'Easy' | 'Normal'; people?: string; co
   await p.waitForFunction(() => !!(window as Any).__realm);
 }
 const ask = <T>(p: Page, fn: string): Promise<T> => p.evaluate((f) => new Function('m', `return (${f})(m)`)((window as Any).__realm), fn);
-/** Taps the map at a tile, as a finger would. */
+/**
+ * Taps the map at a tile, as a finger would: and as a finger would, it drags the map first when the tile lies
+ * under the counts along the top of the screen or off its edge. (Five counts since timber and iron, where
+ * there were three: on the smallest screen, with the fonts of the machine that ships the build, the last of
+ * them lay over the mine the first tests tap.)
+ */
 async function tapTile(p: Page, tx: number, ty: number) {
-  const at = await ask<{ x: number; y: number }>(p, `(m) => ({ x: m.view.w / 2 + (${tx} + 0.5 - m.cam.x) * m.cam.zoom, y: m.view.h / 2 + (${ty} + 0.5 - m.cam.y) * m.cam.zoom })`);
-  await p.locator('.realm canvas').tap({ position: at });
+  const where = `(m) => ({ x: m.view.w / 2 + (${tx} + 0.5 - m.cam.x) * m.cam.zoom, y: m.view.h / 2 + (${ty} + 0.5 - m.cam.y) * m.cam.zoom, w: m.view.w, h: m.view.h })`;
+  let at = await ask<{ x: number; y: number; w: number; h: number }>(p, where);
+  if (at.y < 64 || at.y > at.h - 8 || at.x < 8 || at.x > at.w - 8) {
+    await ask(p, `(m) => { m.centreOn(${tx}, ${ty}); }`);
+    at = await ask(p, where);
+  }
+  await p.locator('.realm canvas').tap({ position: { x: at.x, y: at.y } });
 }
 /** Lets the day run to its dusk, quickly, answering any battle on the way. */
 /** Waits until a watched battle is `tick` ticks in and slows it to a crawl there, so that a slow machine cannot

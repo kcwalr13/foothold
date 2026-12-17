@@ -9,6 +9,8 @@
 .r-grow { flex: 1; pointer-events: none; }
 .r-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 999px; background: var(--r-night); color: #f8ebc0; border: 1px solid rgba(255, 228, 150, 0.55); font-weight: 700; font-size: 13px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .r-pill b { font: italic 700 14px Georgia, 'Times New Roman', serif; }
+/* Five counts on a narrow screen: a little tighter, so that less of the country's top edge lies under them. */
+@media (max-width: 780px) { .r-top .r-pill { padding: 0 8px; gap: 4px; } .r-top { gap: 5px; } }
 .r-pill small { font-size: 11px; font-weight: 600; opacity: 0.75; }
 .r-pill .coin, .r-res .coin { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #f2c744 55%, #b98a1c); border: 1px solid #7a5a12; }
 .r-pill .gem, .r-res .gem { width: 11px; height: 13px; background: linear-gradient(135deg, #e3fbff, #5cc8e6 55%, #2f8fb5); clip-path: polygon(50% 0, 100% 35%, 78% 100%, 22% 100%, 0 35%); }
