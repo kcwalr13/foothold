@@ -36,6 +36,8 @@ export type SiteKind = (typeof ST)[keyof typeof ST];
 export interface Stack {
   kind: Kind;
   n: number;
+  /** Of the great ones among wild things only: hundredths of one that have fallen due and not yet come (`growGuards`). */
+  rest?: number;
 }
 
 export interface SiteDef {

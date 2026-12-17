@@ -94,55 +94,66 @@ const NAMES = {
 // What a region holds, by its ring: a kind of place, how rich (`tier`), who stands over it (`guard`, a row of
 // `GUARDS`, or -1 for nobody), for a home how near the town it lies (in tiles, at least and at most), and whether
 // the region `must` have it (a country where it cannot be put down is drawn again).
-interface Want { kind: SiteKind; tier: number; guard: number; near?: readonly [number, number]; odds?: number; must?: boolean }
+interface Want { kind: SiteKind; tier: number; guard: number | readonly number[]; near?: readonly [number, number]; odds?: number; must?: boolean }
+// (Where a place has two rows to its name, the dice pick one: Goblins or Giant Spiders, Ogres or Trolls.)
 const HOME: readonly Want[] = [
   { kind: ST.Gold, tier: 0, guard: -1, near: [4, 7], must: true },
   { kind: ST.Chest, tier: 0, guard: -1, near: [4, 8] },
   { kind: ST.Chest, tier: 0, guard: 0 },
   { kind: ST.Well, tier: 0, guard: -1, near: [5, 10] },
   { kind: ST.Crystal, tier: 1, guard: 3, must: true },
-  { kind: ST.Gold, tier: 1, guard: 2, must: true },
+  // A home's second mine is the Giant Spiders': every ruler meets them, and early.
+  { kind: ST.Gold, tier: 1, guard: 12, must: true },
   { kind: ST.Lookout, tier: 0, guard: -1 },
-  { kind: ST.Barrow, tier: 0, guard: 0 },
-  { kind: ST.Shrine, tier: 0, guard: 1 },
+  { kind: ST.Barrow, tier: 0, guard: [0, 11] },
+  { kind: ST.Shrine, tier: 0, guard: [1, 11] },
   { kind: ST.Chest, tier: 0, guard: 1 },
-  { kind: ST.Barrow, tier: 0, guard: 2 },
+  { kind: ST.Barrow, tier: 0, guard: [2, 12] },
   { kind: ST.Chest, tier: 1, guard: 4 },
   { kind: ST.Shrine, tier: 0, guard: -1 },
 ];
 const MARCH: readonly Want[] = [
   { kind: ST.Gold, tier: 1, guard: 3, must: true },
-  { kind: ST.Chest, tier: 0, guard: 2 },
-  { kind: ST.Chest, tier: 1, guard: 4 },
-  { kind: ST.Barrow, tier: 0, guard: 4 },
-  { kind: ST.Crystal, tier: 1, guard: 5, odds: 50 },
-  { kind: ST.Chest, tier: 1, guard: 5 },
+  { kind: ST.Chest, tier: 0, guard: [2, 12] },
+  { kind: ST.Chest, tier: 1, guard: [4, 14] },
+  // Wraiths at old graves.
+  { kind: ST.Barrow, tier: 0, guard: 15 },
+  { kind: ST.Crystal, tier: 1, guard: [5, 13], odds: 50 },
+  { kind: ST.Chest, tier: 1, guard: [5, 13] },
   { kind: ST.Well, tier: 0, guard: -1, odds: 50 },
   { kind: ST.Shrine, tier: 0, guard: 3, odds: 50 },
-  { kind: ST.Lookout, tier: 0, guard: 2, odds: 50 },
+  // Harpies on the high places.
+  { kind: ST.Lookout, tier: 0, guard: [2, 14], odds: 50 },
 ];
 const DEEP: readonly Want[] = [
-  { kind: ST.Gold, tier: 2, guard: 5, must: true },
-  { kind: ST.Crystal, tier: 2, guard: 6, must: true },
-  { kind: ST.Chest, tier: 1, guard: 5 },
-  { kind: ST.Barrow, tier: 1, guard: 6 },
-  { kind: ST.Chest, tier: 2, guard: 6 },
-  { kind: ST.Chest, tier: 2, guard: 7 },
-  { kind: ST.Barrow, tier: 1, guard: 7 },
+  { kind: ST.Gold, tier: 2, guard: [5, 13], must: true },
+  { kind: ST.Crystal, tier: 2, guard: [6, 16], must: true },
+  { kind: ST.Chest, tier: 1, guard: [5, 13] },
+  { kind: ST.Barrow, tier: 1, guard: 19 },
+  { kind: ST.Chest, tier: 2, guard: [6, 16] },
+  { kind: ST.Chest, tier: 2, guard: [7, 17] },
+  { kind: ST.Barrow, tier: 1, guard: 19 },
   { kind: ST.Well, tier: 0, guard: -1, odds: 60 },
-  { kind: ST.Shrine, tier: 0, guard: 5, odds: 60 },
-  { kind: ST.Lookout, tier: 0, guard: 4, odds: 60 },
+  { kind: ST.Shrine, tier: 0, guard: [5, 15], odds: 60 },
+  { kind: ST.Lookout, tier: 0, guard: [4, 14], odds: 60 },
 ];
 const HEART: readonly Want[] = [
-  { kind: ST.Gold, tier: 2, guard: 7, must: true },
-  { kind: ST.Crystal, tier: 2, guard: 8, must: true },
-  { kind: ST.Barrow, tier: 2, guard: 9 },
-  { kind: ST.Chest, tier: 2, guard: 8 },
-  { kind: ST.Chest, tier: 2, guard: 9 },
+  { kind: ST.Gold, tier: 2, guard: [7, 17], must: true },
+  { kind: ST.Crystal, tier: 2, guard: [8, 21], must: true },
+  // A Lich and its host over the King's and the Queen's Barrow; an Old Dragon on each hoard.
+  { kind: ST.Barrow, tier: 2, guard: 25 },
+  { kind: ST.Chest, tier: 2, guard: 23, must: true },
+  { kind: ST.Chest, tier: 2, guard: 24 },
   { kind: ST.Well, tier: 0, guard: -1 },
 ];
-/** Who holds a way between two regions, by the deeper of the two (1 to 3): two rows of `GUARDS` to pick from. */
-const GATE_GUARDS: readonly (readonly [number, number])[] = [[3, 4], [3, 4], [6, 7], [8, 9]];
+/**
+ * Who holds a way between two regions, by the deeper of the two (1 to 3): the rows of `GUARDS` to pick from.
+ * Out of a home, Brigands and their like; into the deeps, Ogres or Stone Golems; into the heart, Giants with
+ * Ogres, Wyverns or Golems.
+ */
+const GATE_GUARDS: readonly (readonly number[])[] = [[3, 4], [3, 4], [6, 7, 18, 20], [8, 9, 21, 22]];
+/** The row of `GUARDS` over the Tomb of Kings, on the middle tile: a Lich, its host, and Giants. */
+const TOMB = 26;
 /** How many old graves of each tier a country may have: no more than there are things to bury in them. */
 const GRAVES: readonly number[] = [6, 5, 2];
 
@@ -468,7 +479,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     const [x, y] = xy(w.at), a = name.way(), b = name.way();
     const called = (s: string): string => (water ? `the ${s} Bridge` : rnd(2) === 0 ? `the ${s} Pass` : `${s} Gap`);
     passes.push({ a: w.a, b: w.b, site: d.sites.length }, { a: twinOf(w.a), b: twinOf(w.b), site: d.sites.length + 1 });
-    d.site(ST.Den, x, y, called(a), called(b), depth <= 1 ? 1 : 2, GATE_GUARDS[depth]![rnd(2)]!);
+    d.site(ST.Den, x, y, called(a), called(b), depth <= 1 ? 1 : 2, GATE_GUARDS[depth]![rnd(GATE_GUARDS[depth]!.length)]!);
     // The road through it, and on to the middle of the region at either end.
     const line = [w.ina, ...orderCut(w, S), w.inb].map(xy);
     d.lay(line);
@@ -532,7 +543,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
       : kind === ST.Barrow ? (tier === 2 ? ["the King's Barrow", "the Queen's Barrow"] : [0, 1].map(() => (tier === 0 ? `${name.grave()} Barrow` : rnd(2) === 0 ? `the ${name.grave()} Cairn` : `the ${name.grave()} Tomb`)))
       : kind === ST.Shrine ? [`the Shrine of ${name.shrine()}`, `the Shrine of ${name.shrine()}`]
       : [`the ${name.well()}well`, `the ${name.well()}well`];
-    d.site(kind, x, y, a!, b!, tier, w.guard);
+    d.site(kind, x, y, a!, b!, tier, typeof w.guard === 'number' ? w.guard : w.guard[rnd(w.guard.length)]!);
     taken.push(best, flip(best));
     return true;
   };
@@ -544,7 +555,7 @@ function draft(C: Country, seed: number, again: number): RealmMap | null {
     if (r === 0) {
       // The middle of everything: a tomb with the best of what was buried, and the worst of what guards.
       graves[2]!--;
-      d.site(ST.Barrow, mid, mid, 'the Tomb of Kings', 'the Tomb of Kings', 2, 10);
+      d.site(ST.Barrow, mid, mid, 'the Tomb of Kings', 'the Tomb of Kings', 2, TOMB);
     }
     // A region without what its ring must have is no region: the country is drawn again.
     for (const w of [HOME, MARCH, DEEP, HEART][ring(r)]!) if (!put(r, w) && w.must) return null;

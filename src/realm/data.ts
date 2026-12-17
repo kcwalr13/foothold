@@ -1,5 +1,5 @@
 // The Realm's numbers: every balance figure of the slow game lives here, as src/sim/data.ts holds the battlefield's.
-import { SK } from '../sim/data';
+import { SK, worth } from '../sim/data';
 import { K, type Faction, type Kind } from '../sim/types';
 import { GR, type Stack } from './types';
 
@@ -35,6 +35,8 @@ export const REALM = {
    */
   guardGrowth: 12,
   guardSlow: 84,
+  /** What a wild thing is worth apiece from which it is one of the great ones, whose numbers grow no faster than their share. */
+  guardGreat: 400,
   /** Experience to go from level n to n + 1 is this times n; a hero's top level. */
   levelXp: 500,
   levelMax: 12,
@@ -61,6 +63,28 @@ export const REALM = {
 
 /** How many percent wild things grow by as a week begins (the second week is the first they grow in). */
 export const guardGrowthAt = (week: number): number => Math.min(REALM.guardGrowth, Math.max(3, Math.trunc(REALM.guardSlow / week)));
+
+/**
+ * A week's growth of the wild things at a place, as the week begins. A share of what is there, and one at the
+ * least: except that the great ones (worth `REALM.guardGreat` or more apiece: Trolls, Wyverns, Golems, Giants,
+ * a Lich, an Old Dragon) come only as fast as the share says. What is left of a share when the whole ones
+ * have been counted is kept with the stack (`Stack.rest`, in hundredths of one) and counts toward the next
+ * week's, so a single Old Dragon is two in the eleventh week and not in the second, and two of them are not
+ * five by the seventh. (A first rule reckoned the odd one from the week's number and kept nothing: with few
+ * of a kind, which is what the great ones are, it ran well ahead of the share.)
+ */
+export function growGuards(guards: Stack[], week: number): void {
+  const rate = guardGrowthAt(week);
+  for (const st of guards) {
+    if (worth(st.kind) < REALM.guardGreat) {
+      st.n += Math.max(1, Math.trunc((st.n * rate) / 100));
+      continue;
+    }
+    const due = st.n * rate + (st.rest ?? 0);
+    st.n += Math.trunc(due / 100);
+    st.rest = due % 100;
+  }
+}
 
 /** What a step onto each kind of ground costs; 0 where nothing walks. A step corner to corner costs 41% more. */
 export const STEP: readonly number[] = [150, 100, 225, 200, 0, 0, 100];
@@ -375,6 +399,28 @@ export const GUARDS: readonly (readonly Stack[])[] = [
   /* 8 */ [{ kind: K.Ogre, n: 10 }, { kind: K.Goblin, n: 24 }, { kind: K.Brigand, n: 16 }],
   /* 9 */ [{ kind: K.Ogre, n: 16 }, { kind: K.Brigand, n: 30 }, { kind: K.Wolf, n: 20 }],
   /* 10 */ [{ kind: K.Ogre, n: 26 }, { kind: K.Brigand, n: 40 }, { kind: K.Wolf, n: 30 }],
+  // The dozen kinds of wild thing (M8, gate 1, build 2), ring by ring. Each row is about the worth of the row it
+  // stands in for in a country made from a seed; Greywater keeps the rows it had.
+  // About a home: Giant Spiders.
+  /* 11 */ [{ kind: K.Spider, n: 5 }],
+  /* 12 */ [{ kind: K.Spider, n: 6 }, { kind: K.Goblin, n: 6 }],
+  // The marches: Trolls, Harpies, and Wraiths at old graves.
+  /* 13 */ [{ kind: K.Troll, n: 2 }, { kind: K.Goblin, n: 8 }],
+  /* 14 */ [{ kind: K.Harpy, n: 8 }, { kind: K.Brigand, n: 4 }],
+  /* 15 */ [{ kind: K.Wraith, n: 12 }],
+  // The deeps: Giants, Wyverns, Stone Golems in the ways, and the dead in greater numbers.
+  /* 16 */ [{ kind: K.HillGiant, n: 2 }, { kind: K.Brigand, n: 10 }],
+  /* 17 */ [{ kind: K.Wyvern, n: 5 }, { kind: K.Harpy, n: 6 }],
+  /* 18 */ [{ kind: K.Golem, n: 2 }, { kind: K.Troll, n: 2 }, { kind: K.Goblin, n: 8 }],
+  /* 19 */ [{ kind: K.Wraith, n: 14 }, { kind: K.Skeleton, n: 24 }],
+  /* 20 */ [{ kind: K.Golem, n: 4 }, { kind: K.Wolf, n: 16 }],
+  // The heart: its ways, an Old Dragon on each hoard, and a Lich with its host.
+  /* 21 */ [{ kind: K.HillGiant, n: 4 }, { kind: K.Wyvern, n: 4 }],
+  /* 22 */ [{ kind: K.Golem, n: 6 }, { kind: K.HillGiant, n: 4 }],
+  /* 23 */ [{ kind: K.Wyrm, n: 1 }, { kind: K.Wyvern, n: 5 }],
+  /* 24 */ [{ kind: K.Wyrm, n: 2 }, { kind: K.Wyvern, n: 4 }],
+  /* 25 */ [{ kind: K.Lich, n: 3 }, { kind: K.Skeleton, n: 60 }, { kind: K.Wraith, n: 20 }],
+  /* 26 */ [{ kind: K.Lich, n: 6 }, { kind: K.Skeleton, n: 40 }, { kind: K.Wraith, n: 24 }, { kind: K.HillGiant, n: 4 }],
 ];
 
 /** How many, in a word: what a scout would say from a distance. */

@@ -17,6 +17,13 @@ export const K = {
   Castle: 70, Mill: 71, Garrison: 72, Stable: 73, Workshop: 74, Smithy: 75, Lair: 76, Bastion: 77,
   /** The Realm's wild things (M7): nobody's people. They stand guard over what is worth having and fight whoever comes for it. */
   Goblin: 80, Wolf: 81, Brigand: 82, Ogre: 83,
+  /**
+   * More wild things (M8, gate 1), stronger ring by ring, each fighting by rules the battlefield already had:
+   * Giant Spiders about a home; Trolls, Harpies and Wraiths in the marches; Giants (`HillGiant`: the tin Giant of
+   * the old camps has the short name), Wyverns and Stone Golems in the deeps; and in the heart an Old Dragon
+   * (`Wyrm`) on its hoard and a Lich with its host of Skeletons.
+   */
+  Spider: 84, Troll: 85, Harpy: 86, Wraith: 87, HillGiant: 88, Wyvern: 89, Golem: 90, Wyrm: 91, Lich: 92, Skeleton: 93,
   /** Neutral things on the map: Blocks, a battery pack, a watchtower. */
   Pile: 40, Cell: 41, Tower: 42,
   /** Classic's camps: tin guards that stand over a toy chest and shoot what comes near. They belong to nobody. */

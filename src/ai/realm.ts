@@ -339,8 +339,28 @@ function choose(
   // it walked into one held by twice what it led.)
   const held = new Set<number>();
   for (const s of g.sites) if (!s.gone && s.guards.length > 0 && known(s)) held.add(s.y * w + s.x);
-  if (campaign && side.seen[fy * w + fx] === 0) {
-    let toward: { x: number; y: number } | null = null, least = 1 << 30;
+  const home0 = townsOf(g, p)[0], homeAt = home0 ? g.map.region[g.sites[home0.site]!.y * w + g.sites[home0.site]!.x] : -1;
+  const frontier = (cost: Int32Array, clear: (i: number) => boolean, mine: boolean): { x: number; y: number } | null => {
+    let at: { x: number; y: number } | null = null, least = 1 << 30;
+    for (let k = 0; k < n; k++) {
+      const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1) continue;
+      const c = cost[i]!;
+      if (c <= 0 || c >= least || taken.has(i) || held.has(i) || !clear(i) || (mine && g.map.region[i] !== homeAt)) continue;
+      if (side.seen[i + 1] === 0 || side.seen[i - 1] === 0 || side.seen[i + w] === 0 || side.seen[i - w] === 0) {
+        at = { x, y };
+        least = c;
+      }
+    }
+    return at;
+  };
+  // In a country it does not march on the other town while there is ground of its own home it has not looked
+  // at: what a ruler has not found at home (its crystal, as often as not) it marches without. (At day 15, with
+  // a quarter of its home unseen, it set off for a town four dens away and never came back to look.)
+  const homeLeft = g.map.regions.length > 0 && !foeDown && frontier(f.cost, () => true, true) !== null;
+  let toward: { x: number; y: number } | null = null;
+  if (campaign && !homeLeft && side.seen[fy * w + fx] === 0) {
+    let least = 1 << 30;
     for (let k = 0; k < n; k++) {
       const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
       if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1 || f.cost[i]! <= 0 || held.has(i)) continue;
@@ -372,21 +392,6 @@ function choose(
   // to walk past, and at day 60 had one mine of the four in its own region.) Its own home comes first: the
   // nearest edge of what it knows of that is worth half as much again as any other. And a day's looking is a
   // day's march: from the first edge it goes on to the next that the first will not already have shown it.
-  const home0 = townsOf(g, p)[0], homeAt = home0 ? g.map.region[g.sites[home0.site]!.y * w + g.sites[home0.site]!.x] : -1;
-  const frontier = (cost: Int32Array, clear: (i: number) => boolean, mine: boolean): { x: number; y: number } | null => {
-    let at: { x: number; y: number } | null = null, least = 1 << 30;
-    for (let k = 0; k < n; k++) {
-      const i = p === 1 ? n - 1 - k : k, x = i % w, y = (i - x) / w;
-      if (x < 1 || y < 1 || x >= w - 1 || y >= mh - 1) continue;
-      const c = cost[i]!;
-      if (c <= 0 || c >= least || taken.has(i) || held.has(i) || !clear(i) || (mine && g.map.region[i] !== homeAt)) continue;
-      if (side.seen[i + 1] === 0 || side.seen[i - 1] === 0 || side.seen[i + w] === 0 || side.seen[i - w] === 0) {
-        at = { x, y };
-        least = c;
-      }
-    }
-    return at;
-  };
   const looks: { x: number; y: number }[] = [];
   if (g.map.regions.length > 0) {
     const near = frontier(f.cost, () => true, true) ?? edge;
@@ -396,6 +401,14 @@ function choose(
     }
   }
   const best = pick();
+  if (best && toward && g.map.regions.length > 0 && best.x === toward.x && best.y === toward.y) {
+    // Marching on the other town through country it has not seen: from the edge of what it knows it goes on
+    // into the fog, toward the town, as far as the day goes (a hero sent into the fog starts no fight it was
+    // not sent to). Stopping at the edge every morning, it crossed a region at five tiles a day.
+    const dx = fx - toward.x, dy = fy - toward.y, far = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    const on = { x: Math.max(1, Math.min(w - 2, toward.x + Math.trunc((dx * 10) / far))), y: Math.max(1, Math.min(mh - 2, toward.y + Math.trunc((dy * 10) / far))) };
+    return side.seen[on.y * w + on.x] === 0 ? { ...best, then: [on] } : best;
+  }
   if (best && looks[0] && best.x === looks[0].x && best.y === looks[0].y) {
     // Going to look: as far as the day goes. Each stop is beyond what the last one sees.
     const reach = REALM.heroSight + 2;

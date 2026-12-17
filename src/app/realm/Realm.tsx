@@ -183,7 +183,7 @@ export function Army({ army, owner, words }: { army: readonly Stack[]; owner: nu
       {army.map((s) => (
         <span class="r-stack" key={s.kind} title={def(s.kind).plural}>
           <img src={creatureIcon(s.kind, owner)} alt="" />
-          <b>{words ? `${howMany(s.n)} ${def(s.kind).plural}` : s.n}</b>
+          <b>{words ? (s.n === 1 ? `one ${def(s.kind).name}` : `${howMany(s.n)} ${def(s.kind).plural}`) : s.n}</b>
         </span>
       ))}
     </span>

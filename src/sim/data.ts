@@ -208,6 +208,57 @@ export const DEFS: Record<number, Def> = {
     ...base, kind: K.Ogre, name: 'Ogre', plural: 'Ogres', short: 'Ogre', cls: C.Armoured, hp: 420, cost: 300, time: 0, supply: 4,
     speed: 54, radius: t(0.5), sight: 8, range: t(0.8), dmg: 30, cooldown: 14, vs: [110, 100, 0, 150], splash: t(0.6), melee: true, charge: 20,
   },
+  // More wild things (M8): what each is, by the rules there were. `cost` is what one is worth in a fight, set
+  // by open fights in the lab (`lab/_wild.ts`, `docs/BALANCE.md`), and nobody buys them.
+  // Giant Spiders: quicker and worse than Wolves, and no use against mail.
+  [K.Spider]: {
+    ...base, kind: K.Spider, name: 'Giant Spider', plural: 'Giant Spiders', short: 'Spider', cls: C.Light, hp: 80, cost: 60, time: 0, supply: 1,
+    speed: 86, radius: t(0.34), sight: 9, range: t(0.6), dmg: 10, cooldown: 8, vs: [120, 50, 0, 40], melee: true, charge: 44,
+  },
+  // Trolls throw rocks: the wild's only heavy shot. They stand off, and must be run down.
+  [K.Troll]: {
+    ...base, kind: K.Troll, name: 'Troll', plural: 'Trolls', short: 'Troll', cls: C.Armoured, hp: 480, cost: 500, time: 0, supply: 3,
+    speed: 50, radius: t(0.46), sight: 9, range: t(4), dmg: 34, cooldown: 14, vs: [100, 80, 50, 120], splash: t(0.5),
+  },
+  // Harpies fly: only what shoots can touch them.
+  [K.Harpy]: {
+    ...base, kind: K.Harpy, name: 'Harpy', plural: 'Harpies', short: 'Harpy', cls: C.Air, hp: 70, cost: 115, time: 0, supply: 1,
+    speed: 108, radius: t(0.34), sight: 9, range: t(1.2), dmg: 7, cooldown: 7, vs: [110, 60, 100, 40], air: true,
+  },
+  // Wraiths: mail is nothing to them. What is armoured dies of them, and plain steel and arrows see them off.
+  [K.Wraith]: {
+    ...base, kind: K.Wraith, name: 'Wraith', plural: 'Wraiths', short: 'Wraith', cls: C.Light, hp: 100, cost: 80, time: 0, supply: 1,
+    speed: 70, radius: t(0.32), sight: 9, range: t(0.7), dmg: 16, cooldown: 10, vs: [70, 200, 0, 50], melee: true, charge: 20,
+  },
+  // Giants: an Ogre twice over.
+  [K.HillGiant]: {
+    ...base, kind: K.HillGiant, name: 'Giant', plural: 'Giants', short: 'Giant', cls: C.Armoured, hp: 1100, cost: 780, time: 0, supply: 8,
+    speed: 50, radius: t(0.64), sight: 9, range: t(1.0), dmg: 60, cooldown: 18, vs: [110, 110, 0, 200], splash: t(0.8), melee: true, charge: 16,
+  },
+  // Wyverns: on the wing, with a sting for one thing at a time.
+  [K.Wyvern]: {
+    ...base, kind: K.Wyvern, name: 'Wyvern', plural: 'Wyverns', short: 'Wyvern', cls: C.Air, hp: 260, cost: 420, time: 0, supply: 4,
+    speed: 96, radius: t(0.5), sight: 10, range: t(1.6), dmg: 20, cooldown: 10, vs: [100, 110, 100, 60], air: true,
+  },
+  // Stone Golems: slow, and a long time dying. They are for standing in a way.
+  [K.Golem]: {
+    ...base, kind: K.Golem, name: 'Stone Golem', plural: 'Stone Golems', short: 'Golem', cls: C.Armoured, hp: 1400, cost: 440, time: 0, supply: 6,
+    speed: 36, radius: t(0.56), sight: 8, range: t(0.8), dmg: 55, cooldown: 20, vs: [80, 130, 0, 250], melee: true,
+  },
+  // An Old Dragon: fire over everything under it, and it reaches what flies.
+  [K.Wyrm]: {
+    ...base, kind: K.Wyrm, name: 'Old Dragon', plural: 'Old Dragons', short: 'Old Dragon', cls: C.Air, hp: 1600, cost: 2400, time: 0, supply: 12,
+    speed: 70, radius: t(0.8), sight: 11, range: t(2.6), dmg: 60, cooldown: 12, vs: [100, 100, 100, 100], splash: t(1.1), air: true,
+  },
+  // A Lich: death thrown a long way, at anything, and a host of bones to stand in front of it.
+  [K.Lich]: {
+    ...base, kind: K.Lich, name: 'Lich', plural: 'Liches', short: 'Lich', cls: C.Light, hp: 500, cost: 750, time: 0, supply: 8,
+    speed: 46, radius: t(0.36), sight: 11, range: t(7), dmg: 48, cooldown: 16, vs: [100, 100, 100, 60], splash: t(0.9),
+  },
+  [K.Skeleton]: {
+    ...base, kind: K.Skeleton, name: 'Skeleton', plural: 'Skeletons', short: 'Skeleton', cls: C.Light, hp: 50, cost: 35, time: 0, supply: 1,
+    speed: 58, radius: t(0.28), sight: 8, range: t(0.55), dmg: 7, cooldown: 8, vs: [100, 60, 0, 60], melee: true, charge: 24,
+  },
   // ---------------------------------------------------------------- Castle Knights buildings
   // A Castle has arrow slits: it shoots for itself, nearly as hard as a Bastion, so a base is never undefended.
   [K.Castle]: {

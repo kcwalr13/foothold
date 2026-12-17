@@ -41,7 +41,7 @@ interface Person {
   legs?: string;
   hat?: 'helm' | 'hood' | 'kettle' | 'hair' | 'bare' | 'crown' | 'skull' | 'feathers';
   hatC?: string;
-  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'blade' | 'axe' | 'gun' | 'rifle' | 'none';
+  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'blade' | 'axe' | 'gun' | 'rifle' | 'rock' | 'none';
   /** A plume on a helm, in this colour. */
   plume?: string;
   shield?: Banner;
@@ -228,6 +228,13 @@ function person(p: Pen, o: Person): void {
         p.l('#efe6cf', 0.012, [0.15, -0.7, 0.15, -0.3]);
         p.l(o.tunicD, 0.07, [0.02, -0.53, 0.14, -0.5]);
         p.o(skin, 0.27, -0.5, 0.035);
+        break;
+      case 'rock':
+        // A boulder held up over the shoulder, to be thrown.
+        p.l(o.tunicD, 0.085, [0.03, -0.53, 0.17, -0.7, 0.1, -0.9]);
+        p.o(STONE_D, 0.1, -1.03, 0.16, 0.135);
+        p.o(STONE, 0.06, -1.07, 0.08, 0.055);
+        p.o(skin, 0.1, -0.9, 0.045);
         break;
       case 'club':
         p.l(WOOD_D, 0.07, [0.17, -0.42, 0.26, -0.66]);
@@ -584,6 +591,102 @@ function boar(p: Pen, o: { coat: string; coatD: string; team: Banner; pose?: num
   });
 }
 
+/** A dragon seen from the side on the wing: a long body, a wing raised, a jaw full of fire. A wyvern has a barb to its tail; an old one has horns. */
+function drake(p: Pen, o: { wing: string; wingD: string; body: string; belly: string; crest: string; pose?: number; s?: number; barb?: boolean; horns?: boolean }): void {
+  const pose = o.pose ?? 0, flap = pose === 1 ? -0.25 : pose === 2 ? 0.12 : 0;
+  scaled(p, o.s ?? 1, () => {
+    p.s(o.wing, [-0.1, -0.75, -0.55, -1.5 + flap, 0.25, -1.62 + flap, 0.62, -1.2 + flap * 0.5, 0.25, -0.8]);
+    p.l(o.wingD, 0.03, [-0.02, -0.8, -0.3, -1.42 + flap]);
+    p.l(o.wingD, 0.03, [0.05, -0.8, 0.22, -1.5 + flap]);
+    p.s(o.body, [-0.95, -0.52, -0.5, -0.86, 0.3, -0.84, 0.6, -0.62, 0.3, -0.42, -0.5, -0.46]);
+    p.s(o.belly, [-0.5, -0.5, 0.25, -0.5, 0.45, -0.6, 0.2, -0.42, -0.45, -0.44]);
+    p.s(o.body, [-0.6, -0.56, -1.2, -0.44, -1.45, -0.7, -1.2, -0.56]);
+    if (o.barb) p.p(BONE, [-1.4, -0.82, -1.66, -0.66, -1.5, -0.58, -1.34, -0.62]);
+    else p.p(o.crest, [-1.38, -0.78, -1.56, -0.6, -1.34, -0.6]);
+    p.s(o.body, [0.35, -0.8, 0.7, -1.12, 0.98, -1.08, 0.78, -0.84, 0.5, -0.56]);
+    p.o(o.body, 0.98, -1.04, 0.2, 0.11, -0.2);
+    p.p(o.body, [0.95, -0.96, 1.32, -0.98, 0.98, -0.86]);
+    p.p(BONE, [0.82, -1.14, 0.7, -1.34, 0.92, -1.14]);
+    if (o.horns) {
+      p.p(BONE, [0.9, -1.14, 0.74, -1.44, 0.99, -1.14]);
+      p.p(o.crest, [0.5, -0.94, 0.4, -1.12, 0.6, -1.0, 0.56, -1.2, 0.72, -1.08]);
+    }
+    p.o('#f4d35e', 1.04, -1.08, 0.025);
+    p.l(o.body, 0.07, [-0.2, -0.46, -0.14, -0.3]);
+    p.l(o.body, 0.07, [0.2, -0.46, 0.28, -0.3]);
+  });
+}
+
+// ---------------------------------------------------------------- more wild things (M8)
+
+/** A giant spider from the side, facing right: a fat body with a red mark on it, a small head, eight bent legs. */
+function spider(p: Pen, pose = 0): void {
+  const BODY = '#43384d', BODY_D = '#2b2333', MARK = '#c2452f';
+  const sw = pose === 1 ? 0.05 : pose === 2 ? -0.05 : 0;
+  // Each leg goes up from the hip to a knee and down to a foot; alternate legs swing opposite ways.
+  const legs: [number, number, number, number][] = [[-0.1, -0.5, -0.76, 1], [-0.02, -0.3, -0.46, -1], [0.1, 0.36, 0.5, 1], [0.18, 0.6, 0.86, -1]];
+  for (const [hx, kx, fx, k] of legs) p.l(BODY_D, 0.04, [hx, -0.34, kx, -0.68, fx + k * sw, -0.02]);
+  p.o(BODY, -0.3, -0.38, 0.31, 0.25);
+  p.p(MARK, [-0.34, -0.58, -0.26, -0.46, -0.34, -0.36, -0.42, -0.46]);
+  p.o(BODY, 0.13, -0.32, 0.17, 0.14);
+  for (const [hx, kx, fx, k] of legs) p.l(BODY, 0.045, [hx + 0.03, -0.3, kx + 0.06, -0.56, fx + 0.07 - k * sw, -0.02]);
+  p.o('#f0d94a', 0.23, -0.37, 0.026);
+  p.o('#f0d94a', 0.165, -0.4, 0.02);
+  p.l(BONE, 0.028, [0.26, -0.27, 0.31, -0.16]);
+  p.l(BONE, 0.028, [0.2, -0.25, 0.25, -0.15]);
+}
+
+/** A harpy on the wing: a bird's body and talons, a woman's head and breast, hair streaming behind. */
+function harpy(p: Pen, pose = 0): void {
+  const flap = pose === 1 ? -0.22 : pose === 2 ? 0.12 : 0;
+  const F = '#8d6f92', FD = '#5f4766', SK = '#dcbb9c', HAIR = '#2c2530';
+  p.s(FD, [0.12, -0.8, 0.22, -1.32 + flap, -0.4, -1.2 + flap, -0.1, -0.8]);
+  p.s(F, [-0.2, -0.74, -0.64, -0.62, -0.58, -0.5, -0.22, -0.6]);
+  p.l(BRASS, 0.035, [-0.06, -0.6, -0.16, -0.42, -0.07, -0.35]);
+  p.l(BRASS, 0.035, [0.05, -0.6, -0.01, -0.42, 0.08, -0.35]);
+  p.o(F, -0.02, -0.72, 0.23, 0.14);
+  p.o(SK, 0.15, -0.8, 0.1, 0.11);
+  p.p(F, [0.06, -0.82, -0.04, -1.44 + flap, -0.88, -1.2 + flap, -0.56, -1.04 + flap * 0.7, -0.62, -0.86 + flap * 0.4, -0.3, -0.8]);
+  p.l(FD, 0.02, [-0.04, -1.38 + flap, -0.52, -1.04 + flap * 0.7]);
+  p.l(FD, 0.02, [0.0, -1.3 + flap, -0.3, -0.84]);
+  p.o(SK, 0.27, -0.99, 0.09, 0.095);
+  p.s(HAIR, [0.2, -1.09, 0.31, -1.11, 0.35, -1.03, 0.24, -1.0, 0.0, -0.9, -0.16, -0.95, 0.12, -1.05]);
+  p.o(INK, 0.31, -0.99, 0.014);
+  p.l('#a8523f', 0.014, [0.31, -0.94, 0.355, -0.94]);
+}
+
+/** A wraith: a hood with nothing in it but two lights, a shroud in rags that does not reach the ground, a hand of bone. */
+function wraith(p: Pen, pose = 0): void {
+  const SH = '#63727f', SHD = '#414d59', GLOW = '#c8fff2';
+  const sway = pose === 1 ? 0.04 : pose === 2 ? -0.04 : 0;
+  p.s(SHD, [-0.2, -0.62, -0.27 + sway, -0.2, -0.16, -0.27, -0.1 + sway, -0.08, -0.02, -0.25, 0.06 + sway, -0.1, 0.12, -0.27, 0.21 + sway, -0.16, 0.19, -0.62]);
+  p.s(SH, [-0.18, -0.82, -0.21, -0.4, 0.17, -0.4, 0.18, -0.8, 0.0, -0.9]);
+  p.s(SH, [-0.17, -0.74, -0.15, -0.99, 0.02, -1.07, 0.17, -0.99, 0.19, -0.76, 0.02, -0.7]);
+  p.o('#1d222a', 0.055, -0.87, 0.09, 0.105);
+  p.o(GLOW, 0.03, -0.88, 0.019);
+  p.o(GLOW, 0.095, -0.88, 0.019);
+  p.l(SH, 0.07, [0.08, -0.66, 0.3, -0.6]);
+  for (const [fx, fy] of [[0.41, -0.65], [0.42, -0.585], [0.39, -0.53]] as [number, number][]) p.l(BONE, 0.016, [0.3, -0.6, fx, fy]);
+}
+
+/** A golem of stone: blocks set on blocks, a small head sunk between its shoulders, lights for eyes, moss where it has stood. */
+function golem(p: Pen, pose = 0): void {
+  const R = '#9d998e', RD = '#716d64', RL = '#c0bbae', MOSS = '#7c9a52';
+  const sw = pose === 1 ? 0.06 : pose === 2 ? -0.05 : 0;
+  p.b(RD, -0.2 - sw, -0.2, 0.27, 0.4, 0.04);
+  p.b(R, 0.18 + sw, -0.2, 0.27, 0.4, 0.04);
+  p.b(RD, -0.44, -0.72, 0.22, 0.6, 0.06);
+  p.b(R, 0, -0.78, 0.76, 0.76, 0.08);
+  p.b(RL, -0.08, -0.99, 0.42, 0.2, 0.05);
+  p.l(RD, 0.025, [-0.2, -0.62, 0.0, -0.5, 0.12, -0.68]);
+  p.b(R, 0.08, -1.27, 0.34, 0.28, 0.06);
+  p.o('#ffd35e', 0.11, -1.28, 0.03);
+  p.o('#ffd35e', 0.21, -1.28, 0.03);
+  p.b(R, 0.47, -0.76, 0.24, 0.6, 0.06);
+  p.b(RL, 0.49, -0.42, 0.3, 0.26, 0.07);
+  p.o(MOSS, -0.27, -1.15, 0.15, 0.06);
+}
+
 /** Paints a creature of a side, standing on its feet, facing right. `pose` 1 and 2 are the halves of a stride. */
 export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): void {
   switch (kind) {
@@ -620,26 +723,9 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
         p.o(WOOD_D, wx, -0.12, 0.03);
       }
       break;
-    case K.Dragon: {
-      // Seen from the side on the wing: a long body, a wing raised, a jaw full of fire.
-      const body = team.dark, belly = '#e9d9a6';
-      const flap = pose === 1 ? -0.25 : pose === 2 ? 0.12 : 0;
-      p.s(team.main, [-0.1, -0.75, -0.55, -1.5 + flap, 0.25, -1.62 + flap, 0.62, -1.2 + flap * 0.5, 0.25, -0.8]);
-      p.l(team.dark, 0.03, [-0.02, -0.8, -0.3, -1.42 + flap]);
-      p.l(team.dark, 0.03, [0.05, -0.8, 0.22, -1.5 + flap]);
-      p.s(body, [-0.95, -0.52, -0.5, -0.86, 0.3, -0.84, 0.6, -0.62, 0.3, -0.42, -0.5, -0.46]);
-      p.s(belly, [-0.5, -0.5, 0.25, -0.5, 0.45, -0.6, 0.2, -0.42, -0.45, -0.44]);
-      p.s(body, [-0.6, -0.56, -1.2, -0.44, -1.45, -0.7, -1.2, -0.56]);
-      p.p(team.main, [-1.38, -0.78, -1.56, -0.6, -1.34, -0.6]);
-      p.s(body, [0.35, -0.8, 0.7, -1.12, 0.98, -1.08, 0.78, -0.84, 0.5, -0.56]);
-      p.o(body, 0.98, -1.04, 0.2, 0.11, -0.2);
-      p.p(body, [0.95, -0.96, 1.32, -0.98, 0.98, -0.86]);
-      p.p(BONE, [0.82, -1.14, 0.7, -1.34, 0.92, -1.14]);
-      p.o('#f4d35e', 1.04, -1.08, 0.025);
-      p.l(body, 0.07, [-0.2, -0.46, -0.14, -0.3]);
-      p.l(body, 0.07, [0.2, -0.46, 0.28, -0.3]);
+    case K.Dragon:
+      drake(p, { wing: team.main, wingD: team.dark, body: team.dark, belly: '#e9d9a6', crest: team.main, pose });
       break;
-    }
     case K.Goblin:
       person(p, { s: 0.74, skin: '#8fb04e', tunic: '#7a5a3a', tunicD: '#55402a', hat: 'bare', weapon: 'spear', ears: true, pose, legs: '#4c3a28' });
       break;
@@ -651,6 +737,55 @@ export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): voi
       break;
     case K.Wolf:
       beast(p, { kind: 'wolf', coat: '#8c8f93', coatD: '#5c5f63', high: 0.33, long: 0.24, deep: 0.1, pose });
+      break;
+    case K.Spider:
+      spider(p, pose);
+      break;
+    case K.Troll:
+      // Grey-green, long in the arm and the nose, a mane of moss, and a boulder to throw.
+      person(p, { s: 1.36, skin: '#86a396', tunic: '#86a396', tunicD: '#5a7166', hat: 'bare', weapon: 'rock', bulk: 1.3, pose, legs: '#86a396', ears: true });
+      scaled(p, 1.36, () => {
+        p.s('#5d7a3c', [-0.11, -0.66, -0.16, -0.82, -0.02, -0.86, 0.06, -0.8, -0.03, -0.74, -0.2, -0.5, -0.12, -0.6]);
+        p.p('#86a396', [0.1, -0.71, 0.23, -0.63, 0.1, -0.63]);
+        p.s('#6b5236', [-0.16, -0.34, 0.16, -0.34, 0.13, -0.2, 0.0, -0.16, -0.13, -0.2]);
+      });
+      break;
+    case K.Harpy:
+      harpy(p, pose);
+      break;
+    case K.Wraith:
+      wraith(p, pose);
+      break;
+    case K.HillGiant:
+      person(p, { s: 2.05, skin: '#d9ab82', tunic: '#8a6a48', tunicD: '#5f472e', hat: 'hair', weapon: 'club', bulk: 1.38, pose, legs: '#d9ab82', beard: '#5a3d25' });
+      break;
+    case K.Wyvern:
+      drake(p, { wing: '#a3ad5e', wingD: '#6c7740', body: '#6c7740', belly: '#dcd29a', crest: '#b3402e', pose, s: 0.8, barb: true });
+      break;
+    case K.Golem:
+      golem(p, pose);
+      break;
+    case K.Wyrm:
+      drake(p, { wing: '#8a2f28', wingD: '#521b17', body: '#521b17', belly: '#d9b56a', crest: '#2b2f3a', pose, s: 1.35, horns: true });
+      break;
+    case K.Lich:
+      // Bones in a king's robe: a crown on the skull, a cold light where the eyes were, a staff.
+      person(p, { s: 1.12, skin: '#e3dcc6', tunic: '#3d3150', tunicD: '#261d33', hat: 'bare', weapon: 'staff', cape: '#261d33', pose, legs: '#261d33' });
+      scaled(p, 1.12, () => {
+        p.s('#3d3150', [-0.15, -0.36, -0.2 - (pose === 1 ? 0.03 : 0), -0.02, 0.17, -0.02, 0.14, -0.36]);
+        p.l('#c9a24e', 0.025, [-0.19, -0.06, 0.16, -0.06]);
+        p.p(GOLD, [-0.085, -0.76, -0.085, -0.9, -0.04, -0.82, 0.015, -0.92, 0.07, -0.82, 0.115, -0.9, 0.115, -0.76]);
+        p.o('#1d222a', 0.065, -0.7, 0.03, 0.035);
+        p.o('#9dffcf', 0.068, -0.7, 0.014);
+        p.l('#1d222a', 0.012, [0.03, -0.63, 0.1, -0.63]);
+      });
+      break;
+    case K.Skeleton:
+      person(p, { s: 0.94, skin: '#e3dcc6', tunic: '#d6cfb8', tunicD: '#8f8a78', hat: 'bare', weapon: 'sword', pose, legs: '#cfc8b0' });
+      scaled(p, 0.94, () => {
+        for (const y of [-0.54, -0.48, -0.42]) p.l('#6f6a5c', 0.014, [-0.085, y, 0.085, y + 0.01]);
+        p.o('#1d222a', 0.062, -0.7, 0.028, 0.032);
+      });
       break;
     case K.Raptor:
       raptor(p, { hide: HIDE, hideD: HIDE_D, belly: BELLY, team, pose, s: 0.86 });
@@ -1030,6 +1165,15 @@ export function creatureFrame(kind: number): readonly [number, number] {
     case K.Dragon: return [1.5, 0.95];
     case K.Knight: case K.Champion: case K.Alpha: return [0.86, 0.78];
     case K.Ogre: return [0.82, 0.74];
+    case K.Spider: return [0.78, 0.36];
+    case K.Troll: return [0.9, 0.82];
+    case K.Harpy: return [0.92, 0.98];
+    case K.Wraith: return [0.6, 0.6];
+    case K.HillGiant: return [1.2, 1.02];
+    case K.Wyvern: return [1.25, 0.78];
+    case K.Golem: return [0.9, 0.74];
+    case K.Wyrm: return [2.05, 1.3];
+    case K.Lich: return [0.76, 0.68];
     case K.Pikeman: return [0.66, 0.58];
     case K.Wolf: return [0.52, 0.3];
     case K.Catapult: return [0.6, 0.42];
@@ -1056,6 +1200,14 @@ export function creatureHalf(kind: number): number {
     case K.Tank: return 1.45;
     case K.Jugger: return 2.05;
     case K.Ogre: return 1.5;
+    case K.Troll: return 1.75;
+    case K.Harpy: return 1.65;
+    case K.Wraith: return 1.2;
+    case K.HillGiant: return 2.3;
+    case K.Wyvern: return 1.45;
+    case K.Golem: return 1.6;
+    case K.Wyrm: return 2.45;
+    case K.Lich: return 1.45;
     case K.Pikeman: return 1.25;
     case K.Spitter: return 1.4;
     case K.Horn: return 1.3;

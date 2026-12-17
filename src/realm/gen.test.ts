@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { dawnOrders } from '../ai/realm';
 import { playRealm } from '../ai/selfplay';
 import { packMap, unpackMap, wake, type SavedRealm } from '../app/realm/save';
+import { def } from '../sim/data';
+import { K } from '../sim/types';
 import { ARTIFACTS, GUARDS } from './data';
 import { order, runDay } from './day';
 import { COUNTRIES, RING, country, countryId, mapOf } from './gen';
@@ -109,7 +111,8 @@ describe('a country made from a seed', () => {
         // A way between the two rulers' ends of the country is held as the deeps are, at the least.
         const frontier = a.side >= 0 && b.side >= 0 && a.side !== b.side;
         const depth = frontier ? Math.max(deeper, RING.Deeps) : deeper;
-        expect(den.guard >= [0, 3, 6, 8][depth]! && den.guard <= [0, 4, 7, 9][depth]!, `${m.id}: ${den.name} is held by row ${den.guard}`).toBe(true);
+        // (Out of a home, Brigands and their like; into the deeps, Ogres or Stone Golems; into the heart, Giants and worse.)
+        expect([[], [3, 4], [6, 7, 18, 20], [8, 9, 21, 22]][depth]!.includes(den.guard), `${m.id}: ${den.name} is held by row ${den.guard}`).toBe(true);
         expect(den.guard).toBeLessThan(GUARDS.length);
       }
       // What a home has, at the least: a mine nobody holds, near the town, and crystal to be fought for.
@@ -117,6 +120,40 @@ describe('a country made from a seed', () => {
       expect(mine.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 13.5), `${m.id}: a free mine`).toBe(true);
       expect(mine.some((s) => s.kind === ST.Crystal), `${m.id}: crystal at home`).toBe(true);
     }
+  });
+
+  it('is held by wilder things the deeper it goes: Spiders at home, Trolls and Wraiths in the marches, Giants in the deeps, a Dragon and a Lich at the heart', () => {
+    // The kinds a ring may hold: its own, and those of the rings before it.
+    const OWN: readonly (readonly number[])[] = [
+      [K.Goblin, K.Wolf, K.Brigand, K.Spider],
+      [K.Ogre, K.Troll, K.Harpy, K.Wraith],
+      [K.HillGiant, K.Wyvern, K.Golem, K.Skeleton],
+      [K.Wyrm, K.Lich],
+    ];
+    const seen = new Set<number>();
+    for (const [key, seed] of DRAWN) {
+      const m = country(key, seed), way = new Map(m.ways.map((w) => [w.site, w] as const));
+      for (const [i, s] of m.sites.entries()) {
+        if (s.guard < 0) continue;
+        const w = way.get(i);
+        // (A way is held as the deeper of the two regions it joins is, and between the rulers' ends as the deeps are.)
+        const ring = w ? Math.max(m.regions[w.a]!.ring, m.regions[w.b]!.ring, m.regions[w.a]!.side !== m.regions[w.b]!.side ? RING.Deeps : 0) : m.regions[m.region[s.y * m.w + s.x]!]!.ring;
+        const may = OWN.slice(0, ring + 1).flat();
+        for (const g of GUARDS[s.guard]!) {
+          seen.add(g.kind);
+          expect(may.includes(g.kind), `${m.id}: ${def(g.kind).plural} at ${s.name}, ring ${ring}`).toBe(true);
+        }
+      }
+      // The Tomb of Kings, on the middle tile: a Lich and its host.
+      const tomb = m.sites.find((s) => s.x === (m.w - 1) / 2 && s.y === (m.h - 1) / 2)!;
+      expect(GUARDS[tomb.guard]!.some((g) => g.kind === K.Lich), `${m.id}: the Tomb`).toBe(true);
+      // Every ruler meets Giant Spiders at home, on its second mine; and every heart has an old Dragon on a hoard.
+      const holds = (region: number, kind: number) => m.sites.some((s) => s.guard >= 0 && m.region[s.y * m.w + s.x] === region && GUARDS[s.guard]!.some((g) => g.kind === kind));
+      expect(holds(1, K.Spider) && holds(2, K.Spider), `${m.id}: Giant Spiders at home`).toBe(true);
+      expect(holds(0, K.Wyrm), `${m.id}: an old Dragon at the heart`).toBe(true);
+    }
+    // Between them, eight countries have every kind of wild thing there is.
+    for (const kind of OWN.flat()) expect(seen.has(kind), def(kind as never).name).toBe(true);
   });
 
   it('gives every home what a ruler begins with, and every region its mine, in any country at all', () => {
@@ -129,6 +166,9 @@ describe('a country made from a seed', () => {
       expect(home.some((s) => s.kind === ST.Gold && s.guard < 0 && Math.hypot(s.x - t.x, s.y - t.y) <= 13.5), `${m.id}: a mine nobody holds, near the town`).toBe(true);
       expect(home.some((s) => s.kind === ST.Crystal), `${m.id}: crystal at home`).toBe(true);
       expect(home.length, `${m.id}: places at home`).toBeGreaterThanOrEqual(11);
+      // (M8, build 2) Giant Spiders on a mine at home, and an old Dragon on a hoard at the heart.
+      expect(home.some((s) => s.kind === ST.Gold && s.guard >= 0 && GUARDS[s.guard]!.some((g) => g.kind === K.Spider)), `${m.id}: the Spiders' mine`).toBe(true);
+      expect(at(0).some((s) => s.kind === ST.Chest && s.guard >= 0 && GUARDS[s.guard]!.some((g) => g.kind === K.Wyrm)), `${m.id}: a Dragon's hoard`).toBe(true);
       for (let r = 0; r < m.regions.length; r++) {
         expect(at(r).some((s) => s.kind === ST.Gold), `${m.id}: a gold mine in ${m.regions[r]!.name}`).toBe(true);
         if (m.regions[r]!.ring >= RING.Deeps) expect(at(r).some((s) => s.kind === ST.Crystal), `${m.id}: crystal in ${m.regions[r]!.name}`).toBe(true);
@@ -228,4 +268,4 @@ describe('a country made from a seed', () => {
   });
 });
 
-const PINNED = [1558719058, 3046139482];
+const PINNED = [2793730680, 4222561400];

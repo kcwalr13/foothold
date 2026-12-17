@@ -1,4 +1,220 @@
-# Balance report: M8 · The Deep Realm, gate 1, build 1: a country made from a seed (Dec 16)
+# Balance report: M8 · The Deep Realm, gate 1, build 2: a dozen kinds of wild thing (Dec 17)
+
+The second build of the Deep Realm's first gate. A country was held by the four wild things Greywater has, in
+greater numbers; now ten more kinds hold it, each ring by its own, and each fights by rules the battlefield
+already had (light or armoured or on the wing, blade or shot, a burst or none). Greywater Vale is as it was:
+its games are the same to the checksum, the three peoples' too.
+
+## The ten new kinds
+
+`cost` is what one is worth in a fight (nobody buys them): it is what the card's forecast is not made of (the
+forecast is the fight itself) but what a hero learns from beating one, and what the rival reckons by before
+it works a battle out.
+
+| | On the field | Health | Worth | Where | What answers it |
+|---|---|---|---|---|---|
+| Giant Spider | light, quick, charges; half harm to armour | 80 | 60 | home | Swordsmen, Knights; anything armoured |
+| Troll | armoured; throws rocks four tiles, bursting | 480 | 500 | the marches | Pikemen, Hornbacks, Longrifles |
+| Harpy | flies | 70 | 115 | the marches (lookouts, strongboxes) | Archers, Spitters, Handgunners |
+| Wraith | light; double harm to armour | 100 | 80 | old graves, from the marches in | Swordsmen, Raptors, Axemen: nothing in mail |
+| Giant | armoured; a blow that lands on everyone close | 1,100 | 780 | the deeps | Pikemen in numbers; what flies |
+| Wyvern | flies; stings one thing at a time | 260 | 420 | the deeps | Archers, Spitters, Handgunners |
+| Stone Golem | armoured, slow, a long time dying | 1,400 | 440 | the ways into the deeps | Pikemen, Longrifles; what flies |
+| Old Dragon | flies; fire bursting over a tile, and it reaches flyers | 1,600 | 2,400 | a hoard at the heart | shooters, and many of them |
+| Lich | throws death seven tiles, bursting | 500 | 750 | the heart | get in among it: horse, Raptors |
+| Skeleton | light, weak, many | 50 | 35 | with Liches and Wraiths | Swordsmen, Knights |
+
+Each wild thing against 3,000 worth of each creature, nobody led (`npx tsx lab/_wild.ts 3000 --new`). A cell
+is what the winner had left, in percent of its worth: in brackets when the wild things won.
+
+| The Castle | Sword | Archer | Pike | Knight | Catapult | Dragon | first three | all six |
+|---|---|---|---|---|---|---|---|---|
+| 50 Giant Spiders | 65 | (66) | (86) | 100 | (74) | 100 | (66) | 17 |
+| 6 Trolls | (100) | (100) | 83 | (100) | (100) | 67 | 71 | 50 |
+| 26 Harpies | (100) | 84 | (100) | (100) | (100) | 100 | 34 | (69) |
+| 38 Wraiths | 91 | (29) | (53) | (82) | (87) | 100 | 49 | 39 |
+| 86 Skeletons | 80 | (44) | (73) | 100 | (56) | 100 | (22) | 33 |
+| 4 Giants | (100) | (100) | 45 | (100) | (100) | 100 | (75) | 17 |
+| 7 Wyverns | (100) | 76 | (100) | (100) | (100) | 67 | 81 | (29) |
+| 7 Stone Golems | (100) | (100) | 90 | (100) | (100) | 100 | 54 | 17 |
+| 4 Liches | (100) | (100) | (100) | 58 | (100) | (100) | 34 | 50 |
+| 1 Old Dragon | (100) | 71 | (100) | (100) | (100) | (100) | 32 | 24 |
+| *10 Ogres, for scale* | (100) | (90) | 53 | (100) | (100) | 100 | (70) | 17 |
+
+| The Saurians | Raptor | Spitter | Hornback | Skywing | Thunderer | Tyrant | first three | all six |
+|---|---|---|---|---|---|---|---|---|
+| 50 Giant Spiders | (72) | (74) | 85 | 100 | 100 | 100 | (72) | 19 |
+| 6 Trolls | (100) | (100) | 10 | (100) | 78 | 100 | (100) | 66 |
+| 26 Harpies | (100) | 50 | (100) | (31) | (100) | (100) | 31 | (50) |
+| 38 Wraiths | 55 | 36 | (89) | 100 | 78 | (89) | (16) | 19 |
+| 86 Skeletons | (27) | (40) | 90 | 100 | 100 | (55) | 41 | 51 |
+| 4 Giants | (100) | (100) | (100) | 100 | (100) | 100 | (100) | 19 |
+| 7 Wyverns | (100) | 72 | (100) | 59 | (100) | (100) | 59 | (86) |
+| 7 Stone Golems | (100) | (100) | (100) | 100 | (100) | (57) | (100) | 19 |
+| 4 Liches | (100) | (50) | 35 | (100) | 67 | 100 | 33 | 66 |
+| 1 Old Dragon | (100) | 20 | (100) | (100) | (100) | (100) | (100) | 22 |
+
+| The Dwarves | Axeman | Handgunner | Longrifle | Steam Wagon | Mortar | Colossus | first three | all six |
+|---|---|---|---|---|---|---|---|---|
+| 50 Giant Spiders | 12 | (76) | (90) | 100 | (92) | 100 | (76) | 25 |
+| 6 Trolls | (83) | (100) | 83 | 46 | (100) | 100 | 66 | 55 |
+| 26 Harpies | (100) | 57 | (100) | (100) | (100) | (100) | (50) | (77) |
+| 38 Wraiths | 78 | 43 | (82) | (47) | (68) | (29) | (32) | 33 |
+| 86 Skeletons | 42 | (40) | (83) | 100 | (19) | 100 | (63) | 33 |
+| 4 Giants | (100) | (100) | 38 | (100) | (100) | 33 | 24 | (75) |
+| 7 Wyverns | (100) | 78 | (100) | (100) | (100) | (100) | 34 | (100) |
+| 7 Stone Golems | (100) | (100) | 70 | (100) | (100) | (100) | 40 | (100) |
+| 4 Liches | (100) | (100) | (100) | 69 | (100) | (100) | 18 | 58 |
+| 1 Old Dragon | (100) | 43 | (100) | (100) | (100) | (100) | (100) | (100) |
+
+What the tables say, and How to play repeats: only what shoots touches what flies; pikes (and the Saurians'
+Hornbacks, the Dwarves' Longrifles) break what is armoured; Wraiths are the end of anything in mail; Spiders
+and Skeletons are for a line of blades. A Giant is an Ogre and more, to the cell: its row is the Ogre's. The
+Saurians have the hardest time with armour that walks (Golems, Giants) until they have Skywings, and the
+Dwarves, with one kind that shoots upward, with whatever flies in numbers.
+
+**The Troll took the most turns.** It is the wild's one heavy shot, and a thing that shoots from four tiles
+and bursts is worth more than its health says: at a worth of 400, eight of them beat every army the Castle
+could mix at 3,000 a side with three quarters of themselves left. At 500, six lose to the mixes and still
+beat blades, bows, horse and engines kind for kind, which is where the Ogre stands.
+
+## The rows, by ring
+
+Sixteen rows were added to `GUARDS` (rows are only ever added at the end). A place's list may name two rows,
+and the dice take one for the place and its twin: a country differs from the next in who holds what. Each
+row against a led host of each people of its own worth and of half as much again, in the numbers a town
+grows its creatures (the first three creatures under 2,500, five from there; a hero of level 3, of level 6
+from row 7): what the host has left, and in brackets what the wild things had left when the host lost
+(`npx tsx lab/_wild.ts --rows`). The first eleven rows are the ones there were, for scale.
+
+| Row | Who | Worth | Castle | ×1.5 | Saurians | ×1.5 | Dwarves | ×1.5 | Where |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 8 Goblins | 240 | 75 | 79 | 74 | 80 | 45 | 100 | home |
+| 3 | 8 Brigands, 8 Goblins | 640 | 70 | 100 | 73 | 80 | 63 | 100 | home's crystal, ways out of home |
+| 5 | 2 Ogres, 14 Goblins | 1,020 | 79 | 91 | 0 | 72 | 65 | 94 | the marches |
+| 6 | 4 Ogres, 12 Brigands, 8 Wolves | 2,160 | 67 | 81 | (32) | 70 | 55 | 75 | ways into the deeps |
+| 8 | 10 Ogres, 24 Goblins, 16 Brigands | 4,520 | 47 | 86 | (38) | 69 | 60 | 77 | ways into the heart |
+| 9 | 16 Ogres, 30 Brigands, 20 Wolves | 7,200 | (38) | 69 | (54) | 47 | 55 | 76 | ways into the heart |
+| 11 | 5 Giant Spiders | 300 | 0 | 86 | 74 | 53 | 0 | 100 | a grave or a shrine at home |
+| 12 | 6 Giant Spiders, 6 Goblins | 540 | 76 | 100 | 76 | 74 | (50) | 94 | **every home's second mine**; a grave at home |
+| 13 | 2 Trolls, 8 Goblins | 1,240 | 95 | 97 | 61 | 74 | 84 | 95 | mines and chests in the marches and the deeps |
+| 14 | 8 Harpies, 4 Brigands | 1,120 | 68 | 100 | 71 | 75 | 75 | 97 | lookouts, a strongbox |
+| 15 | 12 Wraiths | 960 | 87 | 100 | 39 | 58 | 100 | 97 | a grave in the marches; a shrine in the deeps |
+| 16 | 2 Giants, 10 Brigands | 2,060 | 64 | 79 | 14 | 80 | 61 | 77 | crystal and a hoard in the deeps |
+| 17 | 5 Wyverns, 6 Harpies | 2,790 | 14 | 74 | 62 | 89 | (19) | 69 | a hoard in the deeps; the heart's mine |
+| 18 | 2 Stone Golems, 2 Trolls, 8 Goblins | 2,120 | 85 | 88 | 32 | 81 | 79 | 88 | ways into the deeps |
+| 19 | 14 Wraiths, 24 Skeletons | 1,960 | 77 | 89 | (14) | 65 | 51 | 91 | graves in the deeps |
+| 20 | 4 Stone Golems, 16 Wolves | 2,480 | 87 | 92 | 12 | 73 | 82 | 92 | ways into the deeps |
+| 21 | 4 Giants, 4 Wyverns | 4,800 | 25 | 61 | 39 | 58 | 61 | 79 | ways into the heart; its crystal |
+| 22 | 6 Stone Golems, 4 Giants | 5,760 | (71) | 39 | 21 | 29 | 48 | 80 | ways into the heart |
+| 23 | 1 Old Dragon, 5 Wyverns | 4,500 | (100) | 44 | 57 | 76 | (53) | 27 | **a hoard at the heart, in every country** |
+| 24 | 2 Old Dragons, 4 Wyverns | 6,480 | (94) | 13 | 46 | 59 | (87) | 16 | the other hoard at the heart |
+| 25 | 3 Liches, 60 Skeletons, 20 Wraiths | 5,950 | 48 | 69 | 58 | 71 | 79 | 82 | the King's and the Queen's Barrow |
+| 26 | 6 Liches, 40 Skeletons, 24 Wraiths, 4 Giants | 10,940 | 31 | 43 | 31 | 47 | 62 | 77 | the Tomb of Kings |
+
+The new rows sit in the band of the old ones, with two meant exceptions. **An old Dragon asks for shooters**:
+a host of the Castle's in the numbers its town grows them (a quarter of it Archers) loses to a Dragon and
+five Wyverns of its own worth without scratching them, and wins at half as much again; it is the heart, and
+the card says so before anyone marches. **Armour that walks is the Saurians' hard fight** (rows 16, 18 to 20
+and 22 leave them a third or less), as Ogres already were (rows 5, 6, 8).
+
+A retinue on the first morning, led (`npx tsx lab/_peoples.ts`): against five Giant Spiders the Castle's and
+the Dwarves' lose nobody and the Saurians' have 94% left; against the Spiders' mine (row 12) 100, 85 and 100.
+Both are easier than the Brigands at home (row 3: 92, 70, 100), which is what a first new kind should be.
+None beats Trolls, and eight Harpies leave them 35, 21 and 41.
+
+Across 100 large and 50 huge countries: a large one has 113 places that are held, and of them Giant Spiders
+hold 7, Trolls 11, Harpies 8, Wraiths 19, Giants 9, Wyverns 9, Stone Golems 4, an old Dragon 4 (with its
+twins), Liches 3 and Skeletons 14, beside 46 with Goblins, 31 with Wolves, 44 with Brigands and 26 with
+Ogres; a huge one 189, in the same proportions. Six large countries of a hundred have no Stone Golems (they
+stand only in ways into the deeps, by the dice): left so, since a country may differ from the next. Every
+home has Giant Spiders on its second mine and every heart an old Dragon on a hoard: with the dice alone, six
+homes in a hundred had no Spiders and five large countries no Dragon. 1.15 and 1.04 drafts each, three at most.
+
+## The great ones grow by their share
+
+Wild things grew by twelve in the hundred a week and by one at the least, which is right for eight Goblins
+and wrong for one old Dragon: it would be two in the second week and four in the fourth. Anything worth 400
+or more (`REALM.guardGreat`: Trolls, Giants, Wyverns, Golems, Liches, an old Dragon) grows by its share and
+no more. What is left of a share when the whole ones are counted is kept with the stack (`Stack.rest`,
+hundredths of one) and counts toward the next week's:
+
+| Begins as | week 4 | week 7 | week 10 | week 14 | week 20 | (lesser things by week 20) |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 1 | 1 | 2 (from week 11) | 2 | 20 |
+| 2 | 2 | 3 | 4 | 5 | 7 | 21 |
+| 4 | 5 | 7 | 9 | 12 | 15 | 23 |
+| 6 | 8 | 11 | 14 | 18 | 24 | 25 |
+| 20 | 28 | 39 | 50 | 65 | 84 | 68 |
+
+**The first rule for this was wrong, and the lab's table of it said so.** It kept nothing: the odd one was
+reckoned from the week's number alone. With few of a kind, which is what the great ones are, it ran well
+ahead of the share: two old Dragons were five by the seventh week, and one never became two at all. The
+leagues had been played with it; they were played again with this one, and the figures below are those.
+Ogres (300) and everything of Greywater's grow as before, and a realm with no great ones in it has the
+checksum it had.
+
+## The largest fights
+
+The Tomb of Kings after twenty weeks' growth is 25 Liches, 159 Skeletons, 88 Wraiths and 16 Giants; with a
+host to match it, 760 on the field, and the fight takes 2.2 seconds to work out in the lab. The Tomb as it
+was (row 10, Ogres) took 2.6 with 820. Nothing new is slower than what there was; a card that takes seconds
+to say how a fight would go is a rough edge either way, late in a long game, and is on the list.
+
+## The rival
+
+- **It looks over its home before it marches** (countries only). At day 15 it set off for the other town with
+  a quarter of its home unseen, and never came back to look: in three countries of four one ruler or both had seen 77% to
+  93% of its home by week six. Now it does not march while there is ground at home it has not looked at, and
+  both have seen 99% or all of it by week four in all four (a test asks for 85% by week six).
+- **Marching through country it has not seen, it uses the day**: from the edge of what it knows it goes on
+  into the fog toward the other town. Stopping at the edge every morning, it crossed a region at five tiles a day.
+- Greywater's games are the same to the checksum for both changes (they are for countries): Normal against
+  Easy seeds 100 to 102, Easy against Normal 100 to 102, Normal against Normal 100 and 101, and the peoples'
+  (`dino,knight` and `green,dino`, two games each), each compared with the build before.
+
+**Normal against Easy in a country.** Leagues swing on which countries they are played in, so 36 games are
+too few: three leagues of 36 on three sets of large countries during this build gave Normal 29, 27 and 20.
+On 72 games (seeds 100 to 171), each build in its own countries:
+
+| Large countries, 72 games | Normal | Easy | unfinished at day 140 | days a game |
+|---|---|---|---|---|
+| Build 1 (four kinds of wild thing) | 60 | 4 | 8 | 104 |
+| Build 2 with the first growth rule (the great ones too many) | 46 | 19 | 7 | 96 |
+| **Build 2 as it ships** | **54** | **9** | **9** | **96** |
+
+| Huge countries, 24 games | Normal | Easy | unfinished at day 200 | days a game |
+|---|---|---|---|---|
+| Build 1 | 17 | 3 | 4 | 142 |
+| **Build 2 as it ships** | **14** | **7** | **3** | **142** |
+
+The middle row is what found the growth rule out: with two Dragons become five and Trolls and Giants to
+match, Easy won five times as often as it had. Every one of those games traced ends the same way, and so do
+the ones Normal still loses: Easy walks into Normal's town with all it has saved (24,000 to 30,000) while
+Normal's leader, with as much, is two regions away, and a garrison of 3,000 to 12,000 is what it meets. That
+is not new (it is the four games of build 1), and it is Normal's fault, not the wild things': it remembers
+nothing of where the other hero was. Wild things that cost more to beat cost the ruler that fights them, and
+Easy fights only when sure. With the first growth rule, at day 80, over the games of 24 still being played:
+
+| At day 80 | Normal's leader | at home | level | lost to the wild | Easy's leader | at home | level | lost to the wild |
+|---|---|---|---|---|---|---|---|---|
+| Build 1 | 18,537 | 8,202 | 12.0 | 4,145 | 15,884 | 7,496 | 9.7 | 1,679 |
+| Build 2, first growth rule | 19,733 | 6,705 | 12.0 | 5,346 | 17,657 | 7,254 | 10.6 | 1,878 |
+
+Two things were tried against it while the cause was still thought to be the kinds themselves, and neither
+kept: the home-first rule above switched off (46 of 72 either way: it is not the cause), and Normal fighting
+for chests and graves only where the fight is cheap (43 of 72: no better). **The answer to what is left is
+the rival that remembers**, which was to be the last build of this gate and is now the next: a ruler that
+knows where the other's host was last seen, and how strong, and does not leave its town to it. Roaming bands,
+which come after, need the same of it. A person who marches on the rival's town late in a long game finds
+the same open door in either build.
+
+Checks: 80 unit tests (four new: the seat swap with nine wild armies, who beats whom among the new kinds at
+two sizes of fight, the great ones' growth, the kinds each ring may hold in eight countries; and the sweep of
+ninety countries now asks for the Spiders' mine and the Dragon's hoard); the touch tests on three screens,
+with a new one that reads the Tomb's card and watches a fight with Giant Spiders to its end.
+
+# Earlier: M8 · The Deep Realm, gate 1, build 1: a country made from a seed (Dec 16)
 
 Kyle approved the Deep Realm ("Approved.", Dec 16). This is the first build of its first gate: countries made
 new for every realm, large and huge, on the screen and playable against the rival as it stands. The wild

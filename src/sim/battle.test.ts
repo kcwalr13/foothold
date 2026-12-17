@@ -48,6 +48,30 @@ describe('a battle', () => {
       expect(b.heroes).toEqual([a.heroes[1], a.heroes[0]]);
     }
   });
+  it('and to the wild things of a country: what flies, what throws, what bursts among a crowd', () => {
+    const wild = (...a: [number, number][]) => side([part(a as never)]);
+    const pairs: [BattleSide, BattleSide][] = [
+      [RETINUE, wild([K.Spider, 6], [K.Goblin, 6])],
+      [COMPANY, wild([K.Troll, 3], [K.Goblin, 10])],
+      [COMPANY, wild([K.Harpy, 10], [K.Brigand, 6])],
+      [HOST, wild([K.Wraith, 16], [K.Skeleton, 30])],
+      [HOST, wild([K.HillGiant, 3], [K.Wyvern, 4])],
+      [HOST, wild([K.Golem, 4], [K.Troll, 2], [K.Wolf, 12])],
+      [HOST, wild([K.Wyrm, 1], [K.Wyvern, 4])],
+      [HOST, wild([K.Lich, 3], [K.Skeleton, 40], [K.Wraith, 12])],
+      [wild([K.Wyrm, 1], [K.Harpy, 8]), wild([K.Lich, 2], [K.Troll, 3], [K.Brigand, 10])],
+    ];
+    for (const [x, y] of pairs) {
+      const a = fight(x, y), b = fight(y, x);
+      expect(b.ticks).toBe(a.ticks);
+      expect(b.winner).toBe(a.winner < 0 ? a.winner : 1 - a.winner);
+      expect(b.left[0]).toEqual(a.left[1]);
+      expect(b.left[1]).toEqual(a.left[0]);
+      expect(b.heroes).toEqual([a.heroes[1], a.heroes[0]]);
+      // (And somebody wins it: a fight nobody can finish would be a fight nobody can be sent to.)
+      expect(a.winner).toBeGreaterThanOrEqual(0);
+    }
+  });
   it('between two armies alike ends with nobody the winner', () => {
     const r = fight(RETINUE, RETINUE);
     expect(r.winner).toBeLessThan(0);

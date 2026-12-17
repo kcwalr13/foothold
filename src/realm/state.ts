@@ -257,7 +257,11 @@ export function hashRealm(g: Realm): number {
   };
   const army = (a: readonly Stack[]) => {
     mix(a.length);
-    for (const s of a) mix(s.kind * 4096 + s.n);
+    for (const s of a) {
+      mix(s.kind * 4096 + s.n);
+      // (Only the great ones among wild things have any: a realm without them hashes as it always did.)
+      if (s.rest) mix(s.rest + 7);
+    }
   };
   mix(g.day);
   mix(g.rng);

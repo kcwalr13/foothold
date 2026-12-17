@@ -16,6 +16,10 @@ it a much bigger and longer game, has begun with the country):
   home is lightly held, the marches about it more strongly, the deeps beyond more strongly still, and the
   heart of the country, where the best of everything lies, most of all. A small map shows the whole country as
   far as you have seen it, and takes you about it.
+- **Fourteen kinds of wild thing**, each ring held by its own: Goblins, Wolves, Brigands and Giant Spiders at
+  home; Ogres, Trolls that throw rocks, Harpies and Wraiths in the marches; Giants, Wyverns and Stone Golems
+  in the deeps; and at the heart an old Dragon on each hoard and a Lich with its dead. What flies is touched
+  only by what shoots, and Wraiths go through armour.
 - **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
   three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
   has seen. The light and the shadows go round with the day.
@@ -43,7 +47,7 @@ it a much bigger and longer game, has begun with the country):
 - **A rival** who plays by the same rules through the same fog, at two levels, and a game that is kept every
   morning.
 
-Still to come, with the Deep Realm: more kinds of wild thing, roaming bands, neutral towns and dwellings; a
+Still to come, with the Deep Realm: a rival that remembers, roaming bands, neutral towns and dwellings; a
 town that branches, research, and a tree for every hero class; several rival rulers, who remember; quests; and
 a story of linked maps.
 
@@ -67,6 +71,7 @@ npm run e2e          # phone-sized touch tests (Playwright) against the build
 npx tsx lab/realm.ts 12 1 0   # the rival against itself: 12 games, Normal against Easy (--trace prints one day by day;
                               #   --peoples=dino,knight sets Saurians against the Castle)
 npx tsx lab/_peoples.ts       # the peoples against each other and the wild: retinues, a week's growth, creature by creature
+npx tsx lab/_wild.ts --rows   # the wild things: each guard against a led host of each people (3000 --new: kind by kind)
 npx tsx lab/_battle.ts        # set battles on the battlefield
 npx tsx lab/matrix.ts         # every unit the battlefield knows against every other at equal cost
 npx tsx lab/_realmmap.ts      # the map as letters

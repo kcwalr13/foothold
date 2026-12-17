@@ -22,7 +22,7 @@ the old games' design and the log of every decision since the start. Read it (do
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.
 
-**Where things stand (Dec 16, 2026): M8, the Deep Realm, is approved and its first gate is being built.** Kyle,
+**Where things stand (Dec 17, 2026): M8, the Deep Realm, is approved and its first gate is being built.** Kyle,
 having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton of depth. Tech
 trees. Massive, sprawling maps. Maybe quests and more neutral enemies. The games can be much, much longer since
 it's not real time." Asked, he chose tech trees in all three places (a branching town, realm-wide research, a
@@ -33,11 +33,14 @@ game). He approved it as written ("Approved.", Dec 16), in that order. He gave n
 questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
 crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
 fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
-the story waits for it. **Gate 1, build 1 is "The Deep Realm (M8)" below**: countries made from a seed, large
-and huge, on the screen and playable against the present rival. Still to come at gate 1: a dozen kinds of wild
-thing by ring, roaming bands, neutral towns and dwellings, and a rival that remembers and plans by region; then
-the gate's note, balance report and questions. Work goes on the branch `m8` and is merged to `main`, which is
-the build on his phone, when a build is ready for it.
+the story waits for it. **Gate 1's builds 1 and 2 are "The Deep Realm (M8)" below**: countries made from a
+seed, large and huge, on the screen and playable against the present rival; and fourteen kinds of wild thing,
+each ring held by its own. Still to come at gate 1, in this order: **a rival that remembers and plans by
+region** (moved up from last, Claude's call, logged: every game a Normal ruler loses in a country it loses
+by leaving its town to a host it knew nothing of, and roaming bands will need the same of it), then roaming
+bands, then neutral towns and dwellings; then the gate's note, balance report and questions.
+Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
+for it.
 
 Stop and ask Kyle only when a pillar conflicts with what can be built, a change would alter the core loop or
 anything Kyle owns (vision, pillars, theme and look, name, scope), or a taste call has no defensible default.
@@ -379,13 +382,14 @@ this is what was added.
     more, a home keeping two ways out if it has them (`joined`);
   - **rings**: a home is 0, the regions one way from a home are the marches (1), the heart is 3 and the rest
     are the deeps (2) (`RING`, `RegionDef.ring`; `side` is the nearer home's, or -1). A way is held by the
-    deeper of the two regions it joins (`GATE_GUARDS`: rows 3 and 4 of `GUARDS` out of a home, 6 and 7 into the
-    deeps, 8 and 9 into the heart), and a way between the two rulers' ends of the country as the deeps are at
-    the least. What a region holds is a list by ring (`HOME`, `MARCH`, `DEEP`, `HEART`): a home has a mine
+    deeper of the two regions it joins (`GATE_GUARDS`: rows 3 and 4 of `GUARDS` out of a home; 6, 7, 18 or 20
+    into the deeps; 8, 9, 21 or 22 into the heart: the dice take one for a way and its twin), and a way between
+    the two rulers' ends of the country as the deeps are at the least. What a region holds is a list by ring (`HOME`, `MARCH`, `DEEP`, `HEART`): a home has a mine
     nobody holds within seven tiles of its town, crystal behind row 3, a lookout, two graves, two shrines and
-    a well; the heart has the Tomb of Kings on the middle tile behind row 10. **What a region `must` have it
-    has** (a home its free mine, its crystal and its second mine; every region a gold mine; the deeps and the
-    heart crystal; a home ten places beside its town): `put` throws dice for a spot and, for anything near
+    a well; the heart has the Tomb of Kings on the middle tile behind row 26 (`TOMB`). **What a region `must`
+    have it has** (a home its free mine, its crystal and its second mine, which Giant Spiders hold; every
+    region a gold mine; the deeps and the heart crystal; the heart a hoard with an old Dragon on it; a home ten
+    places beside its town): `put` throws dice for a spot and, for anything near
     the town or when the dice find nothing, looks at every tile of the region; a country where a `must`
     cannot be put down is drawn again. (With the dice alone, 17 large countries of 400 had no free mine at
     home. The eight countries the unit tests then knew were not among them: the browser test that begins a
@@ -410,6 +414,43 @@ this is what was added.
   seven, then 84 over the week's number, never under three: four times what they began as by week twenty,
   where twelve for ever made it nearly nine, more than one town raises). Greywater's games are the same to the checksum
   up to day 49.
+- **Wild things by ring** (gate 1, build 2, Dec 17). Ten kinds beside Greywater's four, each made of rules
+  the battlefield had (`K.Spider` to `K.Skeleton`, 84 to 93, and their `DEFS` in `src/sim/data.ts`; `K.Giant`
+  is the old toy, so a Giant is `K.HillGiant`, and an old Dragon `K.Wyrm`). To keep it so:
+  - **a ring is held by its own kinds and those of the rings before it**: home Goblins, Wolves, Brigands and
+    Giant Spiders; the marches Ogres, Trolls, Harpies and Wraiths; the deeps Giants, Wyverns, Stone Golems
+    and Skeletons; the heart an old Dragon and a Lich. A test holds eight countries to it. `GUARDS` rows 11
+    to 26 are theirs; a `Want`'s `guard` may be two rows, and the dice take one for the place and its twin
+    (which throws the dice once more: a change to a list changes every country, and the two pinned checksums);
+  - **`cost` is what a wild thing is worth in a fight** (`worth`): what a hero learns from beating it and what
+    the rival reckons by before it works a battle out; the card's forecast is the fight itself. It is set in
+    the lab, not by health: `npx tsx lab/_wild.ts 3000 --new` (each kind against 3,000 worth of each creature
+    of each people, nobody led) and `--rows` (each row of `GUARDS` against a led host of its worth and of half
+    as much again). A Giant's line in the first is an Ogre's, on purpose. The Troll, the wild's one heavy
+    shot, was worth 400 by its health and beat every mixed army at that; it is 500;
+  - **the great ones grow by their share** (`growGuards`, `REALM.guardGreat`: worth 400 or more): no "one at
+    the least", and what is left of a share is kept with the stack (`Stack.rest`, hundredths of one; in the
+    checksum only when there is any, so Greywater's is what it was). One old Dragon is two in the eleventh
+    week. A first rule kept nothing and reckoned the odd one from the week's number: two Dragons were five by
+    week seven. **Look at the lab's table of a rule before playing leagues on it**;
+  - what flies (Harpies, Wyverns, an old Dragon) is touched only by what shoots; Trolls, Giants and Golems
+    are armoured; Wraiths do double harm to armour. How to play says so in one line ("Who beats whom: wild
+    things"), and `describe('who beats whom')` holds each claim at two sizes of fight;
+  - **a new kind of wild thing needs**: its `K` and `DEFS` (worth from the lab); a row or more at the end of
+    `GUARDS` and a place in the lists of `gen.ts`; its ring in the test's `OWN`; `paintCreature`,
+    `creatureFrame` and `creatureHalf` (a flyer through `drake`, as the Castle's Dragon is); a voice in
+    `battleview.ts` (`SOUND`), and a shot or a crash there if it has one; `GUARD_SIZE` in `draw.ts` if it is
+    big; a pair in the seat-swap test; and its words in How to play;
+  - a card says "one Old Dragon" for one, and the scout's words (a few, several, a pack of) from two.
+  Measured (`docs/BALANCE.md`): the new rows sit in the band of the old against led hosts of the three
+  peoples, with two meant exceptions (an old Dragon asks for shooters; armour that walks is the Saurians' hard
+  fight). **Known, and next:** in large countries Normal beat Easy in 60 games of 72 with four kinds of wild
+  thing and in 54 with fourteen (46 while the great ones grew too fast, which is how that was found), every
+  loss the same: its town taken by all Easy had saved while its own leader, with as much, was two regions
+  away. Wild things that cost more to beat cost the ruler that fights them, and Easy fights only when sure.
+  Not the cause, tried and measured: the home-first rule below, and Normal fighting for chests and graves
+  only when the fight is cheap. **A league of 36 games in countries is too few** (three of them on three sets
+  of countries gave Normal 29, 27 and 20): play 72 (`--first=36` for the second half).
 - **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
@@ -420,7 +461,11 @@ this is what was added.
     half as much again in its own home, and when it goes looking it uses the day: up to three more stops, each
     beyond what the last one will have shown (`then`, the first time the rival uses stops);
   - `held`: a place wild things hold is never ground to go and look from (the nearest unseen ground was often
-    the far side of a den, and it walked into one held by twice what it led).
+    the far side of a den, and it walked into one held by twice what it led);
+  - `homeLeft` (build 2): it does not march on the other town while there is ground of its own home it has
+    not looked at (at day 15 it left with a quarter of its home unseen and never came back; now both rulers
+    have seen all of it by week four, and a test asks for 85% by week six); and marching through country it
+    has not seen it goes on into the fog toward the town for the rest of the day (`toward`, one `then` stop).
   **Known, measured, and next:** it leaves chests behind it once its one leader has moved on; it cannot spend
   what it earns (76,000 gold unspent at day 140: a week's creatures are all there is to buy, which gate 2's
   town tree changes); two Normals in a large country mirror each other into a standoff in the heart; and it
@@ -448,10 +493,12 @@ this is what was added.
     the older touch tests rely on. `playRealm(seed, days, la, lb, peoples, land)` plays in a country.
 - Player-facing words: a country (Greywater Vale, a large country, a huge country); a region, by its name; your
   home country, the marches, the deeps, the heart of the realm; a way that wild things hold (a pass, a gap, a
-  bridge); the map (the small one); the Tomb of Kings.
+  bridge); the map (the small one); the Tomb of Kings. Wild things: Giant Spiders, Trolls, Harpies, Wraiths,
+  Giants, Wyverns, Stone Golems, Skeletons, a Lich, an Old Dragon ("an old Dragon" in a sentence); the great ones.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
-  the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`).
+  the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`); `lab/_wild.ts` sets
+  the wild things against the peoples' creatures and each row of `GUARDS` against a led host.
 
 ## The battlefield (`src/sim`)
 
@@ -503,13 +550,15 @@ this is what was added.
 `npm run typecheck && npm test && npm run build && CHROME=... npm run e2e` (**build before e2e: the suite
 serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (forty seconds each since the rival
 stopped fighting every battle it knew of every morning: twelve games between Normal and Easy were too few to
-see a change of a few games in a hundred), `36 1 0 --country=L` and `24 1 0 --country=H` when anything a
-country or the rival in one is made of has changed (three minutes each), and, when anything a
+see a change of a few games in a hundred), `36 1 0 --country=L`, the same with `--first=36`, and
+`24 1 0 --country=H` when anything a country, the wild things or the rival in one is made of has changed
+(three minutes each; 36 games in countries are too few to see anything by), `npx tsx lab/_wild.ts --rows` and
+`3000 --new` when a wild thing's numbers or a row of `GUARDS` have, and, when anything a
 people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=knight,dino` and the same for each
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-eight seconds and the touch tests about ten minutes (72 runs). Look at the screen, too: start the dev
+fourteen seconds and the touch tests about eleven minutes (75 runs). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

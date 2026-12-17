@@ -7,8 +7,9 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, guardGrowthAt, heroCard, people, rivalOf } from './data';
+import { ARTIFACTS, PEOPLES, PLAYABLE, REALM, SPELLS, TB, classOf, guardGrowthAt, growGuards, heroCard, people, rivalOf } from './data';
 import { castOf, forecast, order, runDay } from './day';
+import { country } from './gen';
 import { greywater } from './map';
 import { flood } from './path';
 import { createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townsOf, unhired } from './state';
@@ -331,6 +332,46 @@ describe('who beats whom', () => {
   it('Catapults outrange Archers, and are overrun by whoever reaches them', () => {
     expect(meet(K.Catapult, K.Archer).winner).toBe(0);
     expect(meet(K.Catapult, K.Swordsman).winner).toBe(1);
+  });
+  it('the wild things of a country: only what shoots touches what flies, pikes break what is armoured, and Wraiths are the end of Knights', () => {
+    // What flies (Harpies, Wyverns, an old Dragon) is touched only by what shoots: arrows bring down more than half of them, win or lose.
+    for (const flyer of [K.Harpy, K.Wyvern, K.Wyrm]) {
+      const name = def(flyer as never).name;
+      for (const ground of [K.Swordsman, K.Pikeman, K.Knight]) {
+        const r = meet(flyer, ground);
+        expect(r.winner, `${name} over ${def(ground as never).name}`).toBe(0);
+        expect(r.left).toBe(r.of);
+      }
+      const r = meet(flyer, K.Archer);
+      expect(r.winner === 1 || r.left * 2 < r.of, `${name} under arrows: ${r.left} of ${r.of} left`).toBe(true);
+    }
+    // Trolls and Stone Golems are armoured: pikes break them, and blades and bows do not.
+    for (const great of [K.Troll, K.Golem]) {
+      for (const gold of [3300, 6600]) expect(meet(K.Pikeman, great, gold).winner, def(great as never).name).toBe(0);
+      expect(meet(great, K.Swordsman).winner, def(great as never).name).toBe(0);
+      expect(meet(great, K.Archer).winner, def(great as never).name).toBe(0);
+    }
+    // A Giant is an Ogre and more: pikes break Giants worth as much as ten Ogres are.
+    const giants = fought({ seed: 1, seats: [host(K.Pikeman, 40 * price(K.Pikeman)), host(K.HillGiant, 4 * def(K.HillGiant).cost)] });
+    expect(giants.winner).toBe(0);
+    // Neither a Giant nor a Golem can reach what flies.
+    for (const tall of [K.HillGiant, K.Golem]) expect(meet(K.Dragon, tall).left).toBe(meet(K.Dragon, tall).of);
+    // Spiders and Skeletons come in numbers, at bows and pikes; a line of Swordsmen cuts them down, and Knights ride over them.
+    for (const many of [K.Spider, K.Skeleton]) for (const gold of [3300, 6600]) {
+      expect(meet(many, K.Archer, gold).winner, def(many as never).name).toBe(0);
+      expect(meet(many, K.Pikeman, gold).winner, def(many as never).name).toBe(0);
+      expect(meet(K.Swordsman, many, gold).winner, def(many as never).name).toBe(0);
+      expect(meet(K.Knight, many, gold).winner, def(many as never).name).toBe(0);
+    }
+    // Wraiths pass through mail: Knights fall to them, and Swordsmen hold.
+    for (const gold of [3300, 6600]) {
+      expect(meet(K.Wraith, K.Knight, gold).winner).toBe(0);
+      expect(meet(K.Swordsman, K.Wraith, gold).winner).toBe(0);
+    }
+    // A Lich burns bows from further than they shoot, and they never reach it.
+    const lich = meet(K.Lich, K.Archer);
+    expect(lich.winner).toBe(0);
+    expect(lich.left).toBe(lich.of);
   });
 });
 
@@ -761,6 +802,34 @@ describe('fights and the rival', () => {
       n += Math.max(1, Math.trunc((n * guardGrowthAt(week)) / 100));
       expect(at(), `week ${week}`).toBe(n);
     }
+  });
+  it('the great ones among wild things grow by their share and no faster: one old Dragon is not two a week later', () => {
+    const grown = (kind: number, n: number, weeks: number): number => {
+      const band: Stack[] = [{ kind: kind as never, n }];
+      for (let w = 2; w <= weeks; w++) growGuards(band, w);
+      return band[0]!.n;
+    };
+    // A Goblin's band gains one at the least every week; a Dragon, worth forty of them, gains one when its share has come to one.
+    expect(grown(K.Goblin, 1, 2)).toBe(2);
+    expect(grown(K.Goblin, 8, 2)).toBe(9);
+    expect([2, 7, 10, 11, 20].map((w) => grown(K.Wyrm, 1, w))).toEqual([1, 1, 1, 2, 2]);
+    // Two of them are three by the seventh week, not five; and whatever the number, by week twenty they are
+    // no more than the share makes of it (4.24 times over) and not much less (whole ones only breed whole ones).
+    expect([4, 7, 14, 20].map((w) => grown(K.Wyrm, 2, w))).toEqual([2, 3, 5, 7]);
+    for (const n of [2, 3, 4, 5, 6, 8, 12, 20]) {
+      const by = grown(K.Lich, n, 20);
+      expect(by, `${n} Liches`).toBeGreaterThanOrEqual(Math.floor(n * 3.5));
+      expect(by, `${n} Liches`).toBeLessThanOrEqual(Math.ceil(n * 4.24));
+    }
+    expect(grown(K.Goblin, 20, 20)).toBe(68);
+    for (const [kind, great] of [[K.Goblin, false], [K.Ogre, false], [K.Spider, false], [K.Wraith, false], [K.Skeleton, false], [K.Troll, true], [K.HillGiant, true], [K.Wyvern, true], [K.Golem, true], [K.Wyrm, true], [K.Lich, true]] as const) {
+      expect(def(kind).cost >= REALM.guardGreat, def(kind).name).toBe(great);
+    }
+    // What is left of a share is part of the realm: two realms that differ in it are not the same realm.
+    const a = createRealm(7, country('L', 7)), b = createRealm(7, country('L', 7));
+    expect(hashRealm(b)).toBe(hashRealm(a));
+    b.sites.find((s) => s.guards.some((q) => q.kind === K.Troll))!.guards.find((q) => q.kind === K.Troll)!.rest = 24;
+    expect(hashRealm(b)).not.toBe(hashRealm(a));
   });
   it('a hero that falls back keeps what it has left and is home the next morning', () => {
     const g = createRealm(7);

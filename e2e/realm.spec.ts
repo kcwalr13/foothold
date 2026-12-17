@@ -669,6 +669,71 @@ test('a country made from a seed: chosen on the menu, new every time, found by t
   await expect(p.locator('.r-dusk')).toBeVisible();
 });
 
+test('a country is held by wilder things the deeper it goes: a card names them, and a fight with them is watched to its end', async ({ page: p }, info) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await realm(p, 'realm=1&seed=7&country=L');
+  // (The test knows this country only as the rules do: it asks where the wild things are, with the fog lifted.)
+  const at = await ask<Record<string, { x: number; y: number; name: string; kinds: number[] }>>(p, `(m) => {
+    const g = m.g;
+    g.sides[0].seen.fill(1);
+    m.seen.fill(1);
+    m.vis.fill(1);
+    m.fogRev++;
+    m.bump();
+    const held = (k) => { const s = g.sites.find((q) => !q.gone && q.guards.some((v) => v.kind === k)); return s && { x: s.x, y: s.y, name: s.name, kinds: s.guards.map((v) => v.kind) }; };
+    const ring = (s) => g.map.regions[g.map.region[s.y * g.map.w + s.x]].ring;
+    const home = g.sites.find((s) => !s.gone && ring(s) === 0 && s.guards.some((v) => v.kind === 84));
+    return { tomb: held(92), hoard: held(91), trolls: held(85), spiders: home && { x: home.x, y: home.y, name: home.name, kinds: home.guards.map((v) => v.kind) } };
+  }`);
+  // The Tomb of Kings, on the middle tile: a Lich, its dead, and Giants to hold the door.
+  expect([at.tomb!.x, at.tomb!.y, at.tomb!.name]).toEqual([48, 48, 'the Tomb of Kings']);
+  await ask(p, `(m) => m.centreOn(${at.tomb!.x}, ${at.tomb!.y})`);
+  await p.waitForFunction(() => !(window as Any).__realmView.sheet.wanting);
+  await tapTile(p, at.tomb!.x, at.tomb!.y);
+  const card = p.locator('.r-site');
+  await expect(card).toContainText('Tomb of Kings');
+  for (const who of ['Liches', 'Skeletons', 'Wraiths', 'Giants']) await expect(card).toContainText(who);
+  await p.screenshot({ path: info.outputPath('wild-tomb.png') });
+  // An old Dragon sleeps on a hoard at the heart, and the card says there is one.
+  await ask(p, `(m) => m.centreOn(${at.hoard!.x}, ${at.hoard!.y})`);
+  await tapTile(p, at.hoard!.x, at.hoard!.y);
+  await expect(card).toContainText(/one Old Dragon|a few Old Dragons/);
+  await expect(card).toContainText('Wyverns');
+  // Trolls keep something in the marches or the deeps, never at home; and home has Giant Spiders somewhere.
+  expect(at.trolls).toBeTruthy();
+  expect(at.spiders, 'Giant Spiders at home').toBeTruthy();
+  // A fight with them, watched: the hero is stood beside the Spiders with a host, and sent in.
+  const sent = await ask<string>(p, `(m) => {
+    const g = m.g, h = g.heroes[0], w = g.map.w, x = ${at.spiders!.x}, y = ${at.spiders!.y};
+    h.army = [{ kind: 61, n: 24 }, { kind: 62, n: 16 }];
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
+      const gr = g.map.ground[(y + dy) * w + x + dx];
+      if (gr !== 4 && gr !== 5 && !g.sites.some((s) => s.x === x + dx && s.y === y + dy)) { h.x = x + dx; h.y = y + dy; break; }
+    }
+    m.bump();
+    m.centreOn(x, y);
+    return m.give({ t: 'go', p: 0, hero: h.id, x, y });
+  }`);
+  expect(sent).toBe('');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
+  const battle = p.getByRole('dialog', { name: 'The battle' });
+  if (await battle.count()) {
+    await expect(battle.locator('.r-bside.s1')).toContainText('Wild things');
+    await p.waitForFunction(() => !(window as Any).__battle || (window as Any).__battle.g.tick > 20 || (window as Any).__battle.g.winner !== -1);
+    await p.screenshot({ path: info.outputPath('wild-battle.png') });
+    await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
+  }
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
+  await dusk(p);
+  // The Spiders are gone from the place, and nothing went wrong on the way.
+  expect(await ask(p, `(m) => m.g.sites.find((s) => s.x === ${at.spiders!.x} && s.y === ${at.spiders!.y}).guards.length`)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('a huge country: the ground is painted a piece at a time as it comes into view, wherever the screen goes', async ({ page: p }, info) => {
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));

@@ -55,6 +55,9 @@ function propsOf(map: RealmMap): Prop[] {
   return out.sort((a, b) => a.y - b.y);
 }
 
+/** How big a wild thing is drawn where it stands guard on the map: the great ones smaller than life, or they hide what they guard. */
+const GUARD_SIZE: Partial<Record<number, number>> = { [K.Ogre]: 0.82, [K.Troll]: 0.8, [K.HillGiant]: 0.66, [K.Golem]: 0.76, [K.Wyvern]: 0.8, [K.Wyrm]: 0.62 };
+
 /** Fog pixels to a tile: small, since fog is all soft edges. */
 const FOG_PX = 8;
 
@@ -248,7 +251,7 @@ export class RealmRenderer {
       const bob = Math.sin(this.now / 420 + s.id * 2 + i) * 0.015;
       const flip = s.turn === 2 ? -1 : 1;
       const sp = this.sprite(`c${st.kind}n0`, creatureHalf(st.kind), (p) => paintCreature(p, st.kind, bannerOf(-1), 0));
-      this.stand(sp, this.sx(s.x + 0.5 + off + side), this.sy(s.y + 1.02 + (i === 1 ? 0.08 : 0)) + bob * z, flip, st.kind === K.Ogre ? 0.82 : 0.92);
+      this.stand(sp, this.sx(s.x + 0.5 + off + side), this.sy(s.y + 1.02 + (i === 1 ? 0.08 : 0)) + bob * z, flip, GUARD_SIZE[st.kind] ?? 0.92);
     }
   }
 

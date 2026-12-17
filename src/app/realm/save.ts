@@ -1,6 +1,6 @@
 // A realm in progress, kept on the phone every morning and whenever the app is left: a slow game is put down
 // and picked up many times. A realm is plain numbers, so it is kept whole.
-import { REALM, guardGrowthAt } from '../../realm/data';
+import { REALM, growGuards } from '../../realm/data';
 import { realmMap } from '../../realm/map';
 import type { RealmMap } from '../../realm/types';
 import { buried, newSite, shrined } from '../../realm/state';
@@ -128,7 +128,7 @@ export function wake(s: SavedRealm): Realm | null {
   const sites = s.realm.sites.map((q) => ({ ...q, items: Array.isArray(q.items) ? q.items : [], spell: typeof q.spell === 'number' ? q.spell : -1 }));
   for (let id = had; id < map.sites.length; id++) {
     const site = newSite(map.sites[id]!, id, lies[id]!, teach[id]!);
-    for (let w = 0; w < weeks; w++) for (const st of site.guards) st.n += Math.max(1, Math.trunc((st.n * guardGrowthAt(w + 2)) / 100));
+    for (let w = 0; w < weeks; w++) growGuards(site.guards, w + 2);
     sites.push(site);
   }
   return {

@@ -1,7 +1,7 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, REALM, SPELLS, TB, classOf, guardGrowthAt, people } from './data';
+import { ARTIFACTS, REALM, SPELLS, TB, classOf, growGuards, people } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
@@ -835,8 +835,8 @@ function dusk(g: Realm, log: DayEvent[]): void {
         if (b.dwelling >= 0 && (t.built[i] ?? 0) > 0) t.pool[b.dwelling] = (t.pool[b.dwelling] ?? 0) + P.creatures[b.dwelling]!.growth;
       });
     }
-    const grow = guardGrowthAt((g.day - 1) / REALM.week + 1);
-    for (const s of g.sites) if (!s.gone) for (const st of s.guards) st.n += Math.max(1, Math.trunc((st.n * grow) / 100));
+    const week = (g.day - 1) / REALM.week + 1;
+    for (const s of g.sites) if (!s.gone) growGuards(s.guards, week);
     // Leadership: volunteers find their way to a hero's banner each week.
     for (const h of g.heroes) {
       const n = 2 * skillOf(h, SK.leadership);
