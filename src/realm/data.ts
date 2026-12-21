@@ -10,11 +10,14 @@ export const REALM = {
   mp: 1500,
   /** What a week is. Creatures grow on the first morning of each. */
   week: 7,
-  /** How far a hero, a town, a flagged mine and a flagged lookout see, in tiles. */
-  heroSight: 5,
-  townSight: 7,
-  mineSight: 3,
-  lookoutSight: 11,
+  /**
+   * How far a hero, a town, a flagged mine and a flagged lookout see, in tiles. Nearly twice what they were
+   * (5, 7, 3 and 11) until Dec 21: Kyle, "Map vision should be much larger."
+   */
+  heroSight: 9,
+  townSight: 12,
+  mineSight: 5,
+  lookoutSight: 18,
   startGold: 1500,
   startCrystal: 0,
   /** Timber and iron (M8, gate 2): enough for a town's first four buildings, and its first arms. */
@@ -61,9 +64,12 @@ export const REALM = {
   guardSlow: 84,
   /** What a wild thing is worth apiece from which it is one of the great ones, whose numbers grow no faster than their share. */
   guardGreat: 400,
-  /** Experience to go from level n to n + 1 is this times n; a hero's top level. */
+  /**
+   * Experience to go from level n to n + 1 is this times n; a hero's top level, which is out of a game's reach
+   * (it was 12 until Dec 21: Kyle, "they should be able to keep leveling up").
+   */
   levelXp: 500,
-  levelMax: 12,
+  levelMax: 40,
   /** A beaten hero is back at its town this many days later. */
   heroBack: 2,
   heroMax: 3,
@@ -79,8 +85,6 @@ export const REALM = {
   spells: 4,
   /** Logistics: percent more movement a pick. */
   logistics: 10,
-  /** What a tile nobody has seen is taken to cost when a road is planned through it: slower than a meadow, so known country is preferred. */
-  fogStep: 200,
   /** A battle is called off, with nobody the winner, after this many ticks. */
   fightTicks: 1800,
 } as const;
@@ -110,8 +114,12 @@ export function growGuards(guards: Stack[], week: number): void {
   }
 }
 
-/** What a step onto each kind of ground costs; 0 where nothing walks. A step corner to corner costs 41% more. */
-export const STEP: readonly number[] = [150, 100, 225, 200, 0, 0, 100];
+/**
+ * What a step onto each kind of ground costs; 0 where nothing walks. A step corner to corner costs 41% more.
+ * A road, and a bridge, is twice as fast as a meadow (it was half as fast again until Dec 21: Kyle, of a big
+ * country, "it takes a very long time to cross"): ten tiles of meadow in a day, or twenty of road.
+ */
+export const STEP: readonly number[] = [150, 75, 225, 200, 0, 0, 75];
 export const DIAG = (c: number): number => Math.trunc((c * 141) / 100);
 export const passable = (g: number): boolean => g !== GR.Mountain && g !== GR.Water;
 
@@ -454,7 +462,7 @@ export const SPELLS: readonly Spell[] = [
   { key: 'fury', name: 'Fury', says: 'In a fight its army hits 12% harder', kind: 'battle', cost: 5, circle: 1, skills: [[SK.offence, 3]] },
   { key: 'stoneskin', name: 'Stoneskin', says: 'In a fight its army takes 9% less', kind: 'battle', cost: 5, circle: 1, skills: [[SK.defence, 3]] },
   { key: 'mending', name: 'Mending', says: 'After a fight it wins, a quarter of its fallen get up again', kind: 'battle', cost: 6, circle: 2, skills: [[SK.firstAid, 2]] },
-  { key: 'home', name: 'The Way Home', says: 'It is in your town at once, wherever it was', kind: 'road', cost: 10, circle: 2, home: true },
+  { key: 'home', name: 'The Way Home', says: 'It is in a town of yours at once, wherever it was, and so is any hero that travels with it', kind: 'road', cost: 10, circle: 2, home: true },
   // (New spells go at the end: a realm kept by an older build knows its spells by their place in this list.)
   { key: 'fireball', name: 'Fireball', says: 'It hurls fire where the enemy stands thickest: 30 harm, and 4 more for each of its levels, to every soldier within a tile and a half', kind: 'battle', cost: 6, circle: 1, strike: 1 },
   { key: 'bolt', name: 'Thunderbolt', says: 'It calls lightning down on the dearest soldier of the enemy: 150 harm, and 25 more for each of its levels', kind: 'battle', cost: 6, circle: 2, strike: 2 },

@@ -161,7 +161,7 @@ export function reveal(g: Realm): void {
 function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y: number, army: readonly Stack[]): Hero {
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
-    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
+    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, hunt: -1, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
     mana: REALM.mana, spells: [], ready: -1, wind: 0, eye: 0,
   };
   // (A Stalker marches further from its first morning, and a Runesmith's mana runs deeper.)
@@ -333,6 +333,8 @@ export function hashRealm(g: Realm): number {
     mix((hero.gx + 1) * 256 + hero.gy + 1);
     mix(hero.with + 2 + hero.then.length * 16 + (hero.fog ? 256 : 0));
     for (const t of hero.then) mix(t.x * 512 + t.y * 2 + (t.fog ? 1 : 0));
+    // (Only a hero that is after another: a realm with no hunt in it hashes as it always did.)
+    if (hero.hunt >= 0) mix(hero.hunt + 211);
     mix(hero.down * 4 + hero.stance);
     for (const v of hero.skills) mix(v ?? 0);
     for (const c of hero.chests) mix(c + 7);

@@ -7,7 +7,7 @@ import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { country } from '../../realm/gen';
-import { createRealm, heroAt, heroesAt, sightOf, siteAt } from '../../realm/state';
+import { createRealm, heroAt, heroesAt, inOwnTown, sightOf, siteAt } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
@@ -323,12 +323,29 @@ export class RealmGame {
       this.info.value = site ? site.id : -1;
       return;
     }
+    // A rival hero in sight, out in the open: the picked hero goes after it, and keeps after it while it sees
+    // it (a tap on the ground it stands on was only ever a road to where it stood that morning).
+    const vis = this.g.sides[this.me]!.vis;
+    let foe: Hero | undefined, fd = 0.9;
+    for (const q of this.g.heroes) {
+      if (q.owner === this.me || q.down !== 0 || vis[q.y * w + q.x] !== 1 || inOwnTown(this.g, q)) continue;
+      const d = Math.hypot(wx - (q.x + 0.5), wy - (q.y + 0.3));
+      if (d < fd) {
+        foe = q;
+        fd = d;
+      }
+    }
+    if (foe) {
+      this.info.value = -1;
+      if (this.give({ t: 'hunt', p: this.me, hero: sel.id, foe: foe.id }) === '') this.fresh.delete(sel.id);
+      return;
+    }
     const gx = site ? site.x : tx, gy = site ? site.y : ty;
     const here = gx === sel.x && gy === sel.y;
     // A road named this morning goes on to the next place tapped, while it leaves some of the day unused or
     // already has more stops than one. Any other road (yesterday's, or one far place named and thought better
     // of) is an order that a tap puts a new one in place of.
-    const pv = sel.gx >= 0 && this.fresh.has(sel.id) ? this.path() : null;
+    const pv = sel.gx >= 0 && sel.hunt < 0 && this.fresh.has(sel.id) ? this.path() : null;
     if (pv && (pv.spare > 0 || sel.then.length > 0) && !here) {
       this.info.value = site ? site.id : -1;
       this.give({ t: 'then', p: this.me, hero: sel.id, x: gx, y: gy });

@@ -1,5 +1,5 @@
 // Finding the way across a realm: the cheapest road from a hero to a tile, as its side knows the country.
-import { DIAG, REALM, STEP, passable } from './data';
+import { DIAG, STEP, passable } from './data';
 import type { Realm } from './types';
 
 export interface PathStep {
@@ -18,11 +18,14 @@ export interface Flood {
 }
 
 /**
- * Floods outward from a tile, cheapest first, as side `p` knows the country (as it is, when `p` is -1). What a
- * side has not seen it takes for passable ground with nothing standing on it, a little slower than a meadow
- * (`REALM.fogStep`): a hero may be sent into the fog, keeps to the country it knows where that is no worse, and
- * finds out what is there when it gets there (`runDay` plans again as the fog lifts). With `sure`, the fog is
- * not entered at all: only ways the side knows for certain. A place that still stands is not walked through:
+ * Floods outward from a tile, cheapest first, as side `p` knows the country (as it is, when `p` is -1). **The
+ * lie of the land is known to everyone**: mountains, water, woods and roads are what they are whether or not a
+ * side has seen them, so a road into the fog is the road a hero can really walk. (Until Dec 21 unseen ground
+ * was taken for open meadow, and a hero sent into the fog walked up to the mountains between two regions and
+ * along them: Kyle, "Pathing into and around fog of war is very bad and wastes lots of days of movement.")
+ * What a side does not know is what stands there: a place it has not seen closes nothing, and the hero finds
+ * out when it gets there (`runDay` plans again as the fog lifts). With `sure`, the fog is not entered at all:
+ * only ways the side knows for certain. A place that still stands is not walked through:
  * it can only be a journey's end, so the flood reaches it and goes no further. Ties are settled in an order
  * turned with the side, so the far side's roads are the near side's turned half a circle.
  */
@@ -33,9 +36,8 @@ export function flood(g: Realm, p: number, sx: number, sy: number, limit = 1 << 
   const seen = p >= 0 ? g.sides[p]!.seen : undefined;
   const site = new Uint8Array(n);
   for (const s of g.sites) if (!s.gone && (!seen || seen[s.y * w + s.x] === 1)) site[s.y * w + s.x] = 1;
-  // The ground as this side knows it.
-  const open = (i: number): boolean => (seen && seen[i] === 0 ? !sure : passable(ground[i]!));
-  const costOf = (i: number): number => (seen && seen[i] === 0 ? REALM.fogStep : STEP[ground[i]!]!);
+  const open = (i: number): boolean => (sure && seen && seen[i] === 0 ? false : passable(ground[i]!));
+  const costOf = (i: number): number => STEP[ground[i]!]!;
   const turn = p === 1;
   const key = (i: number) => (turn ? n - 1 - i : i);
   // A small heap of [cost, turned index] packed into one number.
@@ -106,8 +108,7 @@ export function flood(g: Realm, p: number, sx: number, sy: number, limit = 1 << 
 export function findPath(g: Realm, p: number, sx: number, sy: number, gx: number, gy: number): PathStep[] | null {
   const { w, h, ground } = g.map;
   if (gx < 0 || gy < 0 || gx >= w || gy >= h) return null;
-  const known = p < 0 || g.sides[p]!.seen[gy * w + gx] === 1;
-  if (known && !passable(ground[gy * w + gx]!)) return null;
+  if (!passable(ground[gy * w + gx]!)) return null;
   if (sx === gx && sy === gy) return [];
   const goal = gy * w + gx;
   const f = flood(g, p, sx, sy, 1 << 30, goal);
@@ -126,12 +127,10 @@ export function findPath(g: Realm, p: number, sx: number, sy: number, gx: number
  */
 export function nearestTo(g: Realm, p: number, sx: number, sy: number, gx: number, gy: number): { x: number; y: number } {
   const { w, h } = g.map, f = flood(g, p, sx, sy), n = w * h;
-  const seen = g.sides[p]?.seen;
   let best = sy * w + sx, bd = (sx - gx) * (sx - gx) + (sy - gy) * (sy - gy), bc = 0;
   for (let k = 0; k < n; k++) {
     const i = p === 1 ? n - 1 - k : k, c = f.cost[i]!;
-    // Only ground it has seen: it can't know that it can stand anywhere else.
-    if (c < 0 || (seen && seen[i] === 0)) continue;
+    if (c < 0) continue;
     const x = i % w, y = (i - x) / w, d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
     if (d < bd || (d === bd && c < bc)) {
       best = i;

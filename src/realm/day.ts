@@ -133,13 +133,21 @@ export function order(g: Realm, o: Order): string {
       if (!h || h.down) return 'No such hero';
       if (!onMap(o.x, o.y)) return 'Off the map';
       const here = o.x === h.x && o.y === h.y;
-      // The place need not have been seen: only somewhere known to be out of reach is refused.
-      if (!here && !findPath(g, o.p, h.x, h.y, o.x, o.y)) return 'No way there that you know of';
+      let { x, y } = o;
+      if (!here && !findPath(g, o.p, h.x, h.y, x, y)) {
+        // Somewhere seen and out of reach is refused. Ground nobody has seen may be a mountainside or the
+        // middle of a lake: there the road is to the nearest ground to it that a hero can stand on.
+        if (side.seen[y * w + x] === 1) return 'No way there that you know of';
+        const near = nearestTo(g, o.p, h.x, h.y, x, y);
+        if (near.x === h.x && near.y === h.y) return 'No way there that you know of';
+        ({ x, y } = near);
+      }
       h.with = -1;
+      h.hunt = -1;
       h.then = [];
-      h.gx = here ? -1 : o.x;
-      h.gy = here ? -1 : o.y;
-      h.fog = !here && side.seen[o.y * w + o.x] === 0;
+      h.gx = here ? -1 : x;
+      h.gy = here ? -1 : y;
+      h.fog = !here && side.seen[y * w + x] === 0;
       return '';
     }
     case 'then': {
@@ -150,8 +158,14 @@ export function order(g: Realm, o: Order): string {
       if (h.then.length >= STOPS) return 'Six stops at most';
       const last = h.then[h.then.length - 1] ?? { x: h.gx, y: h.gy };
       if (last.x === o.x && last.y === o.y) return 'It stops there already';
-      if (!findPath(from(g, last.x, last.y), o.p, last.x, last.y, o.x, o.y)) return 'No way there that you know of';
-      h.then.push({ x: o.x, y: o.y, fog: side.seen[o.y * w + o.x] === 0 });
+      let { x, y } = o;
+      if (!findPath(from(g, last.x, last.y), o.p, last.x, last.y, x, y)) {
+        if (side.seen[y * w + x] === 1) return 'No way there that you know of';
+        const near = nearestTo(from(g, last.x, last.y), o.p, last.x, last.y, x, y);
+        if (near.x === last.x && near.y === last.y) return 'No way there that you know of';
+        ({ x, y } = near);
+      }
+      h.then.push({ x, y, fog: side.seen[y * w + x] === 0 });
       return '';
     }
     case 'undo': {
@@ -169,8 +183,24 @@ export function order(g: Realm, o: Order): string {
       if (!h) return 'No such hero';
       h.gx = h.gy = -1;
       h.fog = false;
+      h.hunt = -1;
       h.then = [];
       h.with = -1;
+      return '';
+    }
+    case 'hunt': {
+      const h = heroOf(o.hero), foe = whole(o.foe) ? g.heroes[o.foe] : undefined;
+      if (!h || h.down) return 'No such hero';
+      if (!foe || foe.owner === o.p || foe.down) return 'No such hero to go after';
+      // Only one that is in sight this morning: nobody sets out after a rumour.
+      if (side.vis[foe.y * w + foe.x] !== 1) return 'It is not in sight';
+      if (!findPath(g, o.p, h.x, h.y, foe.x, foe.y)) return 'No way there that you know of';
+      h.with = -1;
+      h.then = [];
+      h.gx = foe.x;
+      h.gy = foe.y;
+      h.fog = false;
+      h.hunt = foe.id;
       return '';
     }
     case 'with': {
@@ -182,6 +212,7 @@ export function order(g: Realm, o: Order): string {
       }
       const l = heroOf(o.other);
       if (!l || l.id === h.id || l.down) return 'No such hero';
+      h.hunt = -1;
       // Whoever leads travels on its own account: it stops following, and nobody who followed this hero still does.
       l.with = -1;
       for (const q of g.heroes) if (q.owner === o.p && q.with === h.id) q.with = -1;
@@ -377,16 +408,22 @@ export function order(g: Realm, o: Order): string {
         if (h.eye > 0) return 'It sees as far as it can already';
         h.eye = sp.sight;
       } else if (sp.home) {
-        const home = townsOf(g, o.p)[0];
+        // To the town it names, of its side's; to the first of them when it names none.
+        const towns = townsOf(g, o.p), home = (o.to !== undefined ? towns.find((t) => t.site === o.to) : undefined) ?? (o.to === undefined ? towns[0] : undefined);
         const at = home ? g.sites[home.site]! : undefined;
-        if (!at) return 'There is no town to go home to';
-        if (at.x === h.x && at.y === h.y) return 'It is home already';
-        // It goes alone, and whatever road it was on is behind it.
-        h.x = at.x;
-        h.y = at.y;
-        h.gx = h.gy = -1;
-        h.fog = false;
-        h.then = [];
+        if (!at) return towns.length > 0 ? 'That is no town of yours' : 'There is no town to go home to';
+        if (at.x === h.x && at.y === h.y) return 'It is there already';
+        // Whoever travels with it and stands with it goes too (a company crosses a country as one, and comes
+        // home as one), and whatever road they were on is behind them. It follows nobody there itself.
+        const company = g.heroes.filter((q) => q.owner === o.p && !q.down && q.with === h.id && q.x === h.x && q.y === h.y);
+        for (const q of [h, ...company]) {
+          q.x = at.x;
+          q.y = at.y;
+          q.gx = q.gy = -1;
+          q.fog = false;
+          q.hunt = -1;
+          q.then = [];
+        }
         h.with = -1;
       }
       h.mana -= sp.cost;
@@ -621,6 +658,24 @@ export function runDay(g: Realm): DayLog {
       }
     }
     const seen = g.sides[h.owner]!.seen;
+    // After a rival hero: while it is in sight the road ends wherever it stands now; out of sight, where it
+    // was last seen. One that has fallen, or that somebody else has seen off, is not gone after any more.
+    let quarry: Hero | undefined;
+    if (h.hunt >= 0) {
+      quarry = g.heroes[h.hunt];
+      if (!quarry || quarry.down || quarry.owner === h.owner) {
+        quarry = undefined;
+        h.hunt = -1;
+        const next = h.then.shift();
+        h.gx = next ? next.x : -1;
+        h.gy = next ? next.y : -1;
+        h.fog = next ? next.fog : false;
+      } else if (g.sides[h.owner]!.vis[quarry.y * w + quarry.x] === 1) {
+        h.gx = quarry.x;
+        h.gy = quarry.y;
+        h.fog = false;
+      } else quarry = undefined;
+    }
     for (let guard = 0; guard < STOPS + 2 && h.gx >= 0; guard++) {
       let p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
       if (!p) {
@@ -639,11 +694,24 @@ export function runDay(g: Realm): DayLog {
         h.gy = stop.y;
         h.fog = false;
       }
+      // After a hero that has gone to ground behind its own walls: it draws up beside the town, and whether to
+      // storm it is its ruler's to say.
+      if (p && p.length > 0 && quarry && inOwnTown(g, quarry) && quarry.x === h.gx && quarry.y === h.gy) {
+        p.pop();
+        const stop = p[p.length - 1] ?? h;
+        h.gx = stop.x;
+        h.gy = stop.y;
+        h.hunt = -1;
+        quarry = undefined;
+      }
       if (p && p.length > 0) {
         paths.set(h.id, p);
         return;
       }
-      // There already: on to the next stop, or the journey is over.
+      // There already: on to the next stop, or the journey is over. (And where its quarry was last seen, with
+      // no quarry in sight: the trail is cold.)
+      h.hunt = -1;
+      quarry = undefined;
       const next = h.then.shift();
       if (next) {
         h.gx = next.x;

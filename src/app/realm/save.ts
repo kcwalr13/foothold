@@ -135,7 +135,7 @@ export function wake(s: SavedRealm): Realm | null {
     ...s.realm, map, sites,
     // (A realm kept by a build from before roads had stops, heroes company, anyone anything to carry, or magic, has none.)
     heroes: s.realm.heroes.map((h) => ({
-      ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true, items: Array.isArray(h.items) ? h.items : [],
+      ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true, hunt: typeof h.hunt === 'number' ? h.hunt : -1, items: Array.isArray(h.items) ? h.items : [],
       mana: typeof h.mana === 'number' ? h.mana : REALM.mana + REALM.manaLvl * (h.lvl - 1), spells: Array.isArray(h.spells) ? h.spells : [], ready: typeof h.ready === 'number' ? h.ready : -1,
       wind: typeof h.wind === 'number' ? h.wind : 0, eye: typeof h.eye === 'number' ? h.eye : 0,
     })),

@@ -151,9 +151,10 @@ test('the Realm: a road has stops and may run into the fog, and a hero walks its
   expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 8, y: 19, fog: false }]);
   await p.getByRole('button', { name: 'Take the last stop off this hero\'s road' }).tap();
   // Country nobody has seen can be named too: the hero makes for it and finds its way.
-  expect(await ask(p, '(m) => m.g.sides[0].seen[19 * m.g.map.w + 19]')).toBe(0);
-  await tapTile(p, 19, 19);
-  expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 19, y: 19, fog: true }]);
+  // (A town sees twelve tiles and a hero nine, since Dec 21: the fog begins further off than it did.)
+  expect(await ask(p, '(m) => m.g.sides[0].seen[19 * m.g.map.w + 23]')).toBe(0);
+  await tapTile(p, 23, 19);
+  expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 23, y: 19, fog: true }]);
   await p.screenshot({ path: info.outputPath('realm-road.png') });
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   await dusk(p);
@@ -161,7 +162,7 @@ test('the Realm: a road has stops and may run into the fog, and a hero walks its
   // The flag is up and the hero has gone on: none of the day was left unspent for want of somewhere to go.
   const h = await ask<{ x: number; y: number; gx: number }>(p, '(m) => ({ x: m.g.heroes[0].x, y: m.g.heroes[0].y, gx: m.g.heroes[0].gx })');
   expect(h.x === 12 && h.y === 15).toBe(false);
-  expect(h.gx).toBe(19);
+  expect(h.gx).toBe(23);
   await p.getByRole('button', { name: 'Next morning' }).tap();
   // An old road is an old order: a tap the next morning is a new one in its place.
   await ask(p, '(m) => { m.cam.zoom = 30; m.centreOn(m.g.heroes[0].x, m.g.heroes[0].y); }');
@@ -442,6 +443,119 @@ test('timber and iron: the top bar counts four things, a building says what it i
   await town.getByRole('button', { name: 'Back to the town' }).tap();
   await town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ }).tap();
   expect(await ask(p, '(m) => [m.g.towns[0].built[2], m.g.sides[0].gold, m.g.sides[0].timber]')).toEqual([1, 80, 1]);
+});
+
+test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a big battle is fought by figures, and the way home is to the town you say", async ({ page: p }, info) => {
+  await realm(p);
+  // Three heroes, each with seven kinds in hundreds and things carried, a road, and a skill waiting.
+  await ask(p, `(m) => {
+    const g = m.g, town = g.sites[g.towns[0].site];
+    g.sides[0].gold = 9000;
+    g.towns[0].built[8] = 1;
+    g.towns[0].built[10] = 1;
+    m.give({ t: 'hire', p: 0, town: town.id, who: 1 });
+    m.give({ t: 'hire', p: 0, town: town.id, who: 2 });
+    g.heroes.filter((q) => q.owner === 0).forEach((q, i) => {
+      q.army = [{ kind: 60, n: 140 + i }, { kind: 61, n: 96 }, { kind: 62, n: 48 }, { kind: 63, n: 24 }, { kind: 64, n: 12 }, { kind: 65, n: 3 }, { kind: 21, n: 30 }];
+      q.items = [0, 1, 2].slice(0, 3 - i);
+      q.lvl = 14 + i;
+      q.spells = [0, 5];
+    });
+    m.give({ t: 'go', p: 0, hero: 0, x: town.x + 4, y: town.y + 1 });
+    m.bump();
+  }`);
+  await expect(p.locator('.r-hero')).toHaveCount(3);
+  await expect(p.locator('.r-hero.small')).toHaveCount(2);
+  await expect(p.getByRole('button', { name: /^Call off/ })).toBeVisible();
+  // The town's tower teaches what they do not know, and each has room: every face says so.
+  await expect(p.getByRole('img', { name: /can learn a spell here/ })).toHaveCount(3);
+  // The orders over the cards are all on the screen, under the counts along the top, and nothing is cut off.
+  const box = await p.locator('.r-chips').boundingBox(), top = await p.locator('.r-top').boundingBox(), cards = await p.locator('.r-heroes').boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 6);
+  expect(cards!.y + cards!.height).toBeLessThanOrEqual(p.viewportSize()!.height);
+  // A card keeps its army to one line: three kinds and a count of the rest.
+  await expect(p.locator('.r-hero').first().locator('.r-stack')).toHaveCount(4);
+  await expect(p.locator('.r-hero').first().locator('.r-more')).toHaveText('+69');
+  // The skill to learn stands beside the cards, not under them.
+  const pick = await p.getByRole('dialog', { name: 'A new skill' }).boundingBox();
+  expect(pick!.x).toBeGreaterThanOrEqual(box!.x + box!.width);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-three-heroes.png') });
+  // A hero past level twelve goes on learning: thirteen skills for the first of them, and so on.
+  expect(await ask(p, `(m) => { for (const q of m.g.heroes) if (q.owner === 0) for (let i = 0; i < 20; i++) m.give({ t: 'skill', p: 0, hero: q.id, pick: i % 2 }); return m.g.heroes[0].skills.reduce((a, b) => a + b, 0); }`)).toBe(13);
+  await expect(p.getByRole('dialog', { name: 'A new skill' })).toHaveCount(0);
+
+  // A rival hero in sight, out in the open: a tap on it is a hunt, not a road to where it stands.
+  await ask(p, `(m) => {
+    const g = m.g, foe = g.heroes.find((q) => q.owner === 1), a = g.heroes[0];
+    for (const q of g.heroes) if (q.owner === 0 && q.id !== 0) { q.x = 3; q.y = 21; }
+    Object.assign(a, { x: 11, y: 20, gx: -1, gy: -1, then: [] });
+    Object.assign(foe, { x: 16, y: 21, gx: -1, gy: -1 });
+    foe.army = [{ kind: 60, n: 150 }, { kind: 61, n: 110 }, { kind: 62, n: 60 }];
+    m.plot = [];
+    m.sel.value = 0;
+    m.centreOn(13, 20);
+    m.give({ t: 'halt', p: 0, hero: 0 });
+  }`);
+  const at = await ask<{ x: number; y: number }>(p, '(m) => ({ x: m.view.w / 2 + (16.5 - m.cam.x) * m.cam.zoom, y: m.view.h / 2 + (21.3 - m.cam.y) * m.cam.zoom })');
+  await p.locator('.realm canvas').tap({ position: at });
+  expect(await ask(p, '(m) => [m.g.heroes[0].hunt, m.g.heroes[0].gx, m.g.heroes[0].gy]')).toEqual([await ask(p, '(m) => m.g.heroes.find((q) => q.owner === 1).id'), 16, 21]);
+  await expect(p.locator('.r-site')).toContainText('is after it, and follows where it goes');
+  await expect(p.getByRole('button', { name: 'Call off the hunt' })).toBeVisible();
+  // Out of its town, a hero that knows The Way Home has it among its orders: one tap asks, and only a second
+  // on the same chip is the order. With it there are five, three across, and still two rows under the top bar.
+  const home = p.locator('.r-homechip');
+  await expect(home).toHaveText('The Way Home');
+  await home.tap();
+  await expect(home).toHaveText('Tap again to go');
+  expect(await ask(p, '(m) => [m.g.heroes[0].x, m.g.heroes[0].mana >= 10]')).toEqual([11, true]);
+  // What is said at the top of the screen stands beside the orders, not under them.
+  const said = await p.locator('.r-toast').boundingBox();
+  if (said) expect(said.x).toBeGreaterThanOrEqual(box!.x + box!.width);
+  const five = await p.locator('.r-chips').boundingBox();
+  expect(five!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 6);
+  expect(five!.height).toBeLessThan(100);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-hunt.png') });
+  // Three hundred a side: watched, the field holds figures that each stand for several, and it ends.
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.battle.value !== null, null, { timeout: 30000 });
+  const battle = p.getByRole('dialog', { name: 'The battle' });
+  if ((await battle.count()) === 0) await p.getByRole('button', { name: /Watch/ }).tap();
+  await expect(battle.locator('.r-bscale')).toContainText('Each figure stands for 5 at the most');
+  await holdBattle(p, 12);
+  const figures = await p.evaluate(() => {
+    const b = (window as Any).__battle;
+    return { n: b.g.ents.length, most: Math.max(...b.g.ents.map((e: Any) => e.many)), off: b.g.ents.filter((e: Any) => e.x < 0 || e.y < 0 || e.x >= 45 * 256 || e.y >= 27 * 256).length };
+  });
+  expect(figures.n).toBeLessThan(170);
+  expect([figures.most, figures.off]).toEqual([5, 0]);
+  await p.screenshot({ path: info.outputPath('realm-big-battle.png') });
+  await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toBeVisible();
+  await p.getByRole('button', { name: 'Go on' }).tap();
+});
+
+test('the Way Home: with two towns, a hero is told which, and goes at once', async ({ page: p }) => {
+  await realm(p, 'realm=1&seed=7&country=L');
+  const towns = await ask<{ id: number; name: string; x: number; y: number }[]>(p, `(m) => {
+    const g = m.g, hold = g.sites.find((s) => s.kind === 1 && s.owner < 0), h = g.heroes[0];
+    hold.owner = 0;
+    hold.guards = [];
+    h.spells = [5];
+    h.mana = 30;
+    h.x += 4;
+    m.bump();
+    return g.sites.filter((s) => s.kind === 1 && s.owner === 0).map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y }));
+  }`);
+  expect(towns.length).toBe(2);
+  // The chip among its orders does not guess which town: it opens the hero's sheet, which asks.
+  await p.getByRole('button', { name: /^The Way Home: say which town/ }).tap();
+  const sheet = p.getByRole('dialog', { name: /Sir Aldric/ });
+  await expect(sheet.getByRole('button', { name: `Cast The Way Home to ${towns[0]!.name}` })).toBeEnabled();
+  await noSmallButtons(p);
+  await sheet.getByRole('button', { name: `Cast The Way Home to ${towns[1]!.name}` }).tap();
+  expect(await ask(p, '(m) => [m.g.heroes[0].x, m.g.heroes[0].y, m.g.heroes[0].mana]')).toEqual([towns[1]!.x, towns[1]!.y, 20]);
 });
 
 test('the menu leads to the Realm, and a realm is kept every morning and picked up again', async ({ page: p }) => {

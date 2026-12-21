@@ -1,5 +1,6 @@
 // A battle, watched. The rules have already fought it (src/realm/fight.ts); this stages the same fight again
 // and shows it a tick at a time: creatures as creatures, arrows in the air, the fallen left on the grass.
+import { standing } from '../../sim/state';
 import { def } from '../../sim/data';
 import { step } from '../../sim/step';
 import type { Game } from '../../sim/state';
@@ -313,6 +314,19 @@ export class BattleShow {
         x.stroke();
       }
       this.bar(e, px, py - (lift + (e.lead > 0 ? 1.75 : dd.radius / TILE + 0.95)) * z, e.lead > 0 ? 0.8 : 0.5);
+      // A figure that stands for several says how many of them are still on their feet.
+      if (e.many > 1) {
+        const n = String(standing(e));
+        x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        x.font = `800 ${Math.max(9, Math.round(0.34 * z))}px system-ui, sans-serif`;
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.lineWidth = 3;
+        x.strokeStyle = 'rgba(30,22,14,0.85)';
+        x.fillStyle = e.owner === 0 ? '#dbe9ff' : e.owner === 1 ? '#ffe0da' : '#f1ead8';
+        x.strokeText(n, px + 0.3 * z, py + 0.12 * z);
+        x.fillText(n, px + 0.3 * z, py + 0.12 * z);
+      }
     }
 
     // What is in the air.
@@ -484,7 +498,7 @@ export class BattleShow {
 
   /** How hurt something is, once it is: a small bar over its head. */
   private bar(e: Entity, px: number, py: number, w: number): void {
-    const d = def(e.kind), full = e.lead > 0 || d.building ? Math.max(e.hp, this.fullOf(e)) : d.hp;
+    const d = def(e.kind), full = e.lead > 0 || d.building ? Math.max(e.hp, this.fullOf(e)) : d.hp * Math.max(1, e.many);
     if (e.hp >= full) return;
     const x = this.x, z = this.cam.z, bw = w * z, k = Math.max(0, e.hp / full);
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

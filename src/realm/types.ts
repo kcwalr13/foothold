@@ -180,6 +180,12 @@ export interface Hero {
    * it was not sent to: if a fight turns out to wait there, it draws up beside the place instead.
    */
   fog: boolean;
+  /**
+   * The rival hero it is after, or -1 (M8, Dec 21: Kyle, "I can't select them as movement target, just the space
+   * they were on at the beginning of the turn"). While that hero is in its side's sight, its road ends wherever
+   * that hero stands, tick by tick and morning after morning; out of sight, it makes for where it was last seen.
+   */
+  hunt: number;
   /** Where it goes after that, in order: a road may have several stops, and a hero with movement left goes on to the next the same day. */
   then: { x: number; y: number; fog: boolean }[];
   /** The hero it travels with, or -1: it makes for that hero, moves when it moves, and fights beside it. */
@@ -290,7 +296,10 @@ export type Order =
   /** The hero makes a battle spell it knows ready (-1 for none): it casts it at the start of each fight. */
   | { t: 'ready'; p: number; hero: number; spell: number }
   /** The hero casts a spell of the road, now. */
-  | { t: 'cast'; p: number; hero: number; spell: number };
+  /** `to` is the town The Way Home leads to, by its place: the first of your towns when it is left out. */
+  | { t: 'cast'; p: number; hero: number; spell: number; to?: number }
+  /** The hero goes after a rival hero that is in sight, and keeps after it (`Hero.hunt`). */
+  | { t: 'hunt'; p: number; hero: number; foe: number };
 
 /** What happened in a day, in the order it happened: the screen plays it back, and the dusk report reads from it. */
 export type DayEvent =

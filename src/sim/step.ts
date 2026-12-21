@@ -7,6 +7,7 @@ import { dist, isqrt } from './nav';
 import {
   buildBlock, canPlace, cellAt, centroid, countSupply, footprint, footprintTiles, groupUnits, hasBuilt, maxHp, missing, onLayer, onNestingGround, researchBlock, spawn,
   supplyCap, tileOf, turned, visibleTo, wasVisibleTo, type Game,
+  standing,
 } from './state';
 import { boost, forgetBoosts, speedOf } from './tech';
 import { K, O, TILE, W, type Command, type Def, type Entity, type Kind } from './types';
@@ -1608,7 +1609,8 @@ function inMap(g: Game, x: number, y: number): boolean {
 function damage(g: Game, by: Entity, d: Def, t: Entity, share: number): number {
   const td = def(t.kind);
   // A hero hits as its level and its Might make it; a Frenzy base's Turret (marked by `lvl`) harder than a Classic one.
-  const basis = by.lead > 0 ? leaderDmg(by.kind, by.lvl) : d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : d.dmg;
+  // A figure that stands for several hits as hard as those of them still standing.
+  const basis = by.lead > 0 ? leaderDmg(by.kind, by.lvl) : d.hero ? heroDmg(by.kind, by.lvl, g.players[by.owner]!.might) : d.building && by.lvl > 0 ? Math.trunc((d.dmg * FRENZY.turretPower) / 100) : by.many > 1 ? d.dmg * standing(by) : d.dmg;
   // A Classic hero takes every weapon at face value: no kind of army is the one that kills heroes.
   const hit = Math.max(1, Math.trunc((basis * (t.lead > 0 || t.camp > 0 ? 100 : d.vs[td.cls]!)) / 100));
   // Weapons and Armour help units, not buildings; other research (Heavy Shells, Concrete...) helps what it names.
@@ -1781,7 +1783,8 @@ function spells(g: Game): void {
     } else {
       const t = g.byId.get(h.stgt);
       if (t && struck(t)) {
-        hits.push({ t, dmg, by: h.owner });
+        // (Called down on one soldier: of a figure that stands for several, it fells no more than one.)
+        hits.push({ t, dmg: t.many > 1 ? Math.min(dmg, def(t.kind).hp) : dmg, by: h.owner });
         h.sx = t.x;
         h.sy = t.y;
       }

@@ -7,7 +7,7 @@ import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMi
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { cloneRealm, heroAt, heroesAt, heroesOf, mpOf, offer, picksWaiting, townsOf, worthOf } from '../realm/state';
+import { cloneRealm, heroAt, heroesAt, heroesOf, inOwnTown, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /**
@@ -129,6 +129,8 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
 
   // What its heroes have waiting.
   for (const h of heroesOf(g, p)) {
+    // A Normal ruler's heroes fall back from a fight that is going badly, and keep what they can of an army.
+    if (L.guards && !h.down && h.stance !== 1) order(g, { t: 'stance', p, hero: h.id, s: 1 });
     for (let i = 0; i < 4 && h.chests.length > 0; i++) order(g, { t: 'chest', p, hero: h.id, pick: g.day <= 10 ? 0 : 1 });
     for (let i = 0; i < 12 && picksWaiting(h) > 0; i++) {
       const [a, b] = offer(h), want = TAKE[(h.skills.reduce((s, v) => s + v, 0)) % TAKE.length]!;
@@ -296,9 +298,23 @@ function choose(
     return Math.trunc(((x === h.gx && y === h.gy ? 130 : 100) * v * taste) / (d * 100));
   };
   let leash: { back: Int32Array; due: number } | null = null;
+  // A host in plain sight that would beat this hero in the open: nothing is taken up within a day's march of
+  // it, but going home. (With sight nearly doubled, an Easy ruler saw a Normal one's thinner army coming from
+  // nine tiles off and fell on it: Normal lost 17 games of 72 to Easy that way, where it had lost none.)
+  const dread: { x: number; y: number; r: number }[] = [];
+  if (L.guards) for (const o of g.heroes) {
+    if (o.owner === p || o.down || !inSight(o.x, o.y) || inOwnTown(g, o)) continue;
+    const fc = forecast(g, h, o.x, o.y);
+    if (fc && fc.known && fc.verdict >= 3) dread.push({ x: o.x, y: o.y, r: Math.ceil(mpOf(o) / 150) + 1 });
+  }
+  const shunned = (x: number, y: number): boolean => {
+    if (dread.length === 0 || !dread.some((o) => Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) <= o.r)) return false;
+    const s = siteAt(g, x, y);
+    return !(s && s.kind === ST.Town && s.owner === p);
+  };
   const offerUp = (x: number, y: number, value: number, fight: boolean) => {
     const d = days(x, y);
-    if (d < 0 || value <= 0 || taken.has(y * w + x)) return;
+    if (d < 0 || value <= 0 || taken.has(y * w + x) || shunned(x, y)) return;
     if (leash) {
       const c = leash.back[y * w + x]!;
       if (c < 0 || d + Math.ceil(c / mp) + 1 > leash.due) return;
@@ -375,8 +391,18 @@ function choose(
         break;
       }
       case ST.Town:
-        if (s.owner !== p && leader) offerUp(s.x, s.y, 6000, true);
-        else if (s.owner === p && leader) {
+        if (s.owner !== p && leader) {
+          // A town it cannot see into from where it stands, it does not storm on a guess: it comes up to
+          // within sight of the walls first, and decides there the next morning. (With a road twice as fast
+          // as a meadow it could be at the walls from beyond its own sight in a day, and it stormed towns held
+          // by nearly twice what it led.) One whose defender it has just beaten it goes straight in at.
+          let at = s.y * w + s.x;
+          if (L.guards && !foeDown && !inSight(s.x, s.y) && f.cost[at]! > 0) {
+            const near = sightOf(h) - 2;
+            while (f.from[at]! >= 0 && Math.max(Math.abs((at % w) - s.x), Math.abs(Math.floor(at / w) - s.y)) < near) at = f.from[at]!;
+            if (at !== h.y * w + h.x) offerUp(at % w, Math.floor(at / w), 4000, false);
+          } else offerUp(s.x, s.y, 6000, true);
+        } else if (s.owner === p && leader) {
           // Home, when enough waits there to be worth the walk.
           const t = g.towns.find((q) => q.site === s.id)!;
           const there = waiting(g, p, t, h);
@@ -449,7 +475,7 @@ function choose(
   // early pickings are in, or the hero that guards it has been beaten, the leader makes for it: by the road if
   // it knows one, and otherwise toward the edge of what it knows that lies nearest it.
   const home = townsOf(g, p)[0];
-  const campaign = leader && home !== undefined && (g.day >= L.campaign || foeDown);
+  const campaign = leader && home !== undefined && (foeDown || (g.day >= L.campaign && (!L.guards || g.map.regions.length > 0 || mine >= 600 + 120 * g.day)));
   const fx = home ? w - 1 - g.sites[home.site]!.x : 0, fy = home ? mh - 1 - g.sites[home.site]!.y : 0;
   const n = w * mh;
   // Ground that wild things hold is not ground to go and look from: to arrive there is to fight them. (In a

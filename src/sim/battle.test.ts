@@ -2,11 +2,11 @@
 // two armies always fight the same fight; these tests hold it to that, to fairness between its two ends, and
 // to a handful of checksums that say when a change to the rules has changed how battles go.
 import { describe, expect, it } from 'vitest';
-import { createBattle, groupsOf, heroStands, survivors, type BattlePart, type BattleSide } from './battle';
-import { STRIKES, strikeDmg } from './data';
-import { hash } from './state';
+import { ARENA, FIGURES, battleScale, createBattle, groupsOf, heroStands, survivors, type BattlePart, type BattleSide } from './battle';
+import { STRIKES, def, strikeDmg } from './data';
+import { hash, maxHp, standing } from './state';
 import { step } from './step';
-import { K, type Kind } from './types';
+import { K, TILE, type Kind } from './types';
 
 type Army = [Kind, number][];
 const part = (army: Army, hero?: { lvl: number; skills?: number[]; strike?: number }): BattlePart => ({
@@ -198,3 +198,86 @@ describe('spells that strike', () => {
 
 /** Winner, length and checksum of five set battles. They change only when the battlefield's rules do: say so when they do. */
 const PINNED: number[][] = [[0, 36, 3815387999], [0, 72, 201406817], [0, 147, 4057974988], [-2, 340, 44341783], [1, 70, 2153425135]];
+
+describe('a battle too big for its field (M8: "Battle becomes weird when you have hundreds of units")', () => {
+  const BIG = side([part([[K.Swordsman, 120], [K.Archer, 100], [K.Pikeman, 60], [K.Knight, 24], [K.Dragon, 6]], { lvl: 9, skills: [2, 2, 0, 1] })], 0, 1);
+  const HORDE = side([part([[K.Brigand, 140], [K.Wolf, 90], [K.Ogre, 50], [K.Harpy, 16], [K.Troll, 4]])]);
+
+  it('an army of up to seventy-two is stood a soldier to a figure, as it always was; a bigger one, several to a figure', () => {
+    const of = (n: number) => battleScale([side([part([[K.Swordsman, n]])]), side([part([[K.Archer, 10]])])]);
+    expect([of(1), of(FIGURES), of(FIGURES + 1), of(300), of(1000)]).toEqual([1, 1, 2, 5, 14]);
+    // The bigger army sets the measure for both.
+    expect(battleScale([RETINUE, BIG])).toBe(5);
+    for (const e of createBattle(1, [HOST, WILD]).ents) expect(e.many).toBe(1);
+  });
+
+  it('every soldier is on the field, in health and in harm: a figure has the health of all it stands for and hits as hard as those still standing', () => {
+    const g = createBattle(1, [BIG, HORDE]);
+    for (const [p, s] of [[0, BIG], [1, HORDE]] as const) {
+      const mine = g.ents.filter((e) => e.owner === p && e.lead === 0);
+      // No more figures than the field holds (and one over for each kind, whose last figure may be a short one).
+      expect(mine.length).toBeLessThanOrEqual(FIGURES + s.parts[0]!.army.length);
+      for (const st of s.parts[0]!.army) {
+        const of = mine.filter((e) => e.kind === st.kind);
+        expect(of.reduce((n, e) => n + e.many, 0), `${def(st.kind).plural}`).toBe(st.n);
+        expect(of.reduce((n, e) => n + e.hp, 0)).toBe(st.n * def(st.kind).hp);
+        // As nearly of a size as whole soldiers allow.
+        expect(Math.max(...of.map((e) => e.many)) - Math.min(...of.map((e) => e.many))).toBeLessThanOrEqual(1);
+      }
+      expect(survivors(g, p)).toEqual(s.parts[0]!.army.map((st) => ({ kind: st.kind, n: st.n })).sort((a, b) => survivors(g, p).findIndex((x) => x.kind === a.kind) - survivors(g, p).findIndex((x) => x.kind === b.kind)));
+    }
+    // Nobody is stood off the edge of the field (where the thirty-fourth rank of three hundred used to be).
+    for (const e of g.ents) expect(e.x >= 0 && e.y >= 0 && e.x < ARENA.w * TILE && e.y < ARENA.h * TILE).toBe(true);
+    // A figure of five with the health of two and a bit left is three soldiers standing.
+    const f = g.ents.find((e) => e.many === 5)!;
+    expect([maxHp(f), standing(f)]).toEqual([5 * def(f.kind).hp, 5]);
+    f.hp = 2 * def(f.kind).hp + 1;
+    expect(standing(f)).toBe(3);
+    f.hp = 1;
+    expect(standing(f)).toBe(1);
+  });
+
+  it('is fought to an end well inside its time, and is the same fight from either end of the field', () => {
+    const a = fight(BIG, HORDE), b = fight(HORDE, BIG);
+    expect(a.winner).toBeGreaterThanOrEqual(0);
+    expect(a.ticks).toBeLessThan(600);
+    expect([b.winner, b.ticks]).toEqual([1 - a.winner, a.ticks]);
+    expect(b.left[1 - a.winner]).toEqual(a.left[a.winner]);
+    // Nobody ends with more than it began with, of any kind.
+    const began = (s: BattleSide) => new Map(s.parts[0]!.army.map((st) => [st.kind, st.n]));
+    for (const [k, s] of [[0, BIG], [1, HORDE]] as const) for (const st of a.left[k]) expect(st.n).toBeLessThanOrEqual(began(s).get(st.kind)!);
+    expect(count(a.left[a.winner]!)).toBeGreaterThan(0);
+    // And the same fight twice is the same fight.
+    expect(fight(BIG, HORDE).hash).toBe(a.hash);
+  });
+
+  it('comes out much as the same fight a quarter of the size does: the measure changes how finely it is drawn, not who wins', () => {
+    const small = (s: BattleSide, d: number): BattleSide => ({ ...s, parts: s.parts.map((pt) => ({ ...pt, army: pt.army.map((st) => ({ kind: st.kind, n: Math.max(1, Math.round(st.n / d)) })) })) });
+    const a = fight(BIG, HORDE), q = fight(small(BIG, 4), small(HORDE, 4));
+    expect(battleScale([small(BIG, 4), small(HORDE, 4)])).toBeLessThan(battleScale([BIG, HORDE]));
+    expect(q.winner).toBe(a.winner);
+    const share = (r: typeof a, s: BattleSide) => count(r.left[r.winner]!) / count(s.parts[0]!.army);
+    const big = a.winner === 0 ? BIG : HORDE;
+    expect(Math.abs(share(a, big) - share(q, small(big, 4)))).toBeLessThan(0.2);
+  });
+
+  it('a Thunderbolt called down on a figure fells no more than one of the soldiers it stands for', () => {
+    const caster = side([part([[K.Archer, 4]], { lvl: 10, strike: 2 })]);
+    const g = createBattle(1, [caster, side([part([[K.Swordsman, 400]])])]);
+    expect(battleScale([caster, side([part([[K.Swordsman, 400]])])])).toBe(6);
+    const one = def(K.Swordsman).hp;
+    expect(strikeDmg(STRIKES[2]!, 10)).toBeGreaterThan(one);
+    let before = new Map(g.ents.filter((e) => e.owner === 1).map((e) => [e.id, e.hp]));
+    let struck = false;
+    while (g.winner === -1 && g.tick < 400 && !struck) {
+      before = new Map(g.ents.filter((e) => e.owner === 1).map((e) => [e.id, e.hp]));
+      step(g);
+      struck = g.events.some((e) => e.t === 'struck');
+    }
+    expect(struck).toBe(true);
+    // Whatever else hit it on that tick, an arrow or two, the bolt itself took one soldier's health and no more.
+    const worst = Math.max(...g.ents.filter((e) => e.owner === 1 && before.has(e.id)).map((e) => before.get(e.id)! - e.hp));
+    expect(worst).toBeLessThan(one + 4 * def(K.Archer).dmg * 2 + 60);
+    expect(worst).toBeGreaterThanOrEqual(Math.min(one, 1));
+  });
+});

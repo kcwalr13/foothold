@@ -29,6 +29,12 @@ it a much bigger and longer game, has begun with the country):
   Throwers and Gyrocopters, and Wolves, Ogres and Harpies. A hero standing there hires what waits.
 - **A rival that remembers**: it keeps track of a host of yours it has seen, and in a country it will not
   leave its town to one that has come out.
+- **Getting about**: a road is twice as fast as a meadow; a hero sees nine tiles and a town twelve; a scout
+  knows a mountain from a meadow before it gets there, so a road named into the fog is the road it will take;
+  a tap on a rival hero in sight is a hunt, and the hunter follows where it goes; and The Way Home sets a hero
+  and its company down in a town of yours at once.
+- **Battles of any size**: past seventy-two a side, the field holds figures that each stand for several
+  soldiers and lose them one at a time.
 - **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
   three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
   has seen. The light and the shadows go round with the day.

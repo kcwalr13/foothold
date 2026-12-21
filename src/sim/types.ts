@@ -250,6 +250,12 @@ export interface Entity {
   riled: number;
   /** A Classic hero's skills: how many times it has picked each (`SKILLS` in data.ts). Empty for everything else. */
   skills: number[];
+  /**
+   * How many soldiers this figure stands for (a battle of the Realm, M8): 1, but in a battle too big for its
+   * field, where each figure is several. Its health is theirs together, it hits as hard as those of them still
+   * standing (`standing`), and `survivors` counts them.
+   */
+  many: number;
   /** What a leader is known for: which of `SPECS` its own company fights by while it stands. 0 for none, and for everything else. */
   spec: number;
   /**

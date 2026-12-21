@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
 import { ARTIFACTS, DWELLINGS, REALM, RES, SKILL_SAYS, SPELLS, TB, TIER_NAMES, affords, buildingCost, classOf, costWords, heroCard, howMany, isMine, marketLot, people, type Purse, type Res } from '../../realm/data';
 import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
-import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, unhired } from '../../realm/state';
+import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, townsOf, unhired } from '../../realm/state';
 import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K, type Faction } from '../../sim/types';
 import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
-import { survivors } from '../../sim/battle';
+import { survivors, FIGURES } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { dawnOrders, realmBot } from '../../ai/realm';
@@ -17,6 +17,9 @@ import { RealmGame, type PathView, type Stop } from './game';
 import { SmallMap } from './smallmap';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
+
+/** The Way Home, by its place among the spells. */
+const HOME_SPELL = SPELLS.findIndex((sp) => sp.home);
 
 interface Pt { x: number; y: number }
 
@@ -176,16 +179,19 @@ function Item({ id, children }: { id: number; children?: preact.ComponentChildre
   );
 }
 
-export function Army({ army, owner, words }: { army: readonly Stack[]; owner: number; words?: boolean }) {
+/** An army in a line. With `max`, no more kinds than that are shown and the rest are counted ("+3"): a hero's card has one line for it. */
+export function Army({ army, owner, words, max }: { army: readonly Stack[]; owner: number; words?: boolean; max?: number }) {
   if (army.length === 0) return <span class="r-army empty">nobody</span>;
+  const shown = max !== undefined && army.length > max ? army.slice(0, max - 1) : army, rest = army.slice(shown.length);
   return (
-    <span class="r-army">
-      {army.map((s) => (
+    <span class="r-army" aria-label={max !== undefined ? army.map((s) => `${s.n} ${s.n === 1 ? def(s.kind).name : def(s.kind).plural}`).join(', ') : undefined}>
+      {shown.map((s) => (
         <span class="r-stack" key={s.kind} title={def(s.kind).plural}>
           <img src={creatureIcon(s.kind, owner)} alt="" />
           <b>{words ? (s.n === 1 ? `one ${def(s.kind).name}` : `${howMany(s.n)} ${def(s.kind).plural}`) : s.n}</b>
         </span>
       ))}
+      {rest.length > 0 && <span class="r-stack r-more" title={rest.map((s) => def(s.kind).plural).join(', ')}><b>+{rest.reduce((n, s) => n + s.n, 0)}</b></span>}
     </span>
   );
 }
@@ -298,10 +304,11 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
 /** The card for a road that ends at a rival hero in the open. */
 function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
   const stop = pv.stops.find((st) => st.fight?.what === 'hero')!, o = m.heroOn(stop.x, stop.y);
+  const picked = m.hero(), hunter = picked && picked.hunt >= 0 ? picked : undefined;
   return (
     <div class="r-card r-site" role="status">
       <b class="r-title">{o ? `${m.name(o)}, level ${o.lvl}` : "The rival's hero"}</b>
-      <span>The rival's hero. It will have moved by the time you get there: heroes that meet on the road fight.</span>
+      <span>{hunter ? `${m.name(hunter)} is after it, and follows where it goes for as long as it is in sight: heroes that meet on the road fight.` : "The rival's hero. It will have moved by the time you get there: heroes that meet on the road fight."}</span>
       {o && o.items.length > 0 && <span class="r-guard">It carries <span class="r-carried" aria-label={o.items.map((id) => ARTIFACTS[id]?.name).join(', ')}>{o.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span> {o.items.map((id) => ARTIFACTS[id]?.name).join(', ')}</span>}
       <FightLines m={m} f={stop.fight!} foe={o ? o.owner : 1} />
       <span class="r-eta">{eta(pv, stop)}</span>
@@ -309,7 +316,12 @@ function FoeCard({ m, pv }: { m: RealmGame; pv: PathView; rev: number }) {
   );
 }
 
-function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
+/**
+ * A hero's card. With three heroes on the screen the two that are not picked are `small`: a face, a name and one
+ * line of army, so that the cards and the picked hero's orders above them all fit under the top bar (Kyle, Dec
+ * 21: "the left hand side of the screen gets too full and pushes the commands up and off the top").
+ */
+function HeroCard({ m, h, small }: { m: RealmGame; h: Hero; rev: number; small?: boolean }) {
   const on = m.sel.value === h.id;
   const lastTap = useRef(0);
   // How much of today's march the picked hero's road will use: the rest of the bar is a day not yet spent.
@@ -317,10 +329,13 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   const full = Math.max(1, mpOf(h));
   const planned = pv ? (pv.nights[pv.nights.length - 1]! > 0 ? h.mp : Math.max(0, h.mp - pv.spare)) : 0;
   const lead = h.with >= 0 ? m.g.heroes[h.with] : undefined;
+  // Something is taught where it stands that it does not know and has room for: its face says so, since the
+  // sheet behind the face is where a spell is learnt (Kyle built every building and never found The Way Home).
+  const lesson = m.phase.value === 'morning' && !h.down && h.spells.length < REALM.spells && teachesAt(m.g, h).some((i) => !h.spells.includes(i));
   return (
-    <div class="r-hwrap">
+    <div class={`r-hwrap ${small ? 'small' : ''}`}>
     <button
-      class={`r-hero ${on ? 'on' : ''} ${h.down ? 'down' : ''}`} aria-pressed={on} aria-label={`${m.name(h)}, level ${h.lvl}`}
+      class={`r-hero ${on ? 'on' : ''} ${h.down ? 'down' : ''} ${small ? 'small' : ''}`} aria-pressed={on} aria-label={`${m.name(h)}, level ${h.lvl}`}
       onClick={() => {
         const now = performance.now();
         if (on || now - lastTap.current < 400) m.centreOn(h.x, h.y);
@@ -333,8 +348,8 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
       <img class="r-face" src={portrait(h.kind, h.who, h.owner)} alt="" />
       <span class="r-who">
         <b>{m.name(h)} <i>lvl {h.lvl}{lead && !h.down ? ` · with ${m.name(lead).replace(/^(Sir|Lady|Brother|Sister) /, '')}` : ''}</i></b>
-        {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} />}
-        {h.items.length > 0 && <span class="r-carried" aria-label={`Carries ${h.items.map((id) => ARTIFACTS[id]?.name).join(', ')}`}>{h.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span>}
+        {h.down ? <span class="r-sub">Back on day {h.down}</span> : <Army army={h.army} owner={h.owner} max={4} />}
+        {h.items.length > 0 && !small && <span class="r-carried" aria-label={`Carries ${h.items.map((id) => ARTIFACTS[id]?.name).join(', ')}`}>{h.items.map((id, i) => <img key={i} src={artifactIcon(id)} alt="" />)}</span>}
         {!h.down && (
           <span class="r-mp" aria-label={pv ? `Today's march: ${Math.round((planned * 100) / full)}% of it is spoken for` : 'Movement left today'}>
             <i style={{ width: `${Math.round((h.mp * 100) / full)}%` }} />
@@ -346,6 +361,7 @@ function HeroCard({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
     </button>
     {/* The face is a way in of its own: who this hero is, what it is known for, what it has learnt. */}
     <button class="r-facebtn" aria-label={`About ${m.name(h)}`} onClick={() => { m.sheet.value = h.id; }} />
+    {lesson && <em class="r-lesson" role="img" aria-label={`${m.name(h)} can learn a spell here: tap its face`} />}
     </div>
   );
 }
@@ -359,6 +375,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   // What can be done with what it carries, this morning: handed to a hero of yours standing with it, left in a
   // town of yours or an open barrow, and what lies there taken up.
   const morning = m.phase.value === 'morning' && !h.down;
+  const g = m.g, towns = townsOf(g, h.owner);
   const here = morning ? lyingAt(m.g, h) : undefined;
   const beside = morning ? m.mineOn(h.x, h.y).filter((q) => q.id !== h.id) : [];
   const full = h.items.length >= REALM.carry;
@@ -426,7 +443,10 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
             const spent = (sp.march && h.wind > 0) || (sp.sight && h.eye > 0);
             return (
               <SpellLine key={id} id={id}>
-                {morning && sp.kind === 'road' && (
+                {morning && sp.home && towns.length > 1 && towns.map((t) => (
+                  <button key={t.site} class="r-btn" disabled={h.mana < sp.cost || (g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y)} aria-label={`Cast ${sp.name} to ${g.sites[t.site]!.name}${h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id, to: t.site })}>To {g.sites[t.site]!.name}</button>
+                ))}
+                {morning && sp.kind === 'road' && !(sp.home && towns.length > 1) && (
                   <button class="r-btn" disabled={!!spent || h.mana < sp.cost} aria-label={`Cast ${sp.name}${spent ? ': cast already today' : h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id })}>{spent ? 'Cast today' : 'Cast'}</button>
                 )}
                 {sp.kind === 'battle' && (
@@ -747,6 +767,8 @@ function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
     };
   }, [f]);
   const b = show.current;
+  // A battle too big for its field is fought by figures that each stand for several (`FIGURES`).
+  const scale = Math.max(1, Math.ceil(Math.max(...f.setup.seats.map((s) => s.army.reduce((n, st) => n + st.n, 0))) / FIGURES));
   return (
     <div class="r-battle" role="dialog" aria-label="The battle">
       <canvas ref={canvas} class="field" />
@@ -757,6 +779,7 @@ function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
             <Army army={b ? survivors(b.g, k) : f.setup.seats[k]!.army} owner={f.setup.seats[k]!.owner} />
           </div>
         ))}
+        {scale > 1 && <span class="r-bscale">Each figure stands for {scale} at the most</span>}
       </div>
       {!over && (
         <div class="r-bbtns">
@@ -805,6 +828,13 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const phase = m.phase.value, g = m.g, side = g.sides[m.me]!;
   const [menu, setMenu] = useState(false);
   const [small, setSmall] = useState(false);
+  // The hero whose Way Home chip has been tapped once: the second tap on it is the order.
+  const [homing, setHome] = useState(-1);
+  useEffect(() => {
+    if (homing < 0) return;
+    const id = setTimeout(() => setHome(-1), 4000);
+    return () => clearTimeout(id);
+  }, [homing]);
   const inc = income(g, m.me);
   // While a day plays, the bar shows the day being played and what was in the chest that morning.
   const day = phase === 'day' ? m.was.day : g.day, gold = phase === 'day' ? m.was.gold : side.gold, crystal = phase === 'day' ? m.was.crystal : side.crystal;
@@ -822,6 +852,13 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const report = m.report.value;
   const picked = m.hero();
   const road = phase === 'morning' ? m.path() : null;
+  // The towns the picked hero could be in at once: it knows The Way Home, has the mana, and is not standing in
+  // the only one. The chip is beside its other orders, since a spell two taps deep in a sheet is not a quick way home.
+  const homeTowns = picked && !picked.down && phase === 'morning' && picked.spells.includes(HOME_SPELL) && picked.mana >= SPELLS[HOME_SPELL]!.cost
+    ? townsOf(g, m.me).filter((t) => g.sites[t.site]!.x !== picked.x || g.sites[t.site]!.y !== picked.y) : [];
+  const wayHome = homeTowns.length > 0 ? homeTowns : null;
+  const armed = !!picked && homing === picked.id && !!wayHome;
+  const chips = picked ? 1 + (heroes.filter((h) => !h.down).length > 1 ? 1 : 0) + (picked.gx >= 0 ? 1 : 0) + (m.canGoBack() ? 1 : 0) + (wayHome ? 1 : 0) : 0;
   // A warning at dusk when a rival hero is in sight and within two days' march of a town of yours.
   let near = '';
   for (const o of g.heroes) {
@@ -870,17 +907,17 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
       </div>
       {toast && performance.now() - toast.at < 3200
-        ? <div class="r-toast" role="status">{toast.text}</div>
-        : tip && <div class="r-toast r-tip" role="note">{tip}</div>}
+        ? <div class={`r-toast ${heroes.length > 2 ? 'aside' : ''}`} role="status">{toast.text}</div>
+        : tip && !(phase === 'morning' && g.heroes.some((q) => q.owner === m.me && (q.chests.length > 0 || (picksWaiting(q) > 0 && q.down === 0)))) && <div class={`r-toast r-tip ${heroes.length > 2 ? 'aside' : ''}`} role="note">{tip}</div>}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
       {phase === 'morning' && !site && road?.stops.some((st) => st.fight?.what === 'hero') && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
       {m.battle.value && (m.watch.value ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
       {m.sheet.value >= 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
-      <div class="r-heroes">
+      <div class={`r-heroes ${heroes.length > 2 ? 'many' : ''}`}>
         {phase === 'morning' && picked && !picked.down && (
-          <div class="r-chips" role="group" aria-label={`Orders for ${m.name(picked)}`}>
+          <div class={`r-chips ${chips > 4 ? 'three' : ''}`} role="group" aria-label={`Orders for ${m.name(picked)}`}>
             <button
               class="r-btn r-chip" aria-pressed={picked.stance === 1}
               aria-label={picked.stance === 1 ? `${m.name(picked)} falls back when a fight goes badly: tap to fight to the end` : `${m.name(picked)} fights to the end: tap to fall back when a fight goes badly`}
@@ -898,16 +935,31 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
               </button>
             )}
             {picked.gx >= 0 && (
-              <button class="r-btn r-chip" aria-label={picked.then.length > 0 ? "Take the last stop off this hero's road" : "Call off this hero's road"} onClick={() => m.undo()}>
-                {picked.then.length > 0 ? 'Undo last stop' : 'Call off the road'}
+              <button class="r-btn r-chip" aria-label={picked.then.length > 0 ? "Take the last stop off this hero's road" : picked.hunt >= 0 ? 'Call off the hunt' : "Call off this hero's road"} onClick={() => m.undo()}>
+                {picked.then.length > 0 ? 'Undo last stop' : picked.hunt >= 0 ? 'Call off the hunt' : 'Call off the road'}
               </button>
             )}
             {m.canGoBack() && (
               <button class="r-btn r-chip" aria-label={`And then back to where ${m.name(picked)} stands now`} onClick={() => m.andBack()}>…and back here</button>
             )}
+            {wayHome && (
+              <button
+                class="r-btn r-chip r-homechip" aria-pressed={armed}
+                aria-label={wayHome.length > 1 ? `The Way Home: say which town ${m.name(picked)} goes to` : armed ? `Tap again: ${m.name(picked)} is in ${m.g.sites[wayHome[0]!.site]!.name} at once` : `The Way Home: ${m.name(picked)} to ${m.g.sites[wayHome[0]!.site]!.name}, at once`}
+                onClick={() => {
+                  // To one town it is two taps on the same chip (it cannot be taken back); to one of several, its sheet asks which.
+                  if (wayHome.length > 1) { m.sheet.value = picked.id; return; }
+                  if (!armed) { setHome(picked.id); return; }
+                  setHome(-1);
+                  m.give({ t: 'cast', p: m.me, hero: picked.id, spell: HOME_SPELL, to: wayHome[0]!.site });
+                }}
+              >
+                {armed ? 'Tap again to go' : 'The Way Home'}
+              </button>
+            )}
           </div>
         )}
-        {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} rev={rev} />)}
+        {heroes.map((h) => <HeroCard key={h.id} m={m} h={h} rev={rev} small={heroes.length > 2 && h.id !== m.sel.value} />)}
       </div>
       {phase === 'morning' && (
         <button class="r-btn r-go" onClick={() => m.endMorning()} aria-label="Begin the day">

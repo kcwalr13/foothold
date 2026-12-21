@@ -7,12 +7,12 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, RES, SPELLS, TB, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
-import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, order, runDay } from './day';
+import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, learn, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
-import { flood } from './path';
-import { cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
+import { findPath, flood } from './path';
+import { addHero, cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
 import { GR, ST, type DayEvent, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -672,7 +672,7 @@ describe('magic', () => {
   it('the Way Home brings a hero to its town at once, alone, and a night in a town with a tower makes its mana whole', () => {
     const g = createRealm(7), h = g.heroes[0]!, t = townsOf(g, 0)[0]!, town = g.sites[t.site]!;
     h.spells = [sp('home')];
-    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('It is home already');
+    expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('It is there already');
     h.x = 20;
     h.y = 20;
     order(g, { t: 'go', p: 0, hero: 0, x: 24, y: 20 });
@@ -1294,6 +1294,185 @@ describe('fights and the rival', () => {
       expect(h1.army).toEqual(h0.army);
       expect(g.sides[1]!.gold).toBe(g.sides[0]!.gold);
     }
+  });
+});
+
+describe("Kyle's notes of Dec 21: getting about, going after a rival, levels, and the way home", () => {
+  const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
+  it('a road is twice as fast as a meadow, and everyone sees nearly twice as far', () => {
+    expect([STEP[GR.Road]! * 2, STEP[GR.Bridge]! * 2]).toEqual([STEP[GR.Open], STEP[GR.Open]]);
+    expect(Math.floor(REALM.mp / STEP[GR.Road]!)).toBe(20);
+    const g = createRealm(7), h = g.heroes[0]!, t = g.sites[townsOf(g, 0)[0]!.site]!;
+    expect(sightOf(h)).toBe(9);
+    expect([REALM.townSight, REALM.mineSight, REALM.lookoutSight]).toEqual([12, 5, 18]);
+    // The town sees twelve tiles each way on its first morning, and no further.
+    const seen = (x: number, y: number) => g.sides[0]!.seen[y * g.map.w + x];
+    expect([seen(t.x + 12, t.y), seen(t.x + 13, t.y)]).toEqual([1, 0]);
+  });
+
+  it('a road into the fog is the road that is really there: the lie of the land is known, and what stands on it is not', () => {
+    const map = country('L', 7), g = createRealm(7, map), h = g.heroes[0]!, w = map.w;
+    // A way out of the home region that nobody has seen: by its den's place.
+    const way = map.ways.find((v) => v.a === 1 || v.b === 1)!, den = g.sites[way.site]!;
+    expect(g.sides[0]!.seen[den.y * w + den.x]).toBe(0);
+    const road = findPath(g, 0, h.x, h.y, den.x, den.y)!, truth = findPath(g, -1, h.x, h.y, den.x, den.y)!;
+    expect(road.length).toBeGreaterThan(12);
+    // Step for step what a side that has seen all of it would walk, and never over mountain or water.
+    expect(road.map((s) => [s.x, s.y])).toEqual(truth.map((s) => [s.x, s.y]));
+    for (const s of road) expect(passable(map.ground[s.y * w + s.x]!)).toBe(true);
+    // What stands in the fog is not known: the den closes nothing until it is seen. A place beyond it is
+    // reached through it in the plan, and the hero finds out when it gets there.
+    const beyond = map.regions[way.a === 1 ? way.b : way.a]!;
+    const far = findPath(g, 0, h.x, h.y, beyond.x, beyond.y)!;
+    expect(far.some((s) => s.x === den.x && s.y === den.y)).toBe(true);
+    g.sides[0]!.seen[den.y * w + den.x] = 1;
+    const now = findPath(g, 0, h.x, h.y, beyond.x, beyond.y);
+    expect(now === null || !now.some((s) => s.x === den.x && s.y === den.y)).toBe(true);
+    // A mountainside in the fog is not somewhere to stand: the hero is sent to the nearest ground to it.
+    let rock = -1;
+    for (let i = 0; i < map.ground.length && rock < 0; i++) if (map.ground[i] === GR.Mountain && map.region[i] === 1 && g.sides[0]!.seen[i] === 0 && i % w > 2 && i % w < w - 3) rock = i;
+    expect(rock).toBeGreaterThan(0);
+    expect(order(g, { t: 'go', p: 0, hero: 0, x: rock % w, y: Math.floor(rock / w) })).toBe('');
+    expect(passable(map.ground[h.gy * w + h.gx]!)).toBe(true);
+    expect(Math.hypot(h.gx - (rock % w), h.gy - Math.floor(rock / w))).toBeLessThan(6);
+    // And a day's march into the fog wastes none of the day: the hero has gone as far along that road as its march allows.
+    order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+    const first = findPath(g, 0, h.x, h.y, den.x, den.y)!;
+    let afford = 0, spent = 0;
+    for (const s of first.slice(0, -1)) {
+      if (spent + s.cost > h.mp) break;
+      spent += s.cost;
+      afford++;
+    }
+    runDay(g);
+    const left = findPath(g, 0, h.x, h.y, den.x, den.y)!;
+    expect(first.length - left.length).toBeGreaterThanOrEqual(Math.min(afford, first.length - 1) - 1);
+  });
+
+  it('a hero goes on levelling past twelve, and every level is another skill to pick', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
+    expect(REALM.levelMax).toBeGreaterThanOrEqual(30);
+    h.lvl = 12;
+    h.xp = 0;
+    learn(g, h, REALM.levelXp * 12 + REALM.levelXp * 13);
+    expect(h.lvl).toBe(14);
+    for (let i = 0; i < 13; i++) expect(order(g, { t: 'skill', p: 0, hero: 0, pick: i % 2 })).toBe('');
+    expect(h.skills.reduce((a, b) => a + b, 0)).toBe(13);
+    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).toBe('Nothing to pick');
+    expect(manaOf(h)).toBe(REALM.mana + REALM.manaLvl * 13);
+  });
+
+  it('a hero sent after a rival hero follows it where it goes, and a hero sent to where it stood does not', () => {
+    const setup = () => {
+      const g = createRealm(7), a = g.heroes[0]!, b = g.heroes[1]!;
+      // Out in the open south of the Greywater road, eight tiles apart, in plain sight of each other.
+      Object.assign(a, { x: 14, y: 30 });
+      Object.assign(b, { x: 22, y: 30 });
+      a.army = [{ kind: K.Swordsman, n: 30 }];
+      b.army = [{ kind: K.Swordsman, n: 6 }];
+      reveal(g);
+      return { g, a, b };
+    };
+    // The rival walks five tiles off to the side this morning.
+    {
+      const { g, a, b } = setup();
+      expect(g.sides[0]!.vis[b.y * g.map.w + b.x]).toBe(1);
+      expect(order(g, { t: 'go', p: 1, hero: b.id, x: 22, y: 25 })).toBe('');
+      expect(order(g, { t: 'go', p: 0, hero: a.id, x: 22, y: 30 })).toBe('');
+      const log = runDay(g);
+      expect(log.events.some((e) => e.t === 'fight')).toBe(false);
+      expect([a.x, a.y]).toEqual([22, 30]);
+    }
+    {
+      const { g, a, b } = setup();
+      expect(order(g, { t: 'hunt', p: 0, hero: a.id, foe: a.id })).toBe('No such hero to go after');
+      expect(order(g, { t: 'hunt', p: 0, hero: a.id, foe: b.id })).toBe('');
+      expect([a.hunt, a.gx, a.gy]).toEqual([b.id, 22, 30]);
+      expect(order(g, { t: 'go', p: 1, hero: b.id, x: 22, y: 25 })).toBe('');
+      // Through the woods it is a day and a bit: the hunt goes on the next morning with no new order.
+      let fight = runDay(g).events.find((e) => e.t === 'fight');
+      expect([a.hunt, a.gx, a.gy]).toEqual(fight ? [-1, -1, -1] : [b.id, 22, 25]);
+      if (!fight) fight = runDay(g).events.find((e) => e.t === 'fight');
+      expect(fight).toBeDefined();
+      // Caught where it had got to, not where it stood in the morning; and with it beaten, nothing is hunted.
+      expect(b.down).toBeGreaterThan(0);
+      expect(Math.max(Math.abs(a.x - 22), Math.abs(a.y - 30))).toBeGreaterThan(1);
+      expect([a.hunt, a.gx]).toEqual([-1, -1]);
+    }
+    // Any other road puts an end to it; so does the rival going out of sight, once the hero is where it was last seen.
+    {
+      const { g, a, b } = setup();
+      order(g, { t: 'hunt', p: 0, hero: a.id, foe: b.id });
+      expect(order(g, { t: 'go', p: 0, hero: a.id, x: 14, y: 28 })).toBe('');
+      expect(a.hunt).toBe(-1);
+      order(g, { t: 'hunt', p: 0, hero: a.id, foe: b.id });
+      order(g, { t: 'halt', p: 0, hero: a.id });
+      expect([a.hunt, a.gx]).toEqual([-1, -1]);
+      // Not in sight: nobody sets out after a rumour.
+      Object.assign(b, { x: 40, y: 30 });
+      reveal(g);
+      expect(order(g, { t: 'hunt', p: 0, hero: a.id, foe: b.id })).toBe('It is not in sight');
+    }
+    // One that goes to ground in its own town is not followed in: the hero draws up beside it, and storms nothing.
+    {
+      const { g, a, b } = setup();
+      const home = g.sites[townsOf(g, 1)[0]!.site]!;
+      Object.assign(a, { x: home.x - 6, y: home.y });
+      Object.assign(b, { x: home.x - 2, y: home.y });
+      a.army = [{ kind: K.Swordsman, n: 4 }];
+      b.army = [{ kind: K.Swordsman, n: 4 }];
+      reveal(g);
+      expect(order(g, { t: 'hunt', p: 0, hero: a.id, foe: b.id })).toBe('');
+      order(g, { t: 'go', p: 1, hero: b.id, x: home.x, y: home.y });
+      const log = runDay(g);
+      expect(log.events.some((e) => e.t === 'fight')).toBe(false);
+      expect([b.x, b.y]).toEqual([home.x, home.y]);
+      expect(home.owner).toBe(1);
+      expect(Math.max(Math.abs(a.x - home.x), Math.abs(a.y - home.y))).toBe(1);
+      expect(a.hunt).toBe(-1);
+    }
+  });
+
+  it('the Way Home leads to the town it is told, and whoever travels with the hero comes too', () => {
+    const map = country('L', 7), g = createRealm(7, map), a = g.heroes[0]!, home = g.sites[townsOf(g, 0)[0]!.site]!;
+    const b = addHero(g, 0, townsOf(g, 0)[0]!), c = addHero(g, 0, townsOf(g, 0)[0]!);
+    // A town that is nobody's, taken: a second town to go home to.
+    const hold = g.sites.find((s) => s.kind === ST.Town && s.owner < 0)!;
+    hold.owner = 0;
+    hold.guards = [];
+    expect(townsOf(g, 0).map((t) => t.site)).toEqual([home.id, hold.id]);
+    for (const q of [a, b, c]) Object.assign(q, { x: home.x + 5, y: home.y });
+    a.spells = [sp('home')];
+    a.mana = 30;
+    b.with = a.id;
+    // The third hero stands there too, and travels with nobody: it stays.
+    expect(order(g, { t: 'cast', p: 0, hero: a.id, spell: sp('home'), to: g.sites.find((s) => s.kind === ST.Town && s.owner === 1)!.id })).toBe('That is no town of yours');
+    expect(order(g, { t: 'cast', p: 0, hero: a.id, spell: sp('home'), to: hold.id })).toBe('');
+    expect([a.x, a.y, b.x, b.y]).toEqual([hold.x, hold.y, hold.x, hold.y]);
+    expect([c.x, c.y]).toEqual([home.x + 5, home.y]);
+    expect([b.with, a.mana]).toEqual([a.id, 20]);
+    // Left out, it is the first of your towns, as it always was.
+    expect(order(g, { t: 'cast', p: 0, hero: a.id, spell: sp('home') })).toBe('');
+    expect([a.x, a.y, b.x, b.y]).toEqual([home.x, home.y, home.x, home.y]);
+  });
+
+  it('a Normal ruler takes up nothing within a day of a host it can see and would lose to', () => {
+    const g = createRealm(7), a = g.heroes[0]!, b = g.heroes[1]!;
+    for (let d = 0; d < 3; d++) runDay(g);
+    // The other side's host, far the stronger, stands by a chest that this hero could have today.
+    const chest = g.sites.find((s) => s.kind === ST.Chest && !s.gone && s.guards.length === 0 && s.x < g.map.w / 2)!;
+    Object.assign(a, { x: chest.x - 4, y: chest.y, gx: -1, gy: -1 });
+    Object.assign(b, { x: chest.x + 3, y: chest.y, gx: -1, gy: -1 });
+    b.army = [{ kind: K.Knight, n: 40 }];
+    reveal(g);
+    const near = (o: { t: string; x?: number; y?: number }) => o.t === 'go' && Math.max(Math.abs(o.x! - b.x), Math.abs(o.y! - b.y)) <= 10;
+    const home = g.sites[townsOf(g, 0)[0]!.site]!;
+    const orders = dawnOrders(g, 0, 1, 0).filter((o) => (o.t === 'go' || o.t === 'then') && (o as { hero: number }).hero === a.id) as { t: string; x: number; y: number }[];
+    for (const o of orders) expect(near(o) && !(o.x === home.x && o.y === home.y), `${o.t} ${o.x},${o.y}`).toBe(false);
+    // An Easy one knows no better, and one that is the stronger goes for the chest.
+    b.army = [{ kind: K.Swordsman, n: 1 }];
+    reveal(g);
+    expect(dawnOrders(g, 0, 1, 0).some((o) => o.t === 'go' && near(o as { t: string; x: number; y: number }))).toBe(true);
   });
 });
 

@@ -1,4 +1,173 @@
-# Balance report: M8 · The Deep Realm, gate 2, build 1: timber, iron and the Market (Dec 17)
+# Balance report: M8 · The Deep Realm, Kyle's notes of Dec 21: getting about, hunting, levels, big battles (Dec 21)
+
+Kyle passed gate 1 and sent eight notes from play: a big country "takes a very long time to cross"; heroes
+"got capped at level 12"; he cannot name a rival army as a target, "just the space they were on at the
+beginning of the turn"; "map vision should be much larger"; "pathing into and around fog of war is very bad
+and wastes lots of days of movement"; he needs a "teleport spell to get back to your base quickly"; three
+heroes with many units push "the commands up and off the top of the screen"; and "battle becomes weird when
+you have hundreds of units". (The ninth, nothing to spend on once every building stands, is the town tree's:
+the next build.)
+
+## The rules
+
+| | Before | Now |
+|---|---|---|
+| A step on a road or a bridge | 100 (half as fast again as a meadow) | **75** (twice as fast: twenty tiles a day) |
+| A hero sees | 5 tiles | **9** |
+| A town sees | 7 | **12** |
+| A flagged mine sees | 3 | **5** |
+| A flagged lookout sees | 11 | **18** |
+| A road through country nobody has seen | planned as if it were open meadow, a little slow | planned over **the ground as it is** |
+| A place named in the fog that cannot be stood on | the hero walks to it and stops short | the road is to **the nearest ground that can** |
+| A hero's top level | 12 | **40** (out of a game's reach) |
+| A rival hero in sight | a road to the tile it stood on | **a hunt**: the road is to where it is, each tick |
+| The Way Home | the hero alone, to the first town | the hero **and whoever travels with it**, to **the town you say** |
+| A battle of more than 72 soldiers a side | every soldier a unit, 400 at most, the rest left out | **figures**: each stands for as many as it takes |
+
+- **The lie of the land is known.** Fog hides what stands on the ground and who walks it, not the ground:
+  a scout knows a mountain from a meadow before it gets there, as a ruler with a map would. A road named
+  into the fog is the road a hero would take with the fog lifted, so a day's march is never spent walking
+  up to a range to find it there. What stands in the fog still stops nobody's plans: a den found on the way
+  is found on the way, and the hero draws up beside it as before.
+- **A hunt** (`hunt`) is given by tapping a rival hero that is in sight and in the open. While the quarry is
+  in sight the hunter's road is to where it stands, worked out again whenever anything moves; out of sight,
+  it goes to where it was last seen and the hunt ends there; a quarry that goes into its own town is not
+  followed in (the hunter draws up outside: storming a town is its ruler's to order). Heroes that meet on
+  the road fight, as ever.
+- **Levels.** Experience for the next level is still 500 times the level, and each level is still a pick of
+  two skills, round and round the same pairs: nothing is capped. Level 13 is 39,000 experience in all and
+  level 20 is 95,000: a long game's best hero is in the high teens.
+- **The Way Home** was in the game (the Mages' Tower's second level teaches it; 10 mana) and Kyle, with
+  every building built, had not found it. So: a blue mark on a hero's face when there is a spell to learn
+  where it stands; the spell among a hero's orders over its card once it knows it (two taps, since it cannot
+  be taken back); and it takes the company, so an army that crossed a country as one comes home as one.
+
+## Crossing a large country
+
+Twelve large countries, the same before and after (a throwaway script: the road between the two towns with
+the dens taken away, and a Normal ruler played against an Easy one for a hundred days):
+
+| | Before | Now |
+|---|---|---|
+| Home to home by the road, with the dens out of the way | 7.9 days' march | **6.1** |
+| A Normal ruler first sees the heart of the realm | day 62 (8 countries of 12) | **day 45** (11 of 12) |
+| It first sees the other ruler's town | day 83 (4 of 12) | **day 77** (8 of 12) |
+| Of the country, seen by day 30 | 15% | **27%** |
+| Seen by day 60 | 25% | **39%** |
+
+The road itself is a quarter shorter. What a person saves is more than that and is not in the table: days
+no longer spent finding out where a range was, and the way back, which is one spell. **Whether that is
+enough is Kyle's to say from play**: a road could be faster still, at the cost of Greywater Vale being a day
+across.
+
+## Big battles
+
+A battle is staged with no more than 72 figures a side (`FIGURES`). When the bigger side has more soldiers
+than that, each stack is drawn up as figures that each stand for several (`Entity.many`): a figure has the
+health of all it stands for, strikes as hard as those still standing (`standing`), and loses them one at a
+time. Nobody is left out of a fight any more (it used to stop at 400), nothing is stood off the field, and
+a battle of thousands costs what one of seventy does.
+
+| Fight | Each figure stands for | Figures | Ends at tick | Time to work out |
+|---|---|---|---|---|
+| 60 against 60 | 1 | 60 and 60 | 106 | as before, to the checksum |
+| 150 against 150 | 3 | 51 and 51 | 103 | 60 ms |
+| 310 against 300 | 5 | 63 and 51 | 74 | 60 ms |
+| 600 against 40 | 9 | 68 and 6 | 203 | 60 ms |
+
+Every one of them is the same fight with the seats swapped (a test holds it). The same armies at one, two,
+four and eight times the size:
+
+| | ×1 | ×2 | ×4 | ×8 |
+|---|---|---|---|---|
+| Castle against Dwarves: the Castle wins with | 80% left | 78% | 71% | 70% |
+| Castle against Saurians: the Castle wins with | 98% | 96% | 93% | 92% |
+| Saurians against Dwarves: the Dwarves win with | 80% | 77% | 80% | 77% |
+
+So a figure fights a little worse than the soldiers it stands for would have (what is aimed at one figure
+is aimed at all of its soldiers), by up to ten points of what is left, and never changed who won. A fight
+of 72 a side or fewer is what it was, to the checksum: the five pinned battles did not move.
+
+## What it did to the rival
+
+Seeing nearly twice as far changed the game between a Normal ruler and an Easy one more than anything since
+they were made. On Greywater Vale, 72 games a side:
+
+| Normal against Easy, Greywater | Normal wins of 144 |
+|---|---|
+| Before (build `d7baef3`) | 144 |
+| Roads at 75 and the lie of the land known, sight as it was | 138 |
+| Sight at 9, 12, 5 and 18 | 110 |
+| … and Normal keeps clear of a host in sight that would beat it (`shunned`) | 108 |
+| … and marches on the other town only with an army worth 600 and 120 a day (Greywater only) | 126 |
+| … and comes up to within sight of a town before it storms it | 127 |
+| … and its heroes fall back from a fight that is going badly | **129** |
+
+What the traces showed: Easy sits at home, hoards, and fights only when sure; with sight of nine tiles it is
+sure much sooner of a Normal host on the road, and comes out for it; and with a road twice as fast Normal
+could be at Easy's walls from beyond its own sight in a day, and stormed a town held by nearly twice what it
+led. Keeping clear of a stronger host won nothing back by itself; it is kept because it is sense and the
+other three were measured on top of it. Each of the four habits is one a person
+would call sense, and none of them is a rule: they are the rival's own. **Normal no longer beats Easy every
+time on Greywater Vale: nine games in ten.** In a country,
+where there is room, it loses none:
+
+| Normal against Easy | Won | Lost | Unfinished |
+|---|---|---|---|
+| Large country, 72 games, before | 40 | 4 | 28 |
+| **Large country, now** | **43** | **0** | **29** |
+| Huge country, 24 games, before | 9 | 1 | 14 |
+| **Huge country, now** | **6** | **0** | **18** |
+
+Unfinished games in a huge country went up, not down: with towns that are nobody's to trade and one leader
+each, two rulers still do not close a game by day 200. That is gate 4's (several rulers, somebody to watch
+the ways home), as it was.
+
+**Between peoples** (two Normal rivals, 144 games a pair, Greywater Vale):
+
+| | Before | Now |
+|---|---|---|
+| Castle against Saurians | 66 to 78 | **49 to 95** |
+| Castle against Dwarves | 63 to 81 | **48 to 96** |
+| Saurians against Dwarves | 59 to 85 | **83 to 61** |
+| Two Normal Castle rulers, 12 games | 3, 7 and 2 unfinished | 6, 3 and 3 |
+
+The Castle lost seventeen games in 144 to each of the others, and the Saurians went from behind the Dwarves
+to ahead of them. No price and no creature was touched. What was measured, Castle against Saurians: with
+all four of the rival's new habits switched off (so only the roads, the sight and the fog had changed) the
+Castle won 60; with any one of them switched off and the other three on, 55 to 58. So about six games of
+the seventeen are the new rules and eleven are the habits, and no one habit is the cause. A league between
+two rivals has always swung this much on little ("twenty games in a hundred on four gold a Raptor"): it
+says nothing is broken (no game unfinished, 27 days a game), and it says again that late the Castle is the
+weakest, which the better creatures and the balance pass with them are for.
+
+## On the screen
+
+- **Three heroes fit.** With more than two, the heroes that are not picked have small cards (a face, a name,
+  an army on one line), every card keeps its army to one line (three kinds and "+69" for the rest), and the
+  skill to learn stands beside the column, not under it. On the shortest screen the tests know (340 high)
+  the orders are under the counts along the top and the last card is on the screen. A hero that knows The
+  Way Home has five orders: they go three across, still two rows.
+- **A hunt**: the rival hero's card says who is after it; the order over the hunter's card is "Call off the
+  hunt".
+- **A big battle** says "Each figure stands for 5 at the most", and each figure carries the number still
+  standing beside it.
+- How to play has the roads, the lie of the land, "Going after a rival", figures, and where The Way Home is.
+
+## Checks
+
+- Unit tests: 103 pass (92 before). New: roads and sight; a road in the fog is the true road, a fogged mountain is
+  refused for the nearest ground, a day's march is not wasted; levels past twelve; a hunt (two days of it,
+  called off, out of sight, the quarry in its town); The Way Home to a named town with the company; Normal
+  keeps clear of a stronger host in sight; and for figures: the scale, all health on the field, the seat
+  swap, the outcome of a quarter-size fight, a Thunderbolt on a figure.
+- Touch tests: 93 runs pass (31 tests on three screens; 87 before). New: three heroes with seven kinds each on three screens (orders under the top bar,
+  cards on the screen, nothing under 44 px), a rival gone after by a tap, The Way Home among the orders,
+  a battle of three hundred a side watched in figures, and The Way Home with two towns.
+- The two pinned countries and the five pinned battles are as they were. Greywater's games are not: every
+  league above is new.
+
+# Earlier: M8 · The Deep Realm, gate 2, build 1: timber, iron and the Market (Dec 17)
 
 "Two more resources. Timber and iron, from sawmills and iron mines on the map, beside gold and crystal. Early
 buildings want timber, arms and engines want iron, the top of the tree wants crystal. A Market trades one

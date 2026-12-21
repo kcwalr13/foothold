@@ -22,32 +22,36 @@ the old games' design and the log of every decision since the start. Read it (do
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.
 
-**Where things stand (Dec 17, 2026): M8, the Deep Realm, is approved and its first gate is being built.** Kyle,
-having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton of depth. Tech
-trees. Massive, sprawling maps. Maybe quests and more neutral enemies. The games can be much, much longer since
-it's not real time." Asked, he chose tech trees in all three places (a branching town, realm-wide research, a
-tree for each hero class), maps both generated from a seed and hand-shaped, several rival rulers all against
-all, and games of a few sittings (100 to 150 days). The design is the doc's third tab, "The Deep Realm (M8)":
-five gates (a bigger country; the town tree; research and hero trees; several rulers; quests and the long
-game). He approved it as written ("Approved.", Dec 16), in that order. He gave no answer on the other two
-questions, so the design's recommendations stand until he says otherwise: timber and iron beside gold and
-crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What was left of M7's
-fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard) is part of M8, and
-the story waits for it. **Gate 1 is built, and waits for Kyle to pass it (Dec 17): its six builds are "The Deep Realm (M8)" below**: countries made from a
-seed, large and huge, on the screen and playable against the rival; fourteen kinds of wild thing, each ring
-held by its own; a rival that remembers the hosts it has seen and keeps a leash by them (moved up from
-last, Claude's call, logged: every game a Normal ruler loses in a country it loses by leaving its town to a
-host it did not keep track of); lairs, whose bands come out to the crossroads and take back a mine
-nobody watches; towns that are nobody's in the deeps, of all three peoples, for whoever takes them; and
-dwellings in the marches (the Dwarves' Boar Riders, Bolt Throwers and Gyrocopters, and wild things that
-serve for gold). The gate's note and its three questions went to Kyle with build 6 (is a big country worth
-crossing; should bands walk the roads; is the wild's push about right): until he answers, what is built
-stands. **Gate 2, the town tree, is being built** behind it, by the design's third tab (Kyle said gates may
-stack up waiting for him). Its first build is in (Dec 17): timber and iron beside gold and crystal, sawmills
-and iron mines on every map, and the Market ("Timber, iron and the Market" below). Next: the town as a tree
-(what each place needs, the new levels, the either-or buildings, the Storehouse), then the eighteen better
-creatures, then lists and rounds and each people's great work. What the rival still lacks (somebody to watch the ways
-into its home, and parties beside its main army) is gate 4's, with several rulers.
+**Where things stand (Dec 21, 2026): M8, the Deep Realm. Gate 1 is passed; gate 2, the town tree, is being
+built.** Kyle, having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton
+of depth. Tech trees. Massive, sprawling maps. Maybe quests and more neutral enemies. The games can be much,
+much longer since it's not real time." Asked, he chose tech trees in all three places (a branching town,
+realm-wide research, a tree for each hero class), maps both generated from a seed and hand-shaped, several
+rival rulers all against all, and games of a few sittings (100 to 150 days). The design is the doc's third
+tab, "The Deep Realm (M8)": five gates (a bigger country; the town tree; research and hero trees; several
+rulers; quests and the long game). He approved it as written ("Approved.", Dec 16), in that order. He gave no
+answer on the other two questions, so the design's recommendations stand until he says otherwise: timber and
+iron beside gold and crystal (built at gate 2), and the Sundered Crown as a second way to win (gate 5). What
+was left of M7's fourth gate (the rival that remembers, dwellings and neutral towns, the balance pass, Hard)
+is part of M8, and the story waits for it.
+**Gate 1 (a bigger country) is passed** (Dec 21; its six builds are "The Deep Realm (M8)" below). His answers
+to its three questions: "The big country is worth crossing, but it takes a very long time to cross"; "Sitting
+bands is fine" (so bands do not walk the roads); "Wild is good". With them came eight notes from play, and
+"Make those changes and then push ahead with the next part of the build": heroes capped at level 12 "should be
+able to keep leveling up"; "After building every building, I didn't have anything to spend resources on";
+"Chasing or hunting down an enemy army is very difficult. I can't select them as movement target"; "Map vision
+should be much larger"; "Pathing into and around fog of war is very bad and wastes lots of days of movement";
+"Need some sort of middle/late game teleport spell to get back to your base quickly"; "With three heroes and
+many units, the left hand side of the screen gets too full and pushes the commands up and off the top of the
+screen"; "Battle becomes weird when you have hundreds of units". All but the second are built ("Kyle's notes
+of Dec 21" below); the second is the town tree's. **Whether a country is now quick enough to cross is his to
+say**: the road between the towns went from 7.9 days' march to 6.1.
+**Gate 2, the town tree, is being built** by the design's third tab. Its first build is in (Dec 17): timber
+and iron beside gold and crystal, sawmills and iron mines on every map, and the Market ("Timber, iron and the
+Market" below). Next: the town as a tree (what each place needs, the new levels, the either-or buildings, the
+Storehouse), then the eighteen better creatures, then lists and rounds and each people's great work. What the
+rival still lacks (somebody to watch the ways into its home, and parties beside its main army) is gate 4's,
+with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -80,7 +84,18 @@ stack up waiting for him.
   `go` may name ground nobody has seen; only a place known to be out of reach is refused. A hero sent into
   the fog (`Hero.fog`, and `fog` on each stop) starts no fight it was not sent to: if a fight turns out to wait
   where it was sent, it draws up beside the place (`plan`), and the fight is its ruler's to order. A stop that
-  turns out to be beyond reach becomes the nearest ground that is not (`nearestTo`).
+  turns out to be beyond reach becomes the nearest ground that is not (`nearestTo`), and so does a place named
+  in the fog that nobody could stand on (a mountain, the middle of a lake): only ground *seen* to be out of
+  reach is refused.
+- **A hunt** (Kyle, Dec 21: "I can't select them as movement target, just the space they were on at the
+  beginning of the turn"). `hunt` names a rival hero that is in sight (`Hero.hunt`, its id; `go`, `halt`,
+  `with` and The Way Home end it). While the quarry is in sight (`side.vis`) the hunter's goal is the tile it
+  stands on, and `plan` works the road out again whenever anything has moved, so it follows; out of sight,
+  the goal stays where it was last seen and the hunt ends on arriving; a quarry inside its own town is not
+  followed in (the hunter draws up beside it: storming a town is its ruler's to order); a quarry that falls,
+  or turns out to be one's own, ends the hunt and the road goes on to its next stop. A hunt is in the
+  checksum only while there is one. On the screen a tap on a rival hero in the open is a hunt (`tap` in
+  `game.ts`), its card says who is after it, and the order over the hunter's card is "Call off the hunt".
 - **Heroes together** (Kyle asked whether two could be in town at once and whether heroes could be grouped;
   and reported that two sent past each other stuck). Heroes of one side may stand on one tile, in town or
   out, and walk through each other: only where a hero of the *other* side stood does nobody step. `with` has
@@ -105,13 +120,17 @@ stack up waiting for him.
   on a bridge closes the bridge. The tests check the map is its own half-turn, every place can be reached from
   its own town, and the halves are joined only by the three held bridges.
 - **Paths** (`flood`) are found as the side knows the country, cheapest first, with ties settled in an order
-  turned for side 1, so the far side's road is the near side's turned. Ground nobody has seen counts as
-  passable, a little slower than a meadow (`REALM.fogStep`), with nothing standing on it, so known country is
-  preferred where it is no worse; `sure` keeps the flood to what has been seen (the rival reckons that way).
+  turned for side 1, so the far side's road is the near side's turned. **The lie of the land is known**
+  (Dec 21; Kyle: "Pathing into and around fog of war is very bad and wastes lots of days of movement"): fog
+  hides what stands on the ground and who walks it, not the ground, so a road through country nobody has seen
+  is planned over the ground as it is, with nothing standing on it. (Until then unseen ground counted as open
+  meadow, and a hero walked up to a range to find it there.) `sure` keeps the flood to what has been seen
+  (the rival reckons that way). A step on a road or a bridge costs 75, half a meadow's (`STEP`; it was 100).
   No step cuts a corner past water or mountain. `from(g, x, y)` is the realm as a road sees it from a stop
   that is a place: ground like any other, since the hero will be standing on it.
 - **Fights are fought on the rules engine**: `src/sim/battle.ts` stages two armies on a small open field
-  (`mode: 'battle'`), every soldier a unit, and `step` plays it. `seek` in `step.ts` sends whoever has nothing
+  (`mode: 'battle'`), every soldier a unit while neither side has more than `FIGURES` (72) and **figures**
+  beyond that ("Kyle's notes of Dec 21" below), and `step` plays it. `seek` in `step.ts` sends whoever has nothing
   to do at the middle of what is left of the other army; a side with towers waits by them until pressed.
   A battle has no dice: the same setup is the same fight, so `forecast` (what the card shows before you
   commit) is the fight itself, fought ahead of time, and the screen's battle is the fight staged again and
@@ -213,7 +232,9 @@ stack up waiting for him.
   all of it in a town of its side with a Mages' Tower, and at a well), knows `REALM.spells` (four) at most,
   and has one battle spell `ready`. Road spells are cast in the morning (`cast`) and last the day: `Hero.wind`
   (Tailwind: percent more march, read by `mpOf`) and `Hero.eye` (Hawk's Eye: tiles of sight, read by
-  `sightOf`) are cleared at dusk, and The Way Home moves the hero to its side's first town at once, alone. A
+  `sightOf`) are cleared at dusk, and The Way Home moves the hero to a town of its side at once (`cast` with
+  `to`, a town's site; the first town when it names none), **and with it whoever travels with it and stands
+  with it** (Dec 21: a company that crossed a country as one comes home as one). A
   battle spell is skill picks for one fight: `partOf` adds them to the hero's skills when `castOf(h)` says it
   has the spell ready and the mana (`FightPart.cast`), so a forecast counts it and the battlefield has no rule
   for it; `settle` takes the mana, and reads First aid from the company's own skills (so Mending counts).
@@ -564,7 +585,53 @@ this is what was added.
   both rulers have their late town in thirty days, and late the Castle was already known to be the weakest.
   That fits and is not proved. The balance pass is with the better creatures, where Catapults and Mortars
   are to be mended.
-- **The rival in a country** (`src/ai/realm.ts`; all of it leaves Greywater's games the same to the checksum):
+- **Kyle's notes of Dec 21** (one build, between gate 2's first and second; `docs/BALANCE.md` has the
+  measurements). What is new in the rules is under "The Realm (M7)" where it belongs (a hunt; the lie of the
+  land; The Way Home). The rest:
+  - **sight** is 9 tiles for a hero, 12 for a town, 5 for a flagged mine and 18 for a flagged lookout (5, 7, 3
+    and 11 before). It changed the rival's game more than anything since the rival was made (below), and the
+    touch tests' fog (the nearest ground nobody has seen from Aldermere is x = 21 on the town's row);
+  - **levels** go to 40 (`REALM.levelMax`; 12 before), which no game reaches: experience for the next level
+    is still 500 times the level, and a level is still a pick of two skills, round and round the same pairs;
+  - **figures** (`src/sim/battle.ts`: `FIGURES`, `battleScale`; `Entity.many`, `standing` in `state.ts`).
+    When the bigger side of a battle has more than 72 soldiers, every stack of both sides is drawn up as
+    `ceil(n / scale)` figures of nearly equal `many`: a figure has the health of all it stands for, strikes
+    as hard as those still standing (`damage` in `step.ts`), loses them one at a time (`survivors` counts
+    `standing`), and a Thunderbolt takes one soldier of it at most. Nobody is left out (staging used to stop
+    at 400 a side and stand the rest off the field) and a battle of thousands costs what one of seventy
+    does. A battle of 72 a side or fewer is what it was, to the checksum, and `many` is in the checksum only
+    when it is more than one. Measured: the same fight at eight times the size leaves the winner up to ten
+    points less of its army (what is aimed at a figure is aimed at all its soldiers) and never changed who
+    won. The watched battle writes the number still standing beside each figure and says "Each figure stands
+    for 5 at the most" (`.r-bscale`);
+  - **the rival, a Normal one** (`L.guards`), has four new habits, each because of the sight: it takes up
+    nothing within a day's march of a host in sight that would beat it in the open, but going home
+    (`dread`, `shunned`); on Greywater it marches on the other town only with an army worth 600 and 120 a
+    day (`campaign`; in a country the leash does that work); a town it cannot see into it comes up to
+    within sight of first, and decides there the next morning (it could be at the walls from beyond its own
+    sight in a day, and stormed towns held by twice what it led); and its heroes fall back from a fight that
+    is going badly (stance 1). **Normal now beats Easy 129 games of 144 on Greywater Vale, where it was
+    144**: 138 with the roads and the fog alone, 110 once sight was nearly doubled (Easy sits at home and
+    is sure much sooner of a host it can see), and the habits won back nineteen. In a large country it
+    lost none of 72 (43 won, 29 unfinished); in a huge one 6 won and 18 unfinished of 24. Between peoples
+    the Castle fell to 49 games of 144 against the Saurians and 48 against the Dwarves (66 and 63), and the
+    Saurians went ahead of the Dwarves (83 to 61): six of the Castle's seventeen are the rules, eleven the
+    habits, no one of them the cause (each switched off alone gave 55 to 58). No price was touched: the
+    balance pass is with the better creatures;
+  - **three heroes on a phone**: with more than two, the cards of heroes that are not picked are small
+    (`HeroCard`'s `small`: 48 px, 44 on screens under 350 high), every card keeps its army to one line
+    (`Army`'s `max`: three kinds and "+69"), the skill to learn stands beside the column (`.r-pick`), and
+    what is said at the top of the screen moves over (`.r-toast.aside`). An iPhone on its side is 340 high:
+    it is the shortest screen the tests know, and the one that did not fit first;
+  - **The Way Home was in the game and Kyle, with every building built, had not found it.** So a hero's
+    face carries a blue mark when there is a spell to learn where it stands and it has room (`.r-lesson`),
+    and a hero that knows the spell, has the mana and is not standing in its only town has it among its
+    orders (`.r-homechip`): two taps on the chip to one town, since it cannot be taken back (the second
+    within four seconds), and the hero's sheet when there are several ("To Aldermere", "To Kingsbridge").
+    With it a hero can have five orders: they go three across (`.r-chips.three`), never three rows.
+    **When Kyle asks for something that is already there, the screen has failed to show it: mend that.**
+- **The rival in a country** (`src/ai/realm.ts`; all of it left Greywater's games the same to the checksum
+  until the notes of Dec 21 above):
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
     before, and a morning of thinking in a large country went from 670 ms for the two rivals to 60;
@@ -627,6 +694,9 @@ this is what was added.
   Boar Riders, Bolt Throwers, Gyrocopters; creatures that serve for gold, wait there, and are hired.
   Gold, timber, iron and crystal, in that order; a sawmill, an iron mine; the Market (the Saurians' Barter
   Ground, the Dwarves' Exchange), where you give one thing and take another, by the lot.
+  To go after a rival hero ("Sir Aldric is after it, and follows where it goes for as long as it is in
+  sight"), to call off the hunt; a figure, which stands for several soldiers in a big battle; The Way Home.
+  The lie of the land (what a scout knows of ground it has not seen).
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says
@@ -691,7 +761,8 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-fifteen seconds and the touch tests about twelve minutes (87 runs). Look at the screen, too: start the dev
+twenty seconds and the touch tests about seventeen minutes (93 runs; over the ten-minute limit of a command
+in the foreground, so run them in the background to a log and poll it). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the

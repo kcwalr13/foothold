@@ -72,9 +72,16 @@ export function turned(g: Game, owner: number, x: number, y: number): { x: numbe
  * Full health: what its Def says; for a hero what its level gives it; for a Frenzy base or one of its Turrets
  * (marked by `lvl` 1) Frenzy's own figures.
  */
+/** How many of the soldiers a figure stands for are still on their feet: all it has health for. */
+export function standing(e: Entity): number {
+  if (e.many <= 1) return 1;
+  const one = def(e.kind).hp;
+  return Math.max(1, Math.min(e.many, Math.ceil(e.hp / one)));
+}
+
 export function maxHp(e: Entity): number {
   const d = def(e.kind);
-  if (e.lvl === 0) return d.hp;
+  if (e.lvl === 0) return e.many > 1 ? d.hp * e.many : d.hp;
   // A Classic hero, leading an army, is a leader first and a fighter second: its own numbers, by level.
   if (e.lead > 0) return leaderHp(e.kind, e.lvl, skill(e, SK.vitality));
   return d.hero ? heroHp(e.kind, e.lvl, e.grit) : isHall(e.kind) ? FRENZY.hallHp : FRENZY.turretHp;
@@ -90,7 +97,7 @@ export function spawn(g: Game, kind: Kind, owner: number, x: number, y: number):
     ws: W.Idle, carry: 0, cargo: 0, pile: 0, site: 0, timer: 0,
     built: true, progress: 0, queue: [], qprog: 0, studies: [], sprog: 0, builder: 0,
     amount: 0, busy: 0, eggs: 0,
-    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999, skills: [], spec: 0, spell: 0, spellAt: 0, sx: 0, sy: 0, stgt: 0,
+    lvl: 0, daze: 0, haste: 0, ttl: 0, by: -1, grit: 0, hurt: 0, lead: 0, xp: 0, join: 0, guard: 0, gx: 0, gy: 0, camp: 0, riled: -999, skills: [], spec: 0, spell: 0, spellAt: 0, sx: 0, sy: 0, stgt: 0, many: 1,
   };
   g.ents.push(e);
   g.byId.set(e.id, e);
@@ -448,6 +455,8 @@ export function hash(g: Game): number {
       }
     }
     if (e.join || e.guard) mix(e.id + e.join * 131072 + e.guard * 262144);
+    // A figure that stands for several (a big battle of the Realm): a fight without any keeps the checksum it had.
+    if (e.many > 1) mix(2097152 + e.many);
   }
   for (const p of g.players) for (const b of p.bench) {
     mix(b.kind + b.lvl * 256 + b.group * 4096);

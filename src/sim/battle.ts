@@ -4,7 +4,7 @@
 import { DEFS, def } from './data';
 import { updateFog } from './fog';
 import { Nav } from './nav';
-import { maxHp, newPlayer, spawn, turned, type Game } from './state';
+import { maxHp, newPlayer, spawn, standing, turned, type Game } from './state';
 import { K, TILE, type Entity, type Faction, type GameMap, type Kind } from './types';
 
 /** One company on a side of a battle: a hero and the army under its banner, or soldiers with nobody leading them. */
@@ -35,6 +35,27 @@ export function groupsOf(parts: readonly BattlePart[]): number[] {
 }
 
 export const ARENA = { w: 45, h: 27 } as const;
+
+/**
+ * As many figures as a side may stand on the field: eight ranks of nine. A bigger army than that (M8: a long
+ * game raises hundreds) is stood as figures that each stand for several soldiers, both sides by the same
+ * measure (`battleScale`): 300 Goblins at five to a figure are 60 figures, each with five Goblins' health and
+ * hitting as hard as those of the five still standing. What a side has in health and in harm is what it had;
+ * only how finely it is drawn changes. Asked for by Kyle (Dec 21): "Battle becomes weird when you have
+ * hundreds of units": ranks went on past the edge of the field, and a fight ran out of time.
+ */
+export const FIGURES = 72;
+
+/** How many soldiers a figure stands for in this battle: 1, until the bigger army is more than `FIGURES`. */
+export function battleScale(sides: readonly BattleSide[]): number {
+  let most = 0;
+  for (const s of sides) {
+    let n = 0;
+    for (const pt of s.parts) for (const st of pt.army) if (DEFS[st.kind] && !DEFS[st.kind]!.building) n += Math.max(0, Math.trunc(st.n));
+    most = Math.max(most, n);
+  }
+  return Math.max(1, Math.ceil(most / FIGURES));
+}
 
 function arena(): GameMap {
   const { w, h } = ARENA;
@@ -67,6 +88,7 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     pending: [], casts: [], camps: [], log: [], events: [], winner: -1, rebalance: 0,
   };
   const cx = (map.w * TILE) / 2, cy = (map.h * TILE) / 2;
+  const scale = battleScale(sides);
   const lists = sides.map((s, p) => {
     const pl = g.players[p]!;
     pl.blocks = 0;
@@ -75,12 +97,17 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     const groups = groupsOf(s.parts);
     // Every soldier in turn, front rank first; within a rank the armoured, then the sturdier. Companies stand
     // in one line of battle, each soldier knowing whose banner it is under.
-    const men: { kind: Kind; group: number }[] = [];
+    const men: { kind: Kind; group: number; many: number }[] = [];
     s.parts.forEach((pt, i) => {
-      for (const st of pt.army) if (DEFS[st.kind] && !DEFS[st.kind]!.building) for (let k = 0; k < Math.max(0, Math.min(400, Math.trunc(st.n))); k++) men.push({ kind: st.kind, group: groups[i]! });
+      for (const st of pt.army) {
+        if (!DEFS[st.kind] || DEFS[st.kind]!.building) continue;
+        // A stack is so many figures, as nearly of a size as whole soldiers allow, the bigger ones first.
+        const n = Math.max(0, Math.trunc(st.n)), figures = Math.ceil(n / scale);
+        for (let k = 0; k < figures; k++) men.push({ kind: st.kind, group: groups[i]!, many: Math.floor(n / figures) + (k < n % figures ? 1 : 0) });
+      }
     });
-    men.sort((a, b) => rank(a.kind) - rank(b.kind) || def(b.kind).cls - def(a.kind).cls || def(b.kind).hp - def(a.kind).hp || a.kind - b.kind || a.group - b.group);
-    const places: { kind: Kind; group: number; ox: number; oy: number; hero: number }[] = [];
+    men.sort((a, b) => rank(a.kind) - rank(b.kind) || def(b.kind).cls - def(a.kind).cls || def(b.kind).hp - def(a.kind).hp || a.kind - b.kind || a.group - b.group || b.many - a.many);
+    const places: { kind: Kind; group: number; ox: number; oy: number; hero: number; many: number }[] = [];
     const FILES = 9;
     let row = 0;
     for (let r = 0; r <= 2; r++) {
@@ -88,13 +115,13 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
       // The heroes stand in a rank of their own between the front and the bows.
       if (r === 1) {
         const led = s.parts.map((pt, i) => ({ pt, i })).filter(({ pt, i }) => pt.hero && groups[i]! < 3);
-        led.forEach(({ pt, i }, j) => places.push({ kind: pt.hero!.kind, group: groups[i]!, ox: -(6 * TILE + 51 + row * 230), oy: (j - (led.length - 1) / 2) * 612, hero: i + 1 }));
+        led.forEach(({ pt, i }, j) => places.push({ kind: pt.hero!.kind, group: groups[i]!, ox: -(6 * TILE + 51 + row * 230), oy: (j - (led.length - 1) / 2) * 612, hero: i + 1, many: 1 }));
         if (led.length > 0) row++;
       }
       for (let i = 0; i < of.length; i += FILES) {
         const line = of.slice(i, i + FILES);
         // The middle of a line is filled first and it grows outward both ways, so a short line stands in the middle.
-        line.forEach((m, j) => places.push({ kind: m.kind, group: m.group, ox: -(6 * TILE + 51 + row * 230), oy: (j - (line.length - 1) / 2) * 204, hero: 0 }));
+        line.forEach((m, j) => places.push({ kind: m.kind, group: m.group, ox: -(6 * TILE + 51 + row * 230), oy: (j - (line.length - 1) / 2) * 204, hero: 0, many: m.many }));
         row++;
       }
     }
@@ -118,6 +145,10 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     const o = turned(g, p, at.ox, at.oy);
     const e: Entity = spawn(g, at.kind, p, cx + o.x, cy + Math.round(o.y));
     e.group = at.group;
+    if (at.many > 1) {
+      e.many = at.many;
+      e.hp = maxHp(e);
+    }
     if (at.hero > 0) {
       const h = sides[p]!.parts[at.hero - 1]!.hero!;
       e.lvl = Math.max(1, Math.trunc(h.lvl));
@@ -139,9 +170,9 @@ export function survivors(g: Game, p: number, group = -1): { kind: Kind; n: numb
   const out: { kind: Kind; n: number }[] = [];
   for (const e of g.ents) {
     if (e.owner !== p || e.hp <= 0 || e.lead > 0 || DEFS[e.kind]!.building || (group >= 0 && e.group !== group)) continue;
-    const had = out.find((s) => s.kind === e.kind);
-    if (had) had.n++;
-    else out.push({ kind: e.kind, n: 1 });
+    const had = out.find((s) => s.kind === e.kind), n = standing(e);
+    if (had) had.n += n;
+    else out.push({ kind: e.kind, n });
   }
   return out;
 }
