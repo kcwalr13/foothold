@@ -7,7 +7,7 @@ import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMi
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { cloneRealm, heroAt, heroesAt, heroesOf, inOwnTown, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
+import { cloneRealm, creatureIn, heroAt, heroesAt, heroesOf, inOwnTown, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /**
@@ -17,9 +17,17 @@ import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../
  * 2,000 gold into a Workshop and Catapults about when the armies met. The Castle won 42 games of 144 against
  * the Dwarves that way, and 63 this way (`docs/BALANCE.md`).
  */
+/**
+ * The top of the tree, the same for every people and both levels (M8, gate 2, build 2): a storehouse, the
+ * three choices, a citadel and the hall's fourth level. More of its first three creatures (it has gold it
+ * cannot spend), riders that hit harder (it buys the dearest first), and a Chapel (it fights by its town).
+ */
+const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.hall, 4]];
+
 const BUILD: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 1], [TB.tower, 1],
-  [TB.hall, 3], [TB.smithy, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  ...TREE,
 ];
 
 /** The skill it takes at each pick: the first of each pair, but Learning early and Vitality late. */
@@ -28,7 +36,8 @@ const TAKE: readonly number[] = [SK.offence, SK.logistics, SK.firstAid, SK.defen
 /** What an Easy opponent builds: walls and a pike yard before it thinks of its income. */
 const BUILD_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
-  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  ...TREE,
 ];
 
 /**
@@ -42,11 +51,13 @@ const BUILD_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_SAURIAN: readonly (readonly [number, number])[] = [
   [TB.pikeyard, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.range, 1], [TB.tower, 1],
-  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  ...TREE,
 ];
 const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
-  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  ...TREE,
 ];
 
 /**
@@ -57,7 +68,8 @@ const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_DWARF: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.pikeyard, 1], [TB.workshop, 1], [TB.tower, 1],
-  [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  ...TREE,
 ];
 
 export interface BotLevel {
@@ -145,7 +157,12 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
   // The towns: one building, then recruits.
   for (const t of townsOf(g, p)) {
     if (g.day % L.buildEvery === 0 || g.day === 1) {
-      const next = (L.builds?.[t.people] ?? L.build).find(([b, lvl]) => (t.built[b] ?? 0) < lvl);
+      // The first thing in its order that this town lacks, leaving out what it can never have: the other of a
+      // pair it has taken already (a town it captured may have been built the other way), and the level of
+      // the hall that another of its towns holds.
+      const B = people(t.people).buildings;
+      const never = (b: number, lvl: number) => (B[b]!.or !== undefined && (t.built[B[b]!.or!] ?? 0) > 0) || (B[b]!.only === lvl && townsOf(g, p).some((q) => q !== t && (q.built[b] ?? 0) >= lvl));
+      const next = (L.builds?.[t.people] ?? L.build).find(([b, lvl]) => (t.built[b] ?? 0) < lvl && !never(b, lvl));
       if (next) {
         // Short of timber, iron or crystal for it, and gold to spare: that is what a Market is for. It buys what
         // is lacking if it has one, and raises one (in place of today's building) if it has not.
@@ -209,7 +226,7 @@ function recruit(g: Realm, p: number, t: Town): void {
   const mine = h && h.owner === p ? h : undefined;
   let short = mine && g.day >= 8 ? homeGuard(mine) - worthOf(t.garrison) : 0;
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
-    const c = P.creatures[slot]!, have = t.pool[slot] ?? 0;
+    const c = creatureIn(t, slot)!, have = t.pool[slot] ?? 0;
     const n = affords(side, c, have);
     if (n <= 0) continue;
     const each = worthOf([{ kind: c.kind, n: 1 }]);
@@ -266,7 +283,7 @@ function waiting(g: Realm, p: number, t: Town, h: Hero): number {
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
     // Only what it could pay for, in crystal and iron as in gold: a Dragon it has no crystal for is not waiting
     // for it. (It walked home for one, every other day, for the rest of a game.)
-    const c = P.creatures[slot]!, n = affords(purse, c, t.pool[slot] ?? 0);
+    const c = creatureIn(t, slot)!, n = affords(purse, c, t.pool[slot] ?? 0);
     pay(purse, creatureCost(c, n));
     worth += worthOf([{ kind: c.kind, n }]);
   }

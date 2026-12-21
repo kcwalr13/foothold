@@ -696,6 +696,8 @@ export const RULES = {
   /** A hero's own army, within `auraReach` of it, hits this much harder and takes this much less for each of its levels, in percent. */
   auraReach: t(8),
   auraDmg: 3,
+  /** Percent harder the kinds a side has honed hit, in a battle (the Realm's orders and guilds). */
+  honed: 15,
   auraTaken: 2,
   /** Ticks a fallen hero stays away, and more for each level. */
   /** What an opponent takes a hero to be worth in a fight, in Blocks: so much, and so much more a level. */

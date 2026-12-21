@@ -29,6 +29,10 @@ it a much bigger and longer game, has begun with the country):
   Throwers and Gyrocopters, and Wolves, Ogres and Harpies. A hero standing there hires what waits.
 - **A rival that remembers**: it keeps track of a host of yours it has seen, and in a country it will not
   leave its town to one that has come out.
+- **A town is a tree**: nineteen places, each drawn after what it needs. The hall has four levels (the
+  fourth in one town only) and the walls three; a storehouse brings timber and iron; and three times a town
+  takes one building of two and can never have the other: a Chapel or a Training Ground, a Muster Field or
+  a Mint, an order of riders or a guild of bows. A town you take may have been built the other way.
 - **Getting about**: a road is twice as fast as a meadow; a hero sees nine tiles and a town twelve; a scout
   knows a mountain from a meadow before it gets there, so a road named into the fog is the road it will take;
   a tap on a rival hero in sight is a hunt, and the hunter follows where it goes; and The Way Home sets a hero

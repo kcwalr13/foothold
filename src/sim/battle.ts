@@ -21,8 +21,10 @@ export interface BattleSide {
   /** Blades and mail: every soldier hits harder and takes less, a level. */
   weapons: number;
   armour: number;
-  /** Arrow towers that stand with this side: a town's walls. 0, 2 or 4. */
+  /** Arrow towers that stand with this side: a town's walls. Two for each level of them. */
   towers: number;
+  /** Kinds of its soldiers that hit harder (`RULES.honed`): an order or a guild in a town of this side. */
+  honed?: readonly number[];
 }
 
 /**
@@ -66,7 +68,8 @@ function arena(): GameMap {
 }
 
 /** Where towers stand, as tile corners in side 0's half; side 1's are these turned half a circle. */
-const TOWERS: readonly (readonly [number, number])[] = [[13, 8], [13, 19], [11, 12], [11, 15]];
+// (The last two are a citadel's: forward of the line and wide of it, where no rank is drawn up.)
+const TOWERS: readonly (readonly [number, number])[] = [[13, 8], [13, 19], [11, 12], [11, 15], [16, 6], [16, 21]];
 
 /** How far forward a kind stands: 0 the front rank (it must reach what it hits), 1 behind them, 2 at the back. */
 function rank(kind: Kind): number {
@@ -93,6 +96,7 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
     const pl = g.players[p]!;
     pl.blocks = 0;
     pl.weapons = Math.max(0, Math.min(3, Math.trunc(s.weapons)));
+    pl.honed = [...(s.honed ?? [])].sort((a, b) => a - b);
     pl.armour = Math.max(0, Math.min(3, Math.trunc(s.armour)));
     const groups = groupsOf(s.parts);
     // Every soldier in turn, front rank first; within a rank the armoured, then the sturdier. Companies stand
@@ -129,7 +133,7 @@ export function createBattle(seed: number, sides: readonly [BattleSide, BattleSi
   });
   // One at a time for each side in turn, so the same place in each army has ids in the same order.
   for (let i = 0; i < 2; i++) for (let p = 0; p < 2; p++) {
-    for (let k = 0; k < Math.min(4, Math.max(0, sides[p]!.towers)); k++) {
+    for (let k = 0; k < Math.min(TOWERS.length, Math.max(0, sides[p]!.towers)); k++) {
       if ((k < 2) !== (i === 0)) continue;
       const [tx, ty] = TOWERS[k]!;
       const x = p === 0 ? tx : map.w - tx, y = p === 0 ? ty : map.h - ty;

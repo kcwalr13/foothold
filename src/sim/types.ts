@@ -328,6 +328,11 @@ export interface Player {
    */
   bonus: number;
   bonusLeft: [number, number];
+  /**
+   * In a battle: the kinds of this side's soldiers that hit `RULES.honed` percent harder (a town's order or
+   * guild has seen to their arms). Empty for everyone else, and then it changes nothing.
+   */
+  honed: number[];
   /** Research levels: weapons and armour, 0 to 3. */
   weapons: number;
   armour: number;

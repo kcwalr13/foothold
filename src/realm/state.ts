@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { SK, SKILL_PICKS, worth } from '../sim/data';
 import type { Faction, Kind } from '../sim/types';
-import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, PLAYABLE, REALM, SPELLS, TB, classOf, people, type Purse } from './data';
+import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, HONES, PLAYABLE, REALM, SPELLS, TB, classOf, people, type Creature, type Purse } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -95,10 +95,71 @@ export function arms(g: Realm, p: number): number {
   return best;
 }
 
+/**
+ * The town tree's places, read where the rules need them (M8, gate 2, build 2). A creature as this town sells
+ * it: an order's knights and a guild's bows cost less where the order or the guild stands.
+ */
+export function creatureIn(t: Town, slot: number): Creature | undefined {
+  const c = people(t.people).creatures[slot];
+  if (!c) return undefined;
+  for (const b of [TB.order, TB.guild]) if (HONES[b] === slot && (t.built[b] ?? 0) > 0) return { ...c, gold: Math.trunc((c.gold * (100 - REALM.guildOff)) / 100) };
+  return c;
+}
+/** How many of a creature come to this town as a week begins: half again of its first three where a Muster Field stands. */
+export function growthIn(t: Town, slot: number): number {
+  const n = people(t.people).creatures[slot]?.growth ?? 0;
+  return slot < 3 && (t.built[TB.muster] ?? 0) > 0 ? Math.trunc((n * (100 + REALM.musterGrowth)) / 100) : n;
+}
+/** What a town's hall pays each morning: a fifth more where a Mint stands. */
+export function hallPay(t: Town): number {
+  const pay = HALL_PAY[t.built[TB.hall] ?? 0] ?? 0;
+  return (t.built[TB.mint] ?? 0) > 0 ? Math.trunc((pay * (100 + REALM.mintGold)) / 100) : pay;
+}
+/** The kinds a town's own order or guild has honed: they hit harder on a battlefield (`RULES.honed`). */
+export function honedBy(t: Town): number[] {
+  const out: number[] = [];
+  for (const b of [TB.order, TB.guild]) if ((t.built[b] ?? 0) > 0) out.push(people(t.people).creatures[HONES[b]!]!.kind);
+  return out;
+}
+/** Every kind a side's towns have honed between them. */
+export function honedOf(g: Realm, p: number): number[] {
+  const out = new Set<number>();
+  for (const t of townsOf(g, p)) for (const k of honedBy(t)) out.add(k);
+  return [...out].sort((a, b) => a - b);
+}
+/** Whether a side has a Chapel near enough to this ground for some of its fallen to get up there. */
+export function chapelNear(g: Realm, p: number, x: number, y: number): boolean {
+  return townsOf(g, p).some((t) => {
+    const s = g.sites[t.site]!;
+    return (t.built[TB.chapel] ?? 0) > 0 && Math.max(Math.abs(s.x - x), Math.abs(s.y - y)) <= REALM.chapelReach;
+  });
+}
+/**
+ * A citadel's watch, as a week begins: a share of the week's growth of the town's first three creatures joins
+ * its garrison, free, while it holds fewer of them than a few weeks' growth. (A town's third level of walls.)
+ */
+export function watch(t: Town): Stack[] {
+  if ((t.built[TB.walls] ?? 0) < 3) return [];
+  const P = people(t.people), out: Stack[] = [];
+  for (let slot = 0; slot < 3; slot++) {
+    const c = P.creatures[slot]!, dwelling = P.buildings.findIndex((B) => B.dwelling === slot);
+    if ((t.built[dwelling] ?? 0) === 0) continue;
+    const have = t.garrison.find((st) => st.kind === c.kind)?.n ?? 0, n = Math.trunc((c.growth * REALM.watchShare) / 100);
+    if (n > 0 && have < c.growth * REALM.watchWeeks) out.push({ kind: c.kind, n });
+  }
+  return out;
+}
+
 /** What a side takes in each morning. */
 export function income(g: Realm, p: number): Purse {
   let gold = 0, crystal = 0, timber = 0, iron = 0;
-  for (const t of townsOf(g, p)) gold += HALL_PAY[t.built[TB.hall] ?? 0] ?? 0;
+  for (const t of townsOf(g, p)) {
+    gold += hallPay(t);
+    if ((t.built[TB.store] ?? 0) > 0) {
+      timber += REALM.storeTimber;
+      iron += REALM.storeIron;
+    }
+  }
   for (const s of g.sites) {
     if (s.owner !== p || s.gone) continue;
     if (s.kind === ST.Gold) gold += REALM.goldMine;

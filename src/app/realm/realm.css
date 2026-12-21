@@ -110,7 +110,47 @@
 .r-town { width: min(820px, 97vw); height: min(380px, 94vh); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
 .r-thead { display: flex; align-items: center; gap: 8px; }
 .r-x { width: 44px; padding: 0; font-size: 16px; }
-.r-tcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.r-tcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 10px; }
+/* A town's tree: a board of places, each drawn after what it needs, that scrolls under the heading. */
+.r-tree { flex: 1; min-height: 0; overflow: auto; padding: 1px 3px 4px 1px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.r-board { position: relative; }
+.r-branches { position: absolute; left: 0; top: 0; pointer-events: none; }
+.r-branches path { fill: none; stroke: var(--r-ink); stroke-width: 2; opacity: 0.28; stroke-dasharray: 3 4; }
+.r-branches path.on { opacity: 0.7; stroke-dasharray: none; }
+.r-node { position: absolute; width: 126px; height: 46px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 7px; text-align: left; border: 1.5px solid var(--r-ink); border-radius: 9px; background: linear-gradient(#fbf3dc, #eadbb4); color: var(--r-ink); box-shadow: 0 1px 0 rgba(58, 42, 28, 0.5); }
+.r-node.can, .r-half.can { background: linear-gradient(#fff0b8, #f2d37c); }
+.r-node.no, .r-half.no { background: linear-gradient(#efe6cf, #dccfae); box-shadow: none; }
+.r-node.no > *, .r-half.no > * { opacity: 0.62; }
+.r-node.done, .r-half.done { background: linear-gradient(#e6efd4, #cfdcb3); box-shadow: none; }
+.r-node[aria-pressed='true'], .r-half[aria-pressed='true'] { outline: 2.5px solid #2b4f8f; outline-offset: 1px; z-index: 1; }
+.r-nname { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.r-nname b { font: italic 700 12.5px Georgia, serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-node small { font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-node small .r-res { gap: 3px; }
+.r-node.no small { color: #7a3418; }
+.r-pips { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.r-pips i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--r-ink); background: transparent; }
+.r-pips i.on { background: #4f7a2c; }
+/* One of two: the pair shares a cell, a half each, with "or" between them. */
+.r-node.r-pair { flex-direction: row; gap: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.r-half { flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; justify-content: center; padding: 1px 3px; text-align: center; border: 1.5px solid var(--r-ink); background: linear-gradient(#fbf3dc, #eadbb4); color: var(--r-ink); }
+.r-half:first-child { border-radius: 9px 0 0 9px; }
+.r-half:nth-child(2) { border-radius: 0 9px 9px 0; margin-left: -1.5px; }
+.r-half b { font: italic 700 10.5px/1.1 Georgia, serif; overflow-wrap: anywhere; }
+.r-half.never { background: #d9d0bd; box-shadow: none; }
+.r-half.never b { opacity: 0.5; text-decoration: line-through; }
+.r-or { position: absolute; left: 50%; top: -5px; transform: translateX(-50%); padding: 0 4px; border-radius: 6px; background: var(--r-ink); color: #f8ebc0; font: 700 8.5px system-ui, sans-serif; font-style: normal; text-transform: uppercase; letter-spacing: 0.05em; pointer-events: none; z-index: 2; }
+/* What the picked place is, and the button that builds it. */
+.r-treebar { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 3px 4px 3px 8px; border: 1.5px solid var(--r-ink); border-radius: 9px; background: #fff8e2; flex-shrink: 0; }
+.r-treebar.r-hint { font-size: 11.5px; font-weight: 600; line-height: 1.25; opacity: 0.8; padding: 3px 10px; }
+.r-treebar .r-rname b { font-size: 13px; }
+.r-treebar .r-rname small { font-size: 10.5px; line-height: 1.15; }
+.r-treebar .r-why { color: #8a3b1e; font-weight: 800; opacity: 1; }
+.r-built { font: italic 700 13px Georgia, serif; color: #4f7a2c; padding: 0 10px; }
+.r-build { min-width: 96px; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 8px; background: linear-gradient(#ffe38a, #f0b93a); flex-shrink: 0; }
+.r-build span { font: italic 700 14px Georgia, serif; }
+.r-build .r-cost { font-size: 10.5px; justify-content: center; gap: 1px 6px; max-width: 150px; }
+.r-build:disabled { background: linear-gradient(#efe6cf, #dccfae); }
 .r-tcol { min-height: 0; display: flex; flex-direction: column; gap: 5px; }
 .r-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 1px 3px 4px 1px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 4px 9px; text-align: left; border: 1.5px solid var(--r-ink); border-radius: 9px; background: linear-gradient(#fbf3dc, #eadbb4); color: var(--r-ink); box-shadow: 0 1px 0 rgba(58, 42, 28, 0.5); flex-shrink: 0; }

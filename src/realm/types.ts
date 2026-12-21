@@ -359,6 +359,10 @@ export interface FightSeat {
   /** Blades and mail, and a town's towers standing with it. */
   arms: number;
   towers: number;
+  /** The kinds of its soldiers that an order or a guild has honed, and hit harder for it. */
+  honed?: number[];
+  /** Percent of its fallen that get up if it wins: a Chapel of its side is near. */
+  mend?: number;
   /** 1 if it falls back when the fight goes badly. */
   stance: number;
 }

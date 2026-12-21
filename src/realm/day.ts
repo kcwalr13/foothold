@@ -1,11 +1,11 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
 import { SK } from '../sim/data';
-import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, marketLot, pay, people, short } from './data';
+import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, levelName, marketLot, needsOf, pay, people, short } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, give, heroAt, heroesAt, heroesOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, worthOf,
+  addHero, arms, copyArmy, creatureIn, give, growthIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
 } from './state';
 import { RES, ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
 
@@ -24,16 +24,22 @@ export function learn(g: Realm, h: Hero, xp: number, log?: DayEvent[], tick = 0)
   }
 }
 
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+
 /** Why a town can't put this building up (or raise it a level) this morning, or '' if it can. */
 export function buildBlock(g: Realm, t: Town, b: number): string {
   const P = people(t.people), B = P.buildings[b];
   if (!B) return 'No such building';
   const level = t.built[b] ?? 0;
   if (level >= B.gold.length) return 'Built';
+  // One of a pair: a town that has taken the other can never have this.
+  if (B.or !== undefined && (t.built[B.or] ?? 0) > 0) return `The town has its ${P.buildings[B.or]!.name}`;
   if (t.builtOn === g.day) return 'One building a day';
-  for (const [need, lvl] of B.needs) if ((t.built[need] ?? 0) < lvl) return `Needs the ${P.buildings[need]!.name}`;
+  for (const [need, lvl] of needsOf(B, level)) if ((t.built[need] ?? 0) < lvl) return `Needs the ${levelName(P.buildings[need]!, lvl)}${lvl > 1 && !P.buildings[need]!.levels ? ` ${ROMAN[lvl]}` : ''}`;
   const side = g.sides[g.sites[t.site]!.owner];
   if (!side) return 'Not yours';
+  // The level only one town of a ruler's may be built up to.
+  if (B.only === level + 1 && townsOf(g, side.id).some((q) => q !== t && (q.built[b] ?? 0) >= B.only!)) return 'Only one of your towns may have it';
   const cost = buildingCost(B, level), lack = short(side, cost);
   return lack ? `Needs ${cost[lack]} ${lack}` : '';
 }
@@ -238,13 +244,13 @@ export function order(g: Realm, o: Order): string {
       t.built[o.b] = level + 1;
       t.builtOn = g.day;
       // A new dwelling comes with its first week's creatures.
-      if (B.dwelling >= 0 && level === 0) t.pool[B.dwelling] = (t.pool[B.dwelling] ?? 0) + people(t.people).creatures[B.dwelling]!.growth;
+      if (B.dwelling >= 0 && level === 0) t.pool[B.dwelling] = (t.pool[B.dwelling] ?? 0) + growthIn(t, B.dwelling);
       return '';
     }
     case 'recruit': {
       const t = townOfMine(o.town);
       if (!t || !whole(o.slot) || !whole(o.n) || o.n <= 0) return 'No such town';
-      const c = people(t.people).creatures[o.slot];
+      const c = creatureIn(t, o.slot);
       if (!c) return 'No such creature';
       const n = Math.min(o.n, t.pool[o.slot] ?? 0);
       if (n <= 0) return 'None left this week';
@@ -274,7 +280,9 @@ export function order(g: Realm, o: Order): string {
       const why = hireBlock(g, t);
       if (why) return why;
       side.gold -= REALM.heroPrice[heroesOf(g, o.p).length]!;
-      addHero(g, o.p, t, whole(o.who) ? o.who : undefined);
+      const hired = addHero(g, o.p, t, whole(o.who) ? o.who : undefined);
+      // A Training Ground's hero has been at it a while: it begins at level 3, with two skills to pick.
+      if (hired && (t.built[TB.drill] ?? 0) > 0) hired.lvl = Math.max(hired.lvl, REALM.drillLevel);
       reveal(g);
       return '';
     }
@@ -457,13 +465,30 @@ function partOf(h: Hero): FightPart {
  * fall back. `forge` is each side's blades and mail as they were when the tick began: a town that changes hands
  * on a tick does not take its Smithy's work off soldiers who are fighting on that same tick somewhere else.
  */
-function seatOfHeroes(g: Realm, heroes: readonly Hero[], forge?: readonly number[]): FightSeat {
-  const first = heroes[0]!, parts = heroes.map(partOf);
+function seatOfHeroes(g: Realm, heroes: readonly Hero[], forge?: readonly Forge[]): FightSeat {
+  const first = heroes[0]!, parts = heroes.map(partOf), f = forge ? forge[first.owner]! : forgeOf(g, first.owner);
+  // A Chapel of its side within reach of where it stands: some of its fallen will get up, if it wins.
+  const mend = f.chapels.some((c) => Math.max(Math.abs(c.x - first.x), Math.abs(c.y - first.y)) <= REALM.chapelReach) ? REALM.chapelMend : 0;
   return {
     owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts,
-    arms: forge ? forge[first.owner]! : arms(g, first.owner), towers: 0, stance: first.stance, lead: parts[0]!.lead,
+    arms: f.arms, towers: 0, stance: first.stance, lead: parts[0]!.lead,
+    ...(f.honed.length > 0 ? { honed: f.honed } : {}), ...(mend > 0 ? { mend } : {}),
   };
 }
+
+/**
+ * What a side's towns do for its soldiers wherever they fight: blades and mail (its best Smithy), the kinds
+ * an order or a guild has honed, and where its Chapels stand.
+ */
+interface Forge {
+  arms: number;
+  honed: number[];
+  chapels: { x: number; y: number }[];
+}
+const forgeOf = (g: Realm, p: number): Forge => ({
+  arms: arms(g, p), honed: honedOf(g, p),
+  chapels: townsOf(g, p).filter((t) => (t.built[TB.chapel] ?? 0) > 0).map((t) => ({ x: g.sites[t.site]!.x, y: g.sites[t.site]!.y })),
+});
 
 const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), parts: [{ hero: -1, army: copyArmy(s.guards) }], arms: 0, towers: 0, stance: 0 });
 
@@ -476,6 +501,8 @@ function seatOfTown(g: Realm, s: Site): FightSeat | null {
   return {
     owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, towers: (t.built[TB.walls] ?? 0) * 2, stance: 0,
     lead: inside[0] ? parts[0]!.lead : undefined,
+    // A town's defenders fight by what the town itself has: its own Smithy, its own order or guild, its own Chapel.
+    ...(honedBy(t).length > 0 ? { honed: honedBy(t) } : {}), ...(s.owner >= 0 && (t.built[TB.chapel] ?? 0) > 0 ? { mend: REALM.chapelMend } : {}),
   };
 }
 
@@ -515,23 +542,31 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
     // What the winners learn: the worth of what fell, and something for every hero beaten, shared between them.
     const xp = out.winner === k && led > 0 ? Math.trunc((fallenWorth(foe.army, out.after[1 - k]!) + foe.parts.reduce((s, pt) => s + (pt.lead ? 150 * pt.lead.lvl : 0), 0)) / led) : 0;
     report.xp[k] = xp;
+    // So many in a hundred of a company's fallen get up again, when its side has won.
+    const raise = (pt: FightPart, left: Stack[], aid: number) => {
+      if (aid > 0) for (const b of pt.army) {
+        const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
+        if (back > 0) {
+          give(left, b.kind, back);
+          give(report.after[k]!, b.kind, back);
+          give(report.mended, b.kind, back);
+        }
+      }
+    };
     seat.parts.forEach((pt, i) => {
       const h = pt.hero >= 0 ? g.heroes[pt.hero]! : undefined;
-      if (!h) return;
+      if (!h) {
+        // Soldiers nobody leads have a Chapel's care, where one is near, and nothing else.
+        if (out.winner === k) raise(pt, out.parts[k]![i]!, seat.mend ?? 0);
+        return;
+      }
       // The spell it cast as the fight began is paid for, win or lose.
       if (pt.cast !== undefined) h.mana = Math.max(0, h.mana - SPELLS[pt.cast]!.cost);
       const left = out.parts[k]![i]!;
       if (out.winner === k) {
-        // First aid (learnt, carried, or cast as Mending), and a Healer's own gift: some of this hero's fallen get up again.
-        const aid = 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend;
-        if (aid > 0) for (const b of pt.army) {
-          const back = Math.trunc(((b.n - (left.find((s) => s.kind === b.kind)?.n ?? 0)) * aid) / 100);
-          if (back > 0) {
-            give(left, b.kind, back);
-            give(report.after[k]!, b.kind, back);
-            give(report.mended, b.kind, back);
-          }
-        }
+        // First aid (learnt, carried, or cast as Mending), a Healer's own gift, and a Chapel near by: some of
+        // this hero's fallen get up again.
+        raise(pt, left, 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend + (seat.mend ?? 0));
         learn(g, h, xp, log, tick);
         h.army = copyArmy(left);
         return;
@@ -763,7 +798,7 @@ export function runDay(g: Realm): DayLog {
     const stood = new Map<number, number>();
     for (const h of g.heroes) if (!h.down) stood.set(h.y * w + h.x, (stood.get(h.y * w + h.x) ?? 0) | (1 << h.owner));
     // Each side's blades and mail, as they are when the tick begins: every fight of the tick is fought by them.
-    const forge = g.sides.map((side) => arms(g, side.id));
+    const forge = g.sides.map((side) => forgeOf(g, side.id));
     // Ground that both sides would step onto this tick is given to neither: they fight for it from where they
     // stand, a place and its guards included, and whoever is left goes on. (Whoever came first by some order
     // of the rules' own would otherwise fight the guards alone, and be met tired by the other.) A hero inside
@@ -1030,8 +1065,10 @@ function dusk(g: Realm, log: DayEvent[]): void {
       }
       const P = people(t.people);
       P.buildings.forEach((b, i) => {
-        if (b.dwelling >= 0 && (t.built[i] ?? 0) > 0) t.pool[b.dwelling] = (t.pool[b.dwelling] ?? 0) + P.creatures[b.dwelling]!.growth;
+        if (b.dwelling >= 0 && (t.built[i] ?? 0) > 0) t.pool[b.dwelling] = (t.pool[b.dwelling] ?? 0) + growthIn(t, b.dwelling);
       });
+      // A citadel's watch comes in.
+      for (const st of watch(t)) give(t.garrison, st.kind, st.n);
     }
     for (const s of g.sites) if (!s.gone) growGuards(s.guards, week);
     // More come to every dwelling, up to what it keeps waiting.

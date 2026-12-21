@@ -1,4 +1,133 @@
-# Balance report: M8 · The Deep Realm, Kyle's notes of Dec 21: getting about, hunting, levels, big battles (Dec 21)
+# Balance report: M8 · The Deep Realm, gate 2, build 2: the town as a tree (Dec 21)
+
+"Today a town is eleven places and seventeen levels, built in almost any order. In the Deep Realm it is
+eighteen places and thirty-four levels, drawn as a tree on the town's screen." This build is the tree itself
+and everything on it that does not wait for another build: nineteen places on the list, twenty-four levels a
+town can hold. (The second level of each dwelling comes with the better creatures, the Academy and the
+Mages' Tower's third and fourth levels with research, the great work with gate 2's last build.) It is also
+the first answer to Kyle's note of Dec 21: "After building every building, I didn't have anything to spend
+resources on."
+
+## The tree
+
+| Place (the Castle's names) | Levels | Needs | Gives | Gold | Timber | Iron | Crystal |
+|---|---|---|---|---|---|---|---|
+| Town Hall | **4** (the fourth in one town only) | II the Tavern, III **the Market**, IV **the Citadel** | 300, 600, 900, **1,300** gold a morning | 2,000, 4,500, **8,000** | 10, 15, **20** | 0, 5, **10** | 0, 4, **25** |
+| Barracks, Archery Range | 1 | nothing | Swordsmen, Archers | 400, 700 | 5 | | |
+| Pike Yard | 1 | Barracks | Pikemen | 1,100 | 5 | 2 | |
+| Stable, Workshop | 1 | Smithy | Knights, Catapults | 2,200, 2,000 | 5, 10 | 5, 6 | |
+| Dragon's Lair | 1 | Stable, Town Hall **III** (it was II) | Dragons | 5,000 | 10 | 8 | 8 |
+| Palisade, Walls, **Citadel** | **3** | nothing | two towers a level; **a citadel keeps a watch** | 1,000, 2,200, **4,000** | 10, 5, **15** | 0, 6, **12** | 0, 0, **12** |
+| Tavern | 1 | nothing | heroes | 600 | 5 | | |
+| Smithy | 3 | nothing | arms | 1,000, 2,000, 3,500 | 5 | 3, 5, 8 | 0, 0, 3 |
+| Mages' Tower | 2 | nothing | spells | 800, 2,500 | 5, 5 | | 1, 4 |
+| Market | 1 | Town Hall II | trade | 1,000 | | | |
+| **Storehouse** | 1 | Market | 1 timber and 1 iron a morning | 1,500 | 15 | | |
+| **Chapel** *or* **Training Ground** | 1 | Tavern | a tenth of your fallen get up after a fight won within 8 tiles *or* heroes hired here begin at level 3 | 2,000 | 10 | | 6 |
+| **Muster Field** *or* **Royal Mint** | 1 | Town Hall II | half again of the first three creatures every week *or* a fifth more gold from this hall | 3,000 | 15 *or* 5 | 0 *or* 10 | 8 |
+| **Order of the Lance** *or* **Guild of Archers** | 1 | Stable | Knights, *or* Archers, cost 15% less here and hit 15% harder everywhere | 3,500 | 10 | 8 | 10 |
+| **A whole town** | **24** (18) | | | **54,500** (32,500) | **185** (100) | **78** (48) | **81** (20) |
+
+The same for every people; the names differ (the Saurians' Hoard Pit, Spirit Pool or Proving Ground,
+Hatching Ground or Tribute Stone, Storm Perch or Venom Lodge, Thorn Hedge, Thorn Wall and Bone Ring; the
+Dwarves' Stockhouse, Ancestors' Shrine or Drill Hall, Clan Moot or Counting House, Engineers' Lodge or
+Gunners' Guild, Earthwork, Rampart and Bastion). A test holds every people to the same needs and prices.
+
+- **One of two.** A town that has taken one of a pair can never have the other; another town of the same
+  ruler chooses for itself, and a town that is taken stays as it was built.
+- **A citadel's watch.** As a week begins, half a week's growth of each of the town's first three creatures
+  (whose dwelling stands) joins its garrison, free, while it holds fewer of that kind than three weeks'
+  growth. For the Castle that is 4 Swordsmen, 3 Archers and 2 Pikemen a week, 740 gold's worth.
+- **Honed arms** are the battlefield's (`RULES.honed`, 15%): a side's heroes carry what its orders and guilds
+  have honed wherever they fight, by what its towns held when the tick began; a town's defenders fight by
+  what that town itself has. The same fight with the seats swapped is the same fight (a test holds it), and
+  a fight with nothing honed keeps the checksum it had.
+- **The Order's and the Guild's creature** is a people's fourth and its second: Knights and Archers,
+  Skywings and Spitters, Steam Wagons and Handgunners. The design says the pair needs "Stable or Bowyer";
+  until the Bowyer is built (with the better creatures) it needs the Stable.
+
+## What a ruler has to spend on
+
+Eight large countries, a Normal ruler against an Easy one, 140 days (the same countries before and after):
+
+| | Before (build `b9597c7`) | With the tree |
+|---|---|---|
+| Its first town has everything it can have | **day 52** | **day 100** |
+| Gold in hand, day 30 | 1,650 | 1,430 |
+| Day 60 | 6,700 | **2,440** |
+| Day 100 | 16,600 | **3,620** |
+| Day 140 | 87,200 | 46,600 |
+| Timber in hand, day 60 | 40 | 17 |
+| Crystal in hand, day 100 | 288 | 245 |
+| Crystal in hand, day 140 | 534 | 404 |
+| Towns held, day 100 | 2.9 | 2.9 |
+| Gold a morning, day 100 | 3,370 | 3,380 |
+
+**The tree keeps a ruler spending for twice as long: to about day 100, where it was day 52.** Timber is what
+pinches through the first sixty days, gold all the way to a hundred. After that gold piles up again, and
+crystal piles up throughout (a country has many crystal mines, and the top of the tree takes 81). That is
+what is left of Kyle's note, and what the rest of gate 2 and gate 3 are for: the better creatures (a third
+dearer, and those already led made over for the difference), the great work ("dear enough to be a game's
+project"), and research, which never runs out. A person builds faster than the rival does, so will be at
+the top of the tree sooner than day 100.
+
+## The leagues
+
+| | Before | With the tree |
+|---|---|---|
+| Greywater Vale, Normal against Easy, 144 games | 129 | **126** |
+| Two Normals, 12 games | 6, 3 and 3 unfinished | 6, 3 and 3 |
+| Large country, Normal against Easy, 72 games | 43 won, 0 lost, 29 unfinished | **43, 0, 29** |
+| Huge country, 24 games | 6, 0, 18 | **6, 0, 18** |
+| Castle against Saurians, 144 games | 49 to 95 | **50 to 94** |
+| Castle against Dwarves | 48 to 96 | **42 to 102** |
+| Saurians against Dwarves | 83 to 61 | **81 to 63** |
+
+Nothing moved but the Castle against the Dwarves, by six games in 144, which is within what this league
+swings on nothing. On Greywater a game is over in thirty days and the top of the tree is never reached:
+what a game there feels of this build is the Market before the hall's third level (1,000 gold and a
+morning) and the greatest creature waiting for that level. **The Castle is the weakest of the three by a
+clear margin now** (a third of its games against the Saurians, three in ten against the Dwarves): the
+balance pass is the next build's, with the better creatures.
+
+## The rival
+
+Its build orders have the Market before the hall's third level, and the top of the tree at the end, the
+same for every people and both levels: a Storehouse, a Muster Field (it has gold it cannot spend), an Order
+(it buys the dearest first), a Chapel (it fights by its town), the third level of walls, and the hall's
+fourth. It leaves out what a town can never have: the other of a pair in a town it took, and the hall's
+fourth level where another of its towns has it. (Without that it waited for ever at the first such place.)
+
+## On the screen
+
+- **The tree** takes the place of the town's list of buildings: three columns and seven rows, each place
+  drawn after what it needs, with a line from one to the other that is drawn firm once the first stands. A
+  place says its next level's name, how many levels it has and holds, and its price or what it needs. The
+  pairs share a cell, a half each, with "or" between.
+- **A tap builds nothing.** It says, in a bar under the tree, what the place is, what its next level costs
+  and what stands in its way, and the bar's button builds it: one of a pair can never be undone, and the
+  new places are new. That is one tap more a morning than the list was; a queue of buildings is in gate
+  2's last build.
+- The walls have names of their own (Palisade, Walls, Citadel), a refusal names the level it wants ("Needs
+  the Town Hall II", "Needs the Citadel"), a town's creatures show the price and the growth they have there,
+  and a hero for hire at a Training Ground says it begins at level 3.
+- How to play has "The town's tree".
+
+## Checks
+
+- Unit tests: 116 pass (103). New: every people has the same tree; what each level needs; one of two;
+  the hall's fourth level in one town; the Storehouse and the Mint; the Muster Field, from the week it is
+  built; an order or a guild, its price and its honed arms in a hero's fight; honed arms on the battlefield
+  with the seats swapped; a citadel's six towers and its watch, up to its cap; a Chapel near and far; a
+  Training Ground; the rival building up the tree and never waiting for what a town can never have; a town
+  kept by an older build.
+- Touch tests: 96 runs pass (32 tests on three screens; 93 before). New: the tree on three screens (every place on it, nothing under 44 px, it scrolls
+  down and never sideways), a tap that builds nothing, the hall's second level and the Market it opens, one
+  of two, the walls by name, and the hall's fourth level after the Citadel.
+- The pinned countries and battles are as they were (nothing a country is made of changed, and nothing on a
+  battlefield without honed arms).
+
+# Earlier: M8 · The Deep Realm, Kyle's notes of Dec 21: getting about, hunting, levels, big battles (Dec 21)
 
 Kyle passed gate 1 and sent eight notes from play: a big country "takes a very long time to cross"; heroes
 "got capped at level 12"; he cannot name a rival army as a target, "just the space they were on at the

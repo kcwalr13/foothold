@@ -1,6 +1,6 @@
 // What a side's research adds to each kind of its units, added up once and kept until the next item is
 // finished. Nothing here is state: it is worked out again from `Player.tech` whenever it is asked for.
-import { DEFS, FACTIONS, TECH, techLevel } from './data';
+import { DEFS, FACTIONS, RULES, TECH, techLevel } from './data';
 import type { Game } from './state';
 import type { Entity, Player } from './types';
 
@@ -42,7 +42,20 @@ function build(pl: Player): Boost[] {
 
 /** What this side's research does for this kind of unit or building. Nothing in Frenzy, and nothing for neutral things. */
 export function boost(g: Game, owner: number, kind: number): Readonly<Boost> {
-  if (owner < 0 || g.mode !== 'classic') return NONE;
+  if (owner < 0) return NONE;
+  if (g.mode === 'battle') {
+    // A battle has no research. What a side brings to it is the kinds its towns have honed.
+    const side = g.players[owner]!;
+    if (side.honed.length === 0) return NONE;
+    let lent = CACHE.get(side);
+    if (!lent) {
+      lent = [];
+      for (const k of side.honed) lent[k] = { ...NONE, dmg: RULES.honed };
+      CACHE.set(side, lent);
+    }
+    return lent[kind] ?? NONE;
+  }
+  if (g.mode !== 'classic') return NONE;
   const pl = g.players[owner]!;
   let table = CACHE.get(pl);
   if (!table) {

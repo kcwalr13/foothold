@@ -46,12 +46,17 @@ many units, the left hand side of the screen gets too full and pushes the comman
 screen"; "Battle becomes weird when you have hundreds of units". All but the second are built ("Kyle's notes
 of Dec 21" below); the second is the town tree's. **Whether a country is now quick enough to cross is his to
 say**: the road between the towns went from 7.9 days' march to 6.1.
-**Gate 2, the town tree, is being built** by the design's third tab. Its first build is in (Dec 17): timber
-and iron beside gold and crystal, sawmills and iron mines on every map, and the Market ("Timber, iron and the
-Market" below). Next: the town as a tree (what each place needs, the new levels, the either-or buildings, the
-Storehouse), then the eighteen better creatures, then lists and rounds and each people's great work. What the
-rival still lacks (somebody to watch the ways into its home, and parties beside its main army) is gate 4's,
-with several rulers.
+**Gate 2, the town tree, is being built** by the design's third tab. Two builds are in: timber and iron
+beside gold and crystal, sawmills and iron mines on every map, and the Market (Dec 17; "Timber, iron and the
+Market" below); and the town as a tree (Dec 21; "The town as a tree" below): what each level needs, the
+hall's fourth level and the walls' third, a Storehouse, and three places where a town takes one building of
+two. It is the first answer to his "nothing to spend on": a Normal ruler's first town had everything by day
+52 and now has it by day 100, and after that gold piles up again. **Next: the eighteen better creatures**
+(a second level for each dwelling, the ones already led made over in town for the difference, the balance
+pass over the three peoples, in which the Castle is the weakest by a clear margin, and Catapults and Mortars
+mended), **then lists and rounds and each people's great work**, and gate 2's note. The Academy and the
+Mages' Tower's third and fourth levels wait for gate 3 (research). What the rival still lacks (somebody to
+watch the ways into its home, and parties beside its main army) is gate 4's, with several rulers.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -585,6 +590,63 @@ this is what was added.
   both rulers have their late town in thirty days, and late the Castle was already known to be the weakest.
   That fits and is not proved. The balance pass is with the better creatures, where Catapults and Mortars
   are to be mended.
+- **The town as a tree** (gate 2, build 2, Dec 21). "Today a town is eleven places and seventeen levels,
+  built in almost any order. In the Deep Realm it is eighteen places and thirty-four levels, drawn as a tree
+  on the town's screen." This build is the tree and all of it that does not wait for another build: nineteen
+  places on the list (`TB`), twenty-four levels a town can hold, 54,500 gold, 185 timber, 78 iron and 81
+  crystal for all of it (32,500, 100, 48 and 20 before).
+  - **what a level needs** is `needs` (for any level) and `needsAt` (for each level in turn): `needsOf(B,
+    level)`. The hall's second level wants the Tavern, its third the Market, its fourth the third level of
+    walls; the greatest creature's dwelling wants the hall's third level (it was the second). A refusal
+    names the level ("Needs the Town Hall II", "Needs the Citadel"). `only` is the level that one town of a
+    ruler's may hold (the hall's fourth: 1,300 gold a morning); a town taken with it standing keeps it.
+    `levels` are names for levels that have their own (`levelName`: Palisade, Walls, Citadel);
+  - **one of two** (`EITHER`, a place's `or`): Chapel or Training Ground (after the Tavern), Muster Field
+    or Royal Mint (after the hall's second level), Order of the Lance or Guild of Archers (after the Stable:
+    the design says "Stable or Bowyer", and the Bowyer comes with the better creatures). Each is a place of
+    its own in the list, so a place still means the same for every people; `buildBlock` says "The town has
+    its Chapel" of the other for ever. The choice is each town's own, and a town that is taken stays as it
+    was built;
+  - **what they do**, each read by one helper in `state.ts`, all by the town's own buildings: a Storehouse,
+    1 timber and 1 iron a morning (`income`); a Mint, a fifth more gold from that town's hall (`hallPay`);
+    a Muster Field, half again of the town's first three creatures each week, rounded down (`growthIn`); an
+    order or a guild, 15% off its creature in that town (`creatureIn`: a people's fourth creature, and its
+    second: `HONES`) and that kind honed for the whole side (`honedBy`, `honedOf`); a Training Ground, a
+    hero hired there begins at level 3 with two skills to pick; a Chapel, a tenth of a side's fallen get up
+    after a fight it wins within eight tiles (a seat's `mend`, read in `settle` with First aid; soldiers
+    nobody leads have a Chapel's care and nothing else); a citadel (walls 3), six towers, and a **watch**:
+    as a week begins half a week's growth of each of the town's first three creatures whose dwelling stands
+    joins the garrison, free, while it holds fewer of that kind than three weeks' growth (`watch`). **Use
+    the helpers, never `P.creatures[slot].gold` or `.growth` or `HALL_PAY` for a town**;
+  - **honed arms are the battlefield's**: `BattleSide.honed` (kinds) becomes `Player.honed`, and `boost`
+    (`src/sim/tech.ts`: the old game's research, which a battle never had) answers for a battle from it:
+    `RULES.honed` percent more harm. It is the hook research will use at gate 3. A side's heroes carry what
+    its towns had honed when the tick began (`Forge` in `day.ts`: arms, honed kinds and where its Chapels
+    stand, taken once a tick as the Smithy's work always was); a town's defenders fight by what that town
+    itself has. In the checksum only when there is any. `battle.test.ts`'s pinned battles did not move;
+  - **the rival** has the Market before the hall's third level in every order (it builds the first thing
+    in its order that it lacks, and waits for it) and `TREE` at the end of each: a Storehouse, a Muster
+    Field, an Order, a Chapel, the walls' third level, the hall's fourth. It leaves out what a town can
+    never have (`never`: the other of a pair in a town it took, the hall's fourth where another town has
+    it): without that it waited for ever. It pays a town's own prices (`creatureIn`);
+  - **on the screen** (`TownTree` in `Realm.tsx`): the tree takes the place of the list of buildings, three
+    columns and seven rows (`TREE_AT`, `BRANCHES`, `NODE`: laid out by numbers, so the lines need no
+    measuring), in a column 420 px wide beside the recruits. A place is a button with its next level's
+    name, pips for its levels, and its gold and what else it is made of, or what it needs; a pair is two
+    halves of one cell. **A tap builds nothing**: it picks the place, and the bar under the tree
+    (`.r-treebar`) says what it is, what it costs and what stands in its way, and has the button that
+    builds it (one of a pair cannot be undone, and the places are new). The bar is always there, so the
+    tree does not jump. A node's `aria-label` is what the old row's was ("Market: Needs the Town Hall II",
+    "Archery Range: build for 700 gold, 5 timber"), and the tests build with `build(town, /^.../)`. Styles
+    are given their units (`left: '144px'`): a bare number is not a length in this Preact;
+  - **measured** (`docs/BALANCE.md`): eight large countries, a Normal ruler: its first town complete on day
+    100 where it was day 52; gold in hand 2,440 on day 60 and 3,620 on day 100 where it was 6,700 and
+    16,600; and 46,600 on day 140 (87,200). Timber pinches to day 60, gold to day 100, crystal piles up
+    throughout (245 on day 100). The leagues did not move (Greywater 126 of 144; large 43, 0 and 29
+    unfinished; huge 6, 0, 18), except the Castle against the Dwarves, 42 of 144 (48): noise, on top of a
+    Castle that is the weakest of the three.
+  **A new people needs**, beside what the list under "Peoples" says: seven more places with names and a
+  line each (the storehouse and the three pairs), and three names for its walls' levels.
 - **Kyle's notes of Dec 21** (one build, between gate 2's first and second; `docs/BALANCE.md` has the
   measurements). What is new in the rules is under "The Realm (M7)" where it belongs (a hunt; the lie of the
   land; The Way Home). The rest:
@@ -697,6 +759,12 @@ this is what was added.
   To go after a rival hero ("Sir Aldric is after it, and follows where it goes for as long as it is in
   sight"), to call off the hunt; a figure, which stands for several soldiers in a big battle; The Way Home.
   The lie of the land (what a scout knows of ground it has not seen).
+  A town's tree; a place on it, its levels; "A town has this or its Training Ground, never both"; the
+  Castle's Storehouse, Chapel, Training Ground, Muster Field, Royal Mint, Order of the Lance, Guild of
+  Archers, and its Palisade, Walls and Citadel; the Saurians' Hoard Pit, Spirit Pool, Proving Ground,
+  Hatching Ground, Tribute Stone, Storm Perch, Venom Lodge, and Thorn Hedge, Thorn Wall and Bone Ring; the
+  Dwarves' Stockhouse, Ancestors' Shrine, Drill Hall, Clan Moot, Counting House, Engineers' Lodge, Gunners'
+  Guild, and Earthwork, Rampart and Bastion; a citadel's watch.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says

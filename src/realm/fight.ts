@@ -10,7 +10,7 @@ import type { FightSeat, FightSetup, Stack } from './types';
 
 function sideOf(s: FightSeat): BattleSide {
   return {
-    faction: s.people, weapons: s.arms, armour: s.arms, towers: s.towers,
+    faction: s.people, weapons: s.arms, armour: s.arms, towers: s.towers, ...(s.honed && s.honed.length > 0 ? { honed: s.honed } : {}),
     // On a battlefield a hero's Offence, Defence and Vitality count. The rest of what it knows is for the road.
     parts: s.parts.map((pt) => ({
       army: pt.army,

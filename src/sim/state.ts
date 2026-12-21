@@ -119,7 +119,7 @@ export function footprintTiles(g: Game, e: Entity): number[] {
 
 export function newPlayer(id: number, tiles: number, faction: Faction): Player {
   return {
-    id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
+    id, faction, out: false, blocks: RULES.startBlocks, gas: 0, bonus: 0, bonusLeft: [0, 0], weapons: 0, armour: 0, honed: [], tech: [], bench: [], alarms: [], supply: 0, cap: 0, rally: 0, repeat: [],
     groups: Array.from({ length: RULES.groups }, () => ({ mode: O.Idle, x: 0, y: 0 })),
     vis: new Uint8Array(tiles), visAir: new Uint8Array(tiles), explored: new Uint8Array(tiles), seen: new Map(),
     stats: { gathered: 0, gathered2: 0, spent: 0, trained: 0, lostUnits: 0, lostBuildings: 0, killedUnits: 0, killedBuildings: 0, firstAttackTick: -1, loot: 0, flagPay: 0 }, march: [0, 0, 0, 0],
@@ -439,6 +439,8 @@ export function hash(g: Game): number {
     mix(p.blocks);
     mix(p.gas);
     mix(p.rally + p.weapons * 8 + p.armour * 64 + (p.faction === 'dino' ? 512 : p.faction === 'knight' ? 1024 : 0));
+    // Only when there is any, so that every fight without honed arms keeps the checksum it had.
+    for (const k of p.honed) mix(4194304 + k);
   }
   // Classic's heroes, the fallen ones waiting to come back, and units on special duty: only where there are any.
   for (const e of g.ents) {

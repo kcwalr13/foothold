@@ -1,10 +1,10 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SK, SKILLS, def } from '../../sim/data';
-import { ARTIFACTS, DWELLINGS, REALM, RES, SKILL_SAYS, SPELLS, TB, TIER_NAMES, affords, buildingCost, classOf, costWords, heroCard, howMany, isMine, marketLot, people, type Purse, type Res } from '../../realm/data';
+import { ARTIFACTS, DWELLINGS, EITHER, REALM, RES, SKILL_SAYS, SPELLS, TB, TIER_NAMES, affords, buildingCost, classOf, costWords, heroCard, howMany, isMine, levelName, marketLot, people, type Purse, type Res } from '../../realm/data';
 import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
-import { income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, townsOf, unhired } from '../../realm/state';
-import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack } from '../../realm/types';
+import { creatureIn, growthIn, income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, townsOf, unhired } from '../../realm/state';
+import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
 import { sfx } from '../sound';
 import { ToyBox } from '../toys';
 import { K, type Faction } from '../../sim/types';
@@ -559,7 +559,125 @@ function seenRealm(): void {
   } catch { /* private browsing: the advice comes round again */ }
 }
 
-const ROMAN = ['', 'I', 'II', 'III'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+
+/**
+ * Where each place stands on a town's tree: a column and a row, the same for every people (a place in a
+ * town's list means the same for all of them). A pair of places of which a town takes one shares a cell, under
+ * the first of the two. The hall's line is the trunk; what a place is drawn after is what it needs first.
+ */
+const TREE_AT: Readonly<Record<number, readonly [number, number]>> = {
+  [TB.hall]: [0, 0], [TB.market]: [1, 0], [TB.store]: [2, 0],
+  [TB.walls]: [0, 1], [TB.muster]: [1, 1],
+  [TB.tavern]: [0, 2], [TB.chapel]: [1, 2],
+  [TB.tower]: [0, 3],
+  [TB.smithy]: [0, 4], [TB.stable]: [1, 4], [TB.order]: [2, 4],
+  [TB.range]: [0, 5], [TB.workshop]: [1, 5], [TB.lair]: [2, 5],
+  [TB.barracks]: [0, 6], [TB.pikeyard]: [1, 6],
+};
+/** The branches drawn between them: from what must stand first to what it opens. */
+const BRANCHES: readonly (readonly [number, number])[] = [
+  [TB.hall, TB.market], [TB.market, TB.store], [TB.hall, TB.muster], [TB.tavern, TB.chapel], [TB.smithy, TB.stable],
+  [TB.stable, TB.order], [TB.smithy, TB.workshop], [TB.stable, TB.lair], [TB.barracks, TB.pikeyard],
+];
+/** A node of the tree, and the gaps between nodes, in CSS pixels: the board is laid out by these. */
+const NODE = { w: 126, h: 46, gx: 18, gy: 6 } as const;
+const nodeXY = (b: number) => ({ left: TREE_AT[b]![0] * (NODE.w + NODE.gx), top: TREE_AT[b]![1] * (NODE.h + NODE.gy) });
+/** As a style (with its units said: a bare number is not a length here). */
+const nodeAt = (b: number) => ({ left: `${nodeXY(b).left}px`, top: `${nodeXY(b).top}px` });
+
+/** A place on the tree as this town has it this morning: what its next level is called, and whether it can be built. */
+function placeOf(g: Realm, t: Town, b: number) {
+  const B = people(t.people).buildings[b]!, level = t.built[b] ?? 0, max = B.gold.length, done = level >= max;
+  const next = Math.min(max, level + (done ? 0 : 1));
+  const name = `${levelName(B, next)}${max > 1 && !B.levels ? ` ${ROMAN[next]}` : ''}`;
+  const why = done ? '' : buildBlock(g, t, b);
+  const never = !done && B.or !== undefined && (t.built[B.or] ?? 0) > 0;
+  const price = buildingCost(B, level);
+  return { B, level, max, done, name, why, never, price, cls: done ? 'done' : never ? 'never' : why ? 'no' : 'can' };
+}
+
+/**
+ * A town's tree (M8, gate 2): every place it can have, drawn after what it needs. A tap on a place says what
+ * it is, what its next level costs and what stands in its way; the bar under the tree builds it. Nothing is
+ * built by the first tap: one of a pair can never be undone.
+ */
+function TownTree({ m, site, t }: { m: RealmGame; site: Site; t: Town; rev: number }) {
+  const g = m.g, P = people(t.people);
+  const [picked, setPicked] = useState(-1);
+  const board = useRef<HTMLDivElement>(null);
+  // (A second tap on the same place leaves it picked: somebody back from the Market taps it again to build it.)
+  const pick = (b: number) => setPicked(b);
+  useEffect(() => {
+    // The place picked is kept in view above the bar that speaks of it.
+    board.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
+  const rows = Math.max(...Object.values(TREE_AT).map(([, r]) => r)) + 1;
+  const state = (b: number) => {
+    const q = placeOf(g, t, b);
+    const extra = RES.filter((r) => r !== 'gold' && q.price[r] > 0);
+    return {
+      ...q,
+      label: `${q.name}: ${q.done ? 'built' : q.why || `build for ${costWords(q.price)}`}`,
+      line: q.done ? 'Built' : q.never ? 'Never' : q.why.startsWith('Needs the') ? q.why : q.why === 'Only one of your towns may have it' ? 'One town only'
+        : <span class="r-res"><i class="coin" />{q.price.gold}{extra.map((r) => <i key={r} class={RES_ICON[r]} />)}</span>,
+    };
+  };
+  const sel = picked >= 0 ? state(picked) : null;
+  const other = sel && sel.B.or !== undefined ? P.buildings[sel.B.or]! : null;
+  return (
+    <>
+      <div class="r-tree" ref={board}>
+        <div class="r-board" style={{ width: `${3 * NODE.w + 2 * NODE.gx}px`, height: `${rows * NODE.h + (rows - 1) * NODE.gy}px` }}>
+          <svg class="r-branches" width={3 * NODE.w + 2 * NODE.gx} height={rows * NODE.h + (rows - 1) * NODE.gy} aria-hidden="true">
+            {BRANCHES.map(([a, b]) => {
+              const from = nodeXY(a), to = nodeXY(b), x0 = from.left + NODE.w, y0 = from.top + NODE.h / 2, x1 = to.left, y1 = to.top + NODE.h / 2, mid = x0 + NODE.gx / 2;
+              return <path key={`${a}-${b}`} class={(t.built[a] ?? 0) > 0 ? 'on' : ''} d={y0 === y1 ? `M${x0} ${y0}H${x1}` : `M${x0} ${y0}H${mid}V${y1}H${x1}`} />;
+            })}
+          </svg>
+          {Object.keys(TREE_AT).map(Number).map((b) => {
+            const pair = EITHER.find(([a]) => a === b);
+            if (pair) {
+              return (
+                <div key={b} class="r-node r-pair" style={nodeAt(b)} role="group" aria-label={`${P.buildings[pair[0]]!.name} or ${P.buildings[pair[1]]!.name}`}>
+                  {pair.map((h) => {
+                    const q = state(h);
+                    return <button key={h} class={`r-half ${q.cls}`} aria-pressed={picked === h} aria-label={q.label} onClick={() => pick(h)}><b>{q.B.name}</b></button>;
+                  })}
+                  <i class="r-or">or</i>
+                </div>
+              );
+            }
+            const q = state(b);
+            return (
+              <button key={b} class={`r-node ${q.cls}`} style={nodeAt(b)} aria-pressed={picked === b} aria-label={q.label} onClick={() => pick(b)}>
+                <span class="r-nname"><b>{q.name}</b>{q.max > 1 && <span class="r-pips" aria-hidden="true">{Array.from({ length: q.max }, (_, i) => <i key={i} class={i < q.level ? 'on' : ''} />)}</span>}</span>
+                <small>{q.line}</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {!sel && <div class="r-treebar r-hint" role="note">Tap a place to see what it is, what it costs and what it needs. Nothing is built until you say so here.</div>}
+      {sel && (
+        <div class="r-treebar" role="group" aria-label={sel.name}>
+          <span class="r-rname">
+            <b>{sel.name}{sel.max > 1 ? ` · level ${sel.level} of ${sel.max}` : ''}</b>
+            <small>{sel.B.says}.{other && !sel.done ? (sel.never ? '' : ` A town has this or its ${other.name}, never both.`) : ''}</small>
+            {!sel.done && sel.why && <small class="r-why">{sel.never ? `${sel.why}: it can never have this.` : sel.why === 'Only one of your towns may have it' ? 'Another town of yours has it: only one may.' : `${sel.why}.`}</small>}
+          </span>
+          {sel.done
+            ? <span class="r-built">Built</span>
+            : (
+              <button class="r-btn r-build" disabled={!!sel.why} aria-label={`Build the ${sel.name}: ${costWords(sel.price)}`} onClick={() => { m.give({ t: 'build', p: m.me, town: site.id, b: picked }); }}>
+                <span>Build</span><Cost c={sel.price} />
+              </button>
+            )}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** A town from the inside: one thing to build this morning, creatures to recruit, and who stays home. */
 /**
@@ -603,7 +721,7 @@ function MarketCounter({ m, town, name }: { m: RealmGame; town: number; name: st
   );
 }
 
-function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
+function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: number }) {
   const g = m.g, t = g.towns.find((q) => q.site === site.id)!, P = people(t.people), side = g.sides[m.me]!;
   // Every hero of yours in town: recruits join the one you choose (the picked hero, to begin with) unless you
   // say they should stay.
@@ -639,23 +757,7 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
         <div class="r-tcols" hidden={trading && !!market}>
           <div class="r-tcol">
             <span class="r-lbl">{builtToday ? 'Built today: one building a day' : 'Build: one a day'}</span>
-            <div class="r-list">
-              {P.buildings.map((B, b) => {
-                const level = t.built[b] ?? 0, max = B.gold.length, done = level >= max;
-                const why = done ? '' : buildBlock(g, t, b);
-                const price = buildingCost(B, level), cost = done ? '' : costWords(price);
-                return (
-                  <button
-                    key={B.key} class={`r-row ${done ? 'done' : why ? 'no' : 'can'}`} disabled={done || !!why}
-                    aria-label={`${B.name}${max > 1 ? ` ${ROMAN[Math.min(max, level + 1)]}` : ''}: ${done ? 'built' : why || `build for ${cost}`}`}
-                    onClick={() => m.give({ t: 'build', p: m.me, town: site.id, b })}
-                  >
-                    <span class="r-rname"><b>{B.name}{max > 1 ? ` ${ROMAN[Math.min(max, level + (done ? 0 : 1))]}` : ''}</b><small>{B.says}</small></span>
-                    <span class="r-rcost">{done ? 'Built' : level > 0 && max === 1 ? 'Built' : <><Cost c={price} />{why && why !== 'One building a day' && !why.startsWith('Needs ') ? null : why && <small>{why}</small>}</>}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <TownTree m={m} site={site} t={t} rev={rev} />
           </div>
           <div class="r-tcol">
             <span class="r-lbl">Recruit{hero ? '' : ': into the garrison'}</span>
@@ -670,16 +772,17 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
               </div>
             )}
             <div class="r-list">
-              {P.creatures.map((c, slot) => {
+              {P.creatures.map((_, slot) => {
                 const dwelling = P.buildings.findIndex((B) => B.dwelling === slot);
                 if ((t.built[dwelling] ?? 0) === 0) return null;
-                const have = t.pool[slot] ?? 0;
+                // As this town sells it and grows it: an order or a guild makes its own cheaper, a muster field grows more.
+                const c = creatureIn(t, slot)!, have = t.pool[slot] ?? 0;
                 const afford = affords(side, c, have);
                 const price = `${c.gold}${c.iron ? ` + ${c.iron} iron` : ''}${c.crystal > 0 ? ` + ${c.crystal} crystal` : ''}`;
                 return (
                   <div class="r-rec" key={c.kind}>
                     <img src={creatureIcon(c.kind, m.me)} alt="" />
-                    <span class="r-rname"><b>{def(c.kind).plural}</b><small>{have} waiting · {price} each · {c.growth} more a week</small></span>
+                    <span class="r-rname"><b>{def(c.kind).plural}</b><small>{have} waiting · {price} each · {growthIn(t, slot)} more a week</small></span>
                     <button class="r-btn" disabled={afford < 1} aria-label={`Recruit one ${def(c.kind).name}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: 1, to, hero: hero?.id })}>+1</button>
                     <button class="r-btn" disabled={afford < 1} aria-label={`Recruit ${afford} ${def(c.kind).plural}`} onClick={() => m.give({ t: 'recruit', p: m.me, town: site.id, slot, n: afford, to, hero: hero?.id })}>
                       {afford > 0 ? `All ${afford}` : 'All'}
@@ -724,7 +827,7 @@ function TownSheet({ m, site }: { m: RealmGame; site: Site; rev: number }) {
                     <img class="r-face" src={portrait(P.hero, who, m.me)} alt="" />
                     <span class="r-rname">
                       <b>Hire {c.name}: {price} gold{hireWhy && !hireWhy.startsWith('Needs') ? ` (${hireWhy.toLowerCase()})` : ''}</b>
-                      <small>{c.title}. {classOf(P.hero, who).known}</small>
+                      <small>{c.title}. {classOf(P.hero, who).known}{(t.built[TB.drill] ?? 0) > 0 ? ` Begins at level ${REALM.drillLevel}: the ${P.buildings[TB.drill]!.name}.` : ''}</small>
                     </span>
                   </button>
                 );

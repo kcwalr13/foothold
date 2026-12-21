@@ -7,12 +7,12 @@ import { playRealm } from '../ai/selfplay';
 import { ended, fought, stage } from './fight';
 import { K } from '../sim/types';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, DWELLINGS, GUARDS, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { ARTIFACTS, DWELLINGS, EITHER, GUARDS, HALL_PAY, HONES, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, levelName, needsOf, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
 import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, learn, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
 import { findPath, flood } from './path';
-import { addHero, cloneRealm, createRealm, hashRealm, heroesOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
+import { addHero, chapelNear, cloneRealm, createRealm, creatureIn, growthIn, hallPay, hashRealm, heroesOf, honedBy, honedOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
 import { GR, ST, type DayEvent, type FightSeat, type Hero, type Realm, type Stack } from './types';
 
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
@@ -1297,6 +1297,264 @@ describe('fights and the rival', () => {
   });
 });
 
+describe('the town tree (M8, gate 2, build 2)', () => {
+  /** A realm whose first side wants for nothing, and its first town. */
+  const rich = (f: 'knight' | 'dino' | 'green' = 'knight') => {
+    const g = createRealm(7, undefined, [f, f === 'knight' ? 'dino' : 'knight']), side = g.sides[0]!, t = townsOf(g, 0)[0]!;
+    Object.assign(side, { gold: 500000, timber: 5000, iron: 5000, crystal: 5000 });
+    return { g, side, t };
+  };
+  /** Builds a place up to a level, a morning at a time, and says why not if it cannot. */
+  const raise = (g: Realm, t: ReturnType<typeof townsOf>[number], b: number, lvl = 1): string => {
+    while ((t.built[b] ?? 0) < lvl) {
+      t.builtOn = -1;
+      const why = order(g, { t: 'build', p: g.sites[t.site]!.owner, town: t.site, b });
+      if (why) return why;
+    }
+    return '';
+  };
+  /** Why a place cannot be built, on a morning when nothing has been built yet. */
+  const block = (g: Realm, t: ReturnType<typeof townsOf>[number], b: number): string => {
+    t.builtOn = -1;
+    return buildBlock(g, t, b);
+  };
+  /** The day's first fight, as it was reported. */
+  const fightOf = (g: Realm) => {
+    const e = runDay(g).events.find((q) => q.t === 'fight');
+    if (!e || e.t !== 'fight') throw new Error('no fight');
+    return e.fight;
+  };
+
+  it('every people has the same tree: nineteen places, the same needs, the same prices, and names of its own', () => {
+    const names = new Set<string>();
+    for (const f of PLAYABLE) {
+      const B = people(f).buildings, C = people('knight').buildings;
+      expect(B.length).toBe(19);
+      // Twenty-seven levels on the list, of which a town can hold twenty-four: one of each pair.
+      expect(B.reduce((n, b) => n + b.gold.length, 0)).toBe(27);
+      B.forEach((b, i) => {
+        expect([b.key === C[i]!.key || i < 7, b.gold, b.timber, b.iron, b.crystal, b.needs, b.needsAt, b.or, b.only, b.dwelling]).toEqual([true, C[i]!.gold, C[i]!.timber, C[i]!.iron, C[i]!.crystal, C[i]!.needs, C[i]!.needsAt, C[i]!.or, C[i]!.only, C[i]!.dwelling]);
+        for (const r of ['timber', 'iron', 'crystal'] as const) expect(b[r].length).toBe(b.gold.length);
+        if (i > TB.market) names.add(`${f}:${b.name}`);
+      });
+      // The pairs shut each other out, both ways.
+      for (const [a, b] of EITHER) expect([B[a]!.or, B[b]!.or]).toEqual([b, a]);
+      // Three levels of walls, each with a name; the hall's fourth is for one town.
+      expect([B[TB.walls]!.levels!.length, B[TB.walls]!.gold.length, B[TB.hall]!.gold.length, B[TB.hall]!.only]).toEqual([3, 3, 4, 4]);
+      // The top of the tree is where crystal goes.
+      expect(B[TB.hall]!.crystal[3]! + B[TB.walls]!.crystal[2]!).toBeGreaterThan(30);
+    }
+    expect(names.size).toBe(3 * 7);
+    expect(HALL_PAY.length).toBe(5);
+    expect(levelName(people('knight').buildings[TB.walls]!, 3)).toBe('Citadel');
+    expect(levelName(people('green').buildings[TB.walls]!, 1)).toBe('Earthwork');
+    expect(levelName(people('dino').buildings[TB.hall]!, 4)).toBe('Sun Stone');
+  });
+
+  it('a level needs what the tree says: the hall its tavern, then its market, then its citadel', () => {
+    for (const f of PLAYABLE) {
+      const { g, t } = rich(f), B = people(f).buildings;
+      expect(block(g, t, TB.hall)).toBe(`Needs the ${B[TB.tavern]!.name}`);
+      expect(block(g, t, TB.market)).toBe(`Needs the ${B[TB.hall]!.name} II`);
+      expect(raise(g, t, TB.tavern)).toBe('');
+      expect(raise(g, t, TB.hall, 2)).toBe('');
+      expect(block(g, t, TB.hall)).toBe(`Needs the ${B[TB.market]!.name}`);
+      expect(block(g, t, TB.store)).toBe(`Needs the ${B[TB.market]!.name}`);
+      expect(raise(g, t, TB.market)).toBe('');
+      expect(raise(g, t, TB.hall, 3)).toBe('');
+      expect(raise(g, t, TB.store)).toBe('');
+      // The greatest creature waits for the hall's third level and for the fourth dwelling.
+      expect(needsOf(B[TB.lair]!, 0)).toEqual([[TB.stable, 1], [TB.hall, 3]]);
+      // The fourth level waits for the third level of walls, by its own name.
+      expect(block(g, t, TB.hall)).toBe(`Needs the ${B[TB.walls]!.levels![2]}`);
+      expect(raise(g, t, TB.walls, 3)).toBe('');
+      expect(raise(g, t, TB.hall, 4)).toBe('');
+      expect(block(g, t, TB.hall)).toBe('Built');
+      expect(hallPay(t)).toBe(1300);
+    }
+  });
+
+  it('one of two: a town that takes one of a pair can never have the other, and the choice is each town\'s own', () => {
+    const { g, t } = rich();
+    expect(raise(g, t, TB.tavern)).toBe('');
+    expect(raise(g, t, TB.chapel)).toBe('');
+    expect(block(g, t, TB.drill)).toBe('The town has its Chapel');
+    expect(order(g, { t: 'build', p: 0, town: t.site, b: TB.drill })).toBe('The town has its Chapel');
+    expect(t.built[TB.drill] ?? 0).toBe(0);
+    // Another town of the same ruler is built as it pleases.
+    const other = townsOf(g, 1)[0]!;
+    g.sites[other.site]!.owner = 0;
+    expect(raise(g, other, TB.tavern)).toBe('');
+    expect(raise(g, other, TB.drill)).toBe('');
+    expect(block(g, other, TB.chapel)).toBe(`The town has its ${people(other.people).buildings[TB.drill]!.name}`);
+  });
+
+  it('only one of a ruler\'s towns may be built up to the hall\'s fourth level', () => {
+    const { g, t } = rich(), other = townsOf(g, 1)[0]!;
+    g.sites[other.site]!.owner = 0;
+    for (const q of [t, other]) {
+      for (const [b, lvl] of [[TB.tavern, 1], [TB.hall, 2], [TB.market, 1], [TB.hall, 3], [TB.walls, 3]] as const) expect(raise(g, q, b, lvl)).toBe('');
+      q.builtOn = -1;
+    }
+    expect(block(g, other, TB.hall)).toBe('');
+    expect(raise(g, t, TB.hall, 4)).toBe('');
+    expect(block(g, other, TB.hall)).toBe('Only one of your towns may have it');
+    // A town taken with its fourth level standing keeps it.
+    other.built[TB.hall] = 4;
+    expect(income(g, 0).gold).toBeGreaterThanOrEqual(2600);
+  });
+
+  it('a storehouse brings timber and iron, a mint a fifth more gold from its hall', () => {
+    const { g, t } = rich(), before = income(g, 0);
+    for (const [b, lvl] of [[TB.tavern, 1], [TB.hall, 2], [TB.market, 1], [TB.store, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+    const stored = income(g, 0);
+    expect([stored.timber - before.timber, stored.iron - before.iron, stored.gold - before.gold]).toEqual([1, 1, 300]);
+    expect(raise(g, t, TB.mint)).toBe('');
+    expect(hallPay(t)).toBe(720);
+    expect(income(g, 0).gold - stored.gold).toBe(120);
+  });
+
+  it('a muster field grows half again of a town\'s first three creatures, from the week it is built', () => {
+    for (const f of PLAYABLE) {
+      const { g, t } = rich(f), C = people(f).creatures;
+      for (const [b, lvl] of [[TB.tavern, 1], [TB.hall, 2], [TB.range, 1], [TB.pikeyard, 1], [TB.smithy, 1], [TB.stable, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+      expect([0, 1, 2, 3].map((slot) => growthIn(t, slot))).toEqual([0, 1, 2, 3].map((slot) => C[slot]!.growth));
+      expect(raise(g, t, TB.muster)).toBe('');
+      expect([0, 1, 2, 3].map((slot) => growthIn(t, slot))).toEqual([Math.trunc(C[0]!.growth * 1.5), Math.trunc(C[1]!.growth * 1.5), Math.trunc(C[2]!.growth * 1.5), C[3]!.growth]);
+      const was = [...t.pool];
+      while (g.day % 7 !== 1 || g.day === 1) runDay(g);
+      expect([0, 1, 2, 3].map((slot) => t.pool[slot]! - was[slot]!)).toEqual([0, 1, 2, 3].map((slot) => growthIn(t, slot)));
+    }
+  });
+
+  it('an order or a guild: its creature costs less in that town, and every one of its ruler\'s hits harder', () => {
+    for (const f of PLAYABLE) for (const b of [TB.order, TB.guild]) {
+      const { g, side, t } = rich(f), slot = HONES[b]!, c = people(f).creatures[slot]!;
+      for (const [q, lvl] of [[TB.range, 1], [TB.smithy, 1], [TB.stable, 1]] as const) expect(raise(g, t, q, lvl)).toBe('');
+      expect([creatureIn(t, slot)!.gold, honedOf(g, 0)]).toEqual([c.gold, []]);
+      expect(raise(g, t, b)).toBe('');
+      expect(creatureIn(t, slot)!.gold).toBe(Math.trunc((c.gold * 85) / 100));
+      expect([honedBy(t), honedOf(g, 0), honedOf(g, 1)]).toEqual([[c.kind], [c.kind], []]);
+      // It is the town's price that is paid.
+      const gold = side.gold;
+      expect(order(g, { t: 'recruit', p: 0, town: t.site, slot, n: 1, to: 0 })).toBe('');
+      expect(gold - side.gold).toBe(Math.trunc((c.gold * 85) / 100));
+      // And a hero of that side takes honed arms into the field, wherever it fights.
+      const h = g.heroes[0]!;
+      h.army = [{ kind: c.kind, n: 60 }];
+      g.sides[0]!.seen.fill(1);
+      const den = g.sites.find((s) => s.kind === ST.Den)!;
+      den.guards = [{ kind: K.Goblin, n: 6 }];
+      Object.assign(h, { x: den.x - 1, y: den.y });
+      order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+      expect(fightOf(g).setup.seats.find((st) => st.owner === 0)!.honed).toEqual([c.kind]);
+    }
+  });
+
+  it('honed arms count on the battlefield: the same fight is won by more, and fairly to both ends', () => {
+    const seat = (owner: number, honed?: number[]): FightSeat => ({ owner, hero: -1, people: 'knight', army: [{ kind: K.Knight, n: 12 }], parts: [{ hero: -1, army: [{ kind: K.Knight, n: 12 }] }], arms: 0, towers: 0, stance: 0, ...(honed ? { honed } : {}) });
+    const even = fought({ seed: 5, seats: [seat(0), seat(1)] });
+    const mine = fought({ seed: 5, seats: [seat(0, [K.Knight]), seat(1)] }), theirs = fought({ seed: 5, seats: [seat(0), seat(1, [K.Knight])] });
+    expect(even.winner).toBeLessThan(0);
+    expect([mine.winner, theirs.winner]).toEqual([0, 1]);
+    // The same fight with the seats swapped: to the tick and the last rider.
+    expect([mine.ticks, mine.after[0]]).toEqual([theirs.ticks, theirs.after[1]]);
+    // Honing another kind does nothing for these.
+    expect(fought({ seed: 5, seats: [seat(0, [K.Archer]), seat(1)] })).toEqual(even);
+  });
+
+  it('a citadel has six towers, and a watch that comes in as a week begins, up to three weeks\' worth', () => {
+    const { g, t } = rich(), C = people('knight').creatures;
+    for (const [b, lvl] of [[TB.range, 1], [TB.walls, 2]] as const) expect(raise(g, t, b, lvl)).toBe('');
+    t.garrison = [];
+    const weekOn = () => { do runDay(g); while (g.day % 7 !== 1); };
+    weekOn();
+    expect(t.garrison).toEqual([]);
+    expect(raise(g, t, TB.walls, 3)).toBe('');
+    weekOn();
+    // Half a week's growth of each of its first three whose dwelling stands: it has no Pike Yard.
+    expect(t.garrison).toEqual([{ kind: K.Swordsman, n: C[0]!.growth / 2 }, { kind: K.Archer, n: C[1]!.growth / 2 }]);
+    for (let w = 0; w < 9; w++) weekOn();
+    const sw = t.garrison.find((st) => st.kind === K.Swordsman)!.n;
+    expect(sw).toBeGreaterThanOrEqual(C[0]!.growth * 3);
+    expect(sw).toBeLessThan(C[0]!.growth * 3 + C[0]!.growth / 2);
+    // Its walls: two towers a level stand with whoever defends it.
+    const foe = g.heroes.find((h) => h.owner === 1)!, s = g.sites[t.site]!;
+    g.sides[1]!.seen.fill(1);
+    Object.assign(foe, { x: s.x + 1, y: s.y });
+    order(g, { t: 'go', p: 1, hero: foe.id, x: s.x, y: s.y });
+    const f = fightOf(g);
+    expect(f.setup.seats.find((st) => st.owner === 0)!.towers).toBe(6);
+    expect(stage(f.setup).ents.filter((e) => def(e.kind).building).length).toBe(6);
+  });
+
+  it('a chapel: after a fight won within eight tiles of it, a tenth of the fallen get up, and not further off', () => {
+    const fight = (dx: number, chapel: boolean) => {
+      const { g, t } = rich(), h = g.heroes[0]!, s = g.sites[t.site]!;
+      if (chapel) for (const [b, lvl] of [[TB.tavern, 1], [TB.chapel, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+      g.sides[0]!.seen.fill(1);
+      h.army = [{ kind: K.Swordsman, n: 40 }];
+      // Wild things on open ground so many tiles east of the town, and the hero beside them.
+      const den = g.sites.find((q) => q.kind === ST.Den)!;
+      let x = s.x + dx;
+      while (!passable(g.map.ground[s.y * g.map.w + x]!) || !passable(g.map.ground[s.y * g.map.w + x - 1]!) || g.sites.some((q) => q !== den && !q.gone && q.y === s.y && (q.x === x || q.x === x - 1))) x++;
+      Object.assign(den, { x, y: s.y, guards: [{ kind: K.Ogre, n: 3 }] });
+      Object.assign(h, { x: x - 1, y: s.y });
+      expect(chapelNear(g, 0, h.x, h.y)).toBe(chapel && h.x - s.x <= REALM.chapelReach);
+      order(g, { t: 'go', p: 0, hero: 0, x, y: s.y });
+      const f = fightOf(g), fell = 40 - ((f.after[0]![0]?.n ?? 0) - (f.mended[0]?.n ?? 0));
+      return { near: h.x - s.x <= REALM.chapelReach, winner: f.winner, fell, mended: f.mended[0]?.n ?? 0 };
+    };
+    const near = fight(3, true), far = fight(12, true), none = fight(3, false);
+    expect([near.winner, far.winner, none.winner]).toEqual([0, 0, 0]);
+    expect(near.fell).toBeGreaterThanOrEqual(10);
+    expect([near.near, near.mended]).toEqual([true, Math.trunc(near.fell / 10)]);
+    expect([far.near, far.mended, none.mended]).toEqual([false, 0, 0]);
+  });
+
+  it('a training ground: a hero hired there begins at level 3, with two skills to pick', () => {
+    const { g, t } = rich();
+    for (const [b, lvl] of [[TB.tavern, 1], [TB.drill, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+    expect(order(g, { t: 'hire', p: 0, town: t.site, who: 1 })).toBe('');
+    const h = heroesOf(g, 0)[1]!;
+    expect([h.lvl, picksWaiting(h)]).toEqual([3, 2]);
+    // One hired where there is none begins as heroes always did.
+    const plain = rich();
+    expect(raise(plain.g, plain.t, TB.tavern)).toBe('');
+    expect(order(plain.g, { t: 'hire', p: 0, town: plain.t.site, who: 1 })).toBe('');
+    expect(heroesOf(plain.g, 0)[1]!.lvl).toBe(1);
+  });
+
+  it('the rival builds up the tree, and never waits for what a town can never have', () => {
+    const { g, t } = rich();
+    // A town taken from somebody who built it the other way: it has a Mint where the rival would muster.
+    for (const [b, lvl] of [[TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 3], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 2], [TB.tower, 2], [TB.market, 1], [TB.hall, 3], [TB.workshop, 1], [TB.lair, 1], [TB.store, 1], [TB.mint, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+    t.builtOn = -1;
+    const build = dawnOrders(g, 0, 1, 0).find((o) => o.t === 'build');
+    expect(build && build.t === 'build' && build.b).toBe(TB.order);
+    // And a whole game's worth of mornings later its town has everything a town can have.
+    const far = rich();
+    for (let d = 0; d < 40; d++) {
+      Object.assign(far.side, { gold: 500000, timber: 5000, iron: 5000, crystal: 5000 });
+      for (const o of dawnOrders(far.g, 0, 1, 0)) if (o.t === 'build') order(far.g, o);
+      far.g.day++;
+    }
+    const B = people('knight').buildings;
+    expect(B.every((b, i) => (far.t.built[i] ?? 0) >= b.gold.length || (b.or !== undefined && (far.t.built[b.or] ?? 0) > 0))).toBe(true);
+    expect(far.t.built.reduce((n, v) => n + (v ?? 0), 0)).toBe(24);
+  });
+
+  it('a town kept by an older build has no level for the new places, and can build them', () => {
+    const { g, t } = rich();
+    t.built.length = 11;
+    expect([hallPay(t), growthIn(t, 0), honedBy(t), creatureIn(t, 1)!.gold]).toEqual([300, 8, [], 80]);
+    for (const [b, lvl] of [[TB.tavern, 1], [TB.hall, 2], [TB.market, 1], [TB.store, 1], [TB.mint, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
+    const kept = JSON.parse(JSON.stringify(t.built)) as (number | null)[];
+    expect([kept[TB.store], kept[TB.mint], kept[TB.muster] ?? 0]).toEqual([1, 1, 0]);
+    expect(income(g, 0).timber).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("Kyle's notes of Dec 21: getting about, going after a rival, levels, and the way home", () => {
   const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
   it('a road is twice as fast as a meadow, and everyone sees nearly twice as far', () => {
@@ -1558,7 +1816,7 @@ describe('timber and iron', () => {
     }
     // It needs a second level of the hall, and without it there is no trading.
     const trade = (give: 'gold' | 'timber' | 'iron' | 'crystal', take: 'gold' | 'timber' | 'iron' | 'crystal', n: number) => order(g, { t: 'trade', p: 0, town: t.site, give, take, n });
-    expect(buildBlock(g, t, TB.market)).toBe('Needs the Town Hall');
+    expect(buildBlock(g, t, TB.market)).toBe('Needs the Town Hall II');
     expect(trade('gold', 'timber', 1)).toBe('Needs the Market');
     for (const f of PLAYABLE) expect(people(f).buildings[TB.market]!.key).toBe('market');
     t.built[TB.market] = 1;

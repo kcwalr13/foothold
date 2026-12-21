@@ -1,8 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { type Any, noSmallButtons } from './helpers';
 
 /** Opens the Realm from a link and waits for its map. */
+/**
+ * Builds a place from a town's tree: a tap on it says what it is and what it costs, and the bar under the tree
+ * builds it. (Nothing is built by the first tap: one of a pair can never be undone.)
+ */
+async function build(town: Locator, place: RegExp) {
+  await town.getByRole('button', { name: place }).tap();
+  await town.getByRole('button', { name: /^Build the / }).tap();
+}
 async function realm(p: Page, query = 'realm=1&seed=7') {
   await p.goto(`./?nosw&${query}`);
   await p.waitForFunction(() => !!(window as Any).__realm);
@@ -391,9 +399,10 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 61).n')).toBe(16);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 8 * 70);
   // One building a morning: the Archery Range goes up, with its first archers, and nothing else can be built today.
-  await town.getByRole('button', { name: /^Archery Range: build for 700 gold/ }).tap();
+  await build(town, /^Archery Range: build for 700 gold/);
   expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
-  await expect(town.getByRole('button', { name: /^Tavern: One building a day/ })).toBeDisabled();
+  await town.getByRole('button', { name: /^Tavern: One building a day/ }).tap();
+  await expect(town.getByRole('button', { name: /^Build the Tavern/ })).toBeDisabled();
   await expect(town).toContainText('Archers');
   // Recruits can be told to stay home.
   await town.getByRole('button', { name: 'Stay in town' }).tap();
@@ -421,9 +430,11 @@ test('timber and iron: the top bar counts four things, a building says what it i
   await expect(town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ })).toBeEnabled();
   await expect(town.getByRole('button', { name: /^Pike Yard: build for 1100 gold, 5 timber, 2 iron$/ })).toBeEnabled();
   await ask(p, '(m) => { m.g.sides[0].timber = 0; m.bump(); }');
-  await expect(town.getByRole('button', { name: /^Archery Range: Needs 5 timber$/ })).toBeDisabled();
+  await town.getByRole('button', { name: /^Archery Range: Needs 5 timber$/ }).tap();
+  await expect(town.locator('.r-treebar')).toContainText('Needs 5 timber.');
+  await expect(town.getByRole('button', { name: 'Build the Archery Range: 700 gold, 5 timber' })).toBeDisabled();
   // The Market (put up by the test: it needs a second level of the hall): gold for timber, by the lot.
-  await expect(town.getByRole('button', { name: /^Market: Needs the Town Hall/ })).toBeDisabled();
+  await expect(town.getByRole('button', { name: /^Market: Needs the Town Hall II$/ })).toBeVisible();
   await ask(p, '(m) => { m.g.towns[0].built[11] = 1; m.g.sides[0].gold = 1700; m.bump(); }');
   await town.getByRole('button', { name: 'Open the Market' }).tap();
   await noSmallButtons(p);
@@ -441,8 +452,60 @@ test('timber and iron: the top bar counts four things, a building says what it i
   expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.sides[0].timber, m.g.sides[0].iron]')).toEqual([780, 6, 9]);
   // Back to the town: the range can go up now.
   await town.getByRole('button', { name: 'Back to the town' }).tap();
-  await town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ }).tap();
+  await build(town, /^Archery Range: build for 700 gold, 5 timber$/);
   expect(await ask(p, '(m) => [m.g.towns[0].built[2], m.g.sides[0].gold, m.g.sides[0].timber]')).toEqual([1, 80, 1]);
+});
+
+test("a town is a tree: a tap says what a place is, the bar builds it, and one of two is for good", async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, "(m) => { const g = m.g, t = g.towns[0]; Object.assign(g.sides[0], { gold: 60000, timber: 400, iron: 400, crystal: 400 }); t.built[8] = 1; t.built[9] = 1; m.bump(); }");
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  // Every place a town can have is on the tree, the pairs as two halves of one cell, and nothing is too small to tap.
+  await expect(town.locator('.r-node:not(.r-pair)')).toHaveCount(13);
+  await expect(town.locator('.r-half')).toHaveCount(6);
+  await expect(town.locator('.r-branches path')).toHaveCount(9);
+  await noSmallButtons(p);
+  // The tree fits its column: it scrolls down, never sideways.
+  expect(await town.locator('.r-tree').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A tap builds nothing. It says what the place is, what it costs and what stands in its way.
+  await town.getByRole('button', { name: /^Market: Needs the Town Hall II$/ }).tap();
+  expect(await ask(p, '(m) => m.g.towns[0].built[11] ?? 0')).toBe(0);
+  const bar = town.locator('.r-treebar');
+  await expect(bar).toContainText('Trade what you have for what you lack');
+  await expect(bar).toContainText('Needs the Town Hall II.');
+  await expect(bar.getByRole('button', { name: 'Build the Market: 1000 gold' })).toBeDisabled();
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-tree.png') });
+  // The hall's second level, then (a morning later) the market it opens.
+  await build(town, /^Town Hall II: build for 2000 gold, 10 timber$/);
+  expect(await ask(p, '(m) => m.g.towns[0].built[0]')).toBe(2);
+  await ask(p, '(m) => { m.g.towns[0].builtOn = -1; m.bump(); }');
+  await build(town, /^Market: build for 1000 gold$/);
+  expect(await ask(p, '(m) => m.g.towns[0].built[11]')).toBe(1);
+  // One of two. The bar says so before anything is built, and afterwards the other can never be.
+  await ask(p, '(m) => { m.g.towns[0].builtOn = -1; m.bump(); }');
+  await town.getByRole('button', { name: /^Chapel: build for 2000 gold, 10 timber, 6 crystal$/ }).tap();
+  await expect(bar).toContainText('A town has this or its Training Ground, never both.');
+  expect(await ask(p, '(m) => m.g.towns[0].built[13] ?? 0')).toBe(0);
+  await bar.getByRole('button', { name: /^Build the Chapel/ }).tap();
+  expect(await ask(p, '(m) => m.g.towns[0].built[13]')).toBe(1);
+  await ask(p, '(m) => { m.g.towns[0].builtOn = -1; m.bump(); }');
+  await town.getByRole('button', { name: 'Training Ground: The town has its Chapel' }).tap();
+  await expect(bar).toContainText('The town has its Chapel: it can never have this.');
+  await expect(bar.getByRole('button', { name: /^Build the Training Ground/ })).toBeDisabled();
+  await p.screenshot({ path: info.outputPath('realm-tree-pair.png') });
+  // The walls have names of their own, and the hall's fourth level waits for the third of them.
+  await expect(town.getByRole('button', { name: /^Palisade: build for 1000 gold, 10 timber$/ })).toBeVisible();
+  await ask(p, '(m) => { const t = m.g.towns[0]; t.built[0] = 3; t.built[7] = 2; t.builtOn = -1; m.bump(); }');
+  await expect(town.getByRole('button', { name: 'Town Hall IV: Needs the Citadel' })).toBeVisible();
+  await build(town, /^Citadel: build for 4000 gold, 15 timber, 12 iron, 12 crystal$/);
+  expect(await ask(p, '(m) => m.g.towns[0].built[7]')).toBe(3);
+  await ask(p, '(m) => { m.g.towns[0].builtOn = -1; m.bump(); }');
+  await build(town, /^Town Hall IV: build for 8000 gold, 20 timber, 10 iron, 25 crystal$/);
+  expect(await ask(p, '(m) => m.g.towns[0].built[0]')).toBe(4);
+  await expect(town.getByRole('button', { name: 'Town Hall IV: built' })).toBeVisible();
+  await noSmallButtons(p);
 });
 
 test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a big battle is fought by figures, and the way home is to the town you say", async ({ page: p }, info) => {
@@ -629,7 +692,7 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await town.getByRole('button', { name: 'Recruit one Raptor' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 11).n')).toBe(13);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 28);
-  await town.getByRole('button', { name: /^Hornback Pen: build for 1100 gold/ }).tap();
+  await build(town, /^Hornback Pen: build for 1100 gold/);
   expect(await ask(p, '(m) => m.g.towns[0].built[3]')).toBe(1);
   await expect(town).toContainText('Hornbacks');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
@@ -722,7 +785,7 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
   await town.getByRole('button', { name: 'Recruit one Axeman' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 52).n')).toBe(11);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 55);
-  await town.getByRole('button', { name: /^Gunsmith: build for 700 gold/ }).tap();
+  await build(town, /^Gunsmith: build for 700 gold/);
   expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
   await expect(town).toContainText('Handgunners');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
