@@ -15,6 +15,9 @@
     "icons": "node scripts/app-icons.mjs"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cinzel-decorative": "^5.3.1",
     "@preact/signals": "^2.11.3",
     "preact": "^11.0.2"
   },

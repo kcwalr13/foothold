@@ -6,12 +6,12 @@ import { RING_NAMES } from '../../realm/gen';
 import { BIO, GR, ST } from '../../realm/types';
 import { bannerOf } from './art';
 import type { RealmGame } from './game';
-import { PARCHMENT } from './paint';
+import { hashAt } from './noise';
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 // What each kind of ground looks like from a long way up, in meadow, snow and heath.
-const OPEN = ['#94ba63', '#edf2f5', '#cfbb76'].map(rgb), WOOD = ['#5f9049', '#8ea79a', '#9a8a4c'].map(rgb), SCREE = ['#b4a77c', '#cfd6db', '#b99d64'].map(rgb);
-const ROCK = ['#857f71', '#a3adb5', '#94775d'].map(rgb), WATER = rgb('#62a3cb'), ROAD = rgb('#c7aa70'), BRIDGE = rgb('#a9794a'), UNSEEN = rgb(PARCHMENT);
+const OPEN = ['#6f8f3f', '#dfe6ec', '#b39a4e'].map(rgb), WOOD = ['#2f5a2c', '#5f7f78', '#8a5a2c'].map(rgb), SCREE = ['#8d8157', '#b9c2ca', '#9a7f46'].map(rgb);
+const ROCK = ['#6d675c', '#8792a0', '#7a5a42'].map(rgb), WATER = rgb('#2f6d92'), ROAD = rgb('#c9a263'), BRIDGE = rgb('#8a5c34'), UNSEEN = rgb('#cbb486');
 
 /** Paints the small map onto a canvas `cw` by `ch` (in the screen's own pixels; the canvas is `dpr` times that). */
 export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch: number, dpr: number): void {
@@ -26,10 +26,13 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
   const sx = small.getContext('2d')!, id = sx.createImageData(w, h), px = id.data;
   for (let i = 0; i < w * h; i++) {
     const g = map.ground[i]!, b = map.biome[i] === BIO.Snow ? 1 : map.biome[i] === BIO.Heath ? 2 : 0;
+    // A light from the north-west on the ranges and the woods, as on the big map: each dot against the one up and to
+    // the left of it. Where nobody has been, the old map's faint word for the lie of the land, as `fog.ts` has it.
+    const up = i > w ? map.ground[i - w - 1]! : g, k = m.seen[i] === 0 ? (g === GR.Mountain ? 0.8 : g === GR.Water ? 0.86 : g === GR.Forest ? 0.91 : 0.985 + hashAt(i % w, Math.floor(i / w), 3) * 0.03) : g === up ? 1 : g === GR.Mountain || g === GR.Forest ? 1.16 : up === GR.Mountain || up === GR.Forest ? 0.8 : 1;
     const col = m.seen[i] === 0 ? UNSEEN : g === GR.Water ? WATER : g === GR.Mountain ? ROCK[b]! : g === GR.Forest ? WOOD[b]! : g === GR.Rough ? SCREE[b]! : g === GR.Road ? ROAD : g === GR.Bridge ? BRIDGE : OPEN[b]!;
-    px[i * 4] = col[0];
-    px[i * 4 + 1] = col[1];
-    px[i * 4 + 2] = col[2];
+    px[i * 4] = Math.min(255, col[0] * k);
+    px[i * 4 + 1] = Math.min(255, col[1] * k);
+    px[i * 4 + 2] = Math.min(255, col[2] * k);
     px[i * 4 + 3] = 255;
   }
   sx.putImageData(id, 0, 0);
@@ -38,7 +41,7 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
   x.imageSmoothingQuality = 'high';
   x.drawImage(small, 0, 0, cw, ch);
   const k = cw / w, at = (tx: number, ty: number): [number, number] => [(tx + 0.5) * k, (ty + 0.5) * k];
-  const INK = '#3a2a1c';
+  const INK = '#1a0f08';
 
   // The names of the regions you have found the middle of.
   x.textAlign = 'center';
@@ -46,11 +49,12 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
   for (const l of map.labels) {
     if (m.seen[Math.floor(l.y) * w + Math.floor(l.x)] === 0) continue;
     const [lx, ly] = at(l.x - 0.5, l.y - 0.5);
-    x.font = `italic 600 ${Math.max(8.5, Math.min(11, 2.6 * k * l.size))}px Georgia, 'Times New Roman', serif`;
-    x.lineWidth = 2.4;
-    x.strokeStyle = 'rgba(255, 250, 232, 0.8)';
+    x.font = `700 ${Math.max(8.5, Math.min(11, 2.5 * k * l.size))}px Cinzel, serif`;
+    x.lineJoin = 'round';
+    x.lineWidth = 2.6;
+    x.strokeStyle = 'rgba(20, 12, 6, 0.75)';
     x.strokeText(l.text, lx, ly);
-    x.fillStyle = 'rgba(58, 42, 28, 0.9)';
+    x.fillStyle = '#fff0c8';
     x.fillText(l.text, lx, ly);
   }
   // Places: dens that still stand, mines and lookouts under a flag, and towns.
@@ -110,11 +114,11 @@ export function paintSmallMap(c: HTMLCanvasElement, m: RealmGame, cw: number, ch
   // What the screen is showing.
   const vw = m.view.w / m.cam.zoom, vh = m.view.h / m.cam.zoom;
   x.strokeStyle = INK;
+  x.lineWidth = 3;
+  x.strokeRect((m.cam.x - vw / 2) * k, (m.cam.y - vh / 2) * k, vw * k, vh * k);
+  x.strokeStyle = '#ffdf8c';
   x.lineWidth = 1.4;
   x.strokeRect((m.cam.x - vw / 2) * k, (m.cam.y - vh / 2) * k, vw * k, vh * k);
-  x.strokeStyle = 'rgba(255, 250, 232, 0.9)';
-  x.lineWidth = 0.7;
-  x.strokeRect((m.cam.x - vw / 2) * k + 1, (m.cam.y - vh / 2) * k + 1, vw * k - 2, vh * k - 2);
 }
 
 /** The card: the map, where you are, and a way back. A tap on the map takes the screen there. */

@@ -57,6 +57,10 @@ pass over the three peoples, in which the Castle is the weakest by a clear margi
 mended), **then lists and rounds and each people's great work**, and gate 2's note. The Academy and the
 Mages' Tower's third and fourth levels wait for gate 3 (research). What the rival still lacks (somebody to
 watch the ways into its home, and parties beside its main army) is gate 4's, with several rulers.
+**Between the second build and the third came the art pass** (Dec 21, at night; Kyle: "Can you do an art /
+style / UX pass? Make everything more polished, detailed, and looking like a real AAA game."): every picture,
+the ground, the fog, battles, the panels, the title. It changed no rule: `src/sim`, `src/realm` and `src/ai`
+are what they were. "The look" below is what it made and how to keep to it.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -213,7 +217,7 @@ stack up waiting for him.
     link is the Castle against the Castle**, which the touch tests rely on;
   - **a new people needs**: its `PEOPLES` entry; three classes with `spec`s of their own and their `SPECS`;
     six names (`HEROES`); `paintCreature` cases with `creatureFrame` and `creatureHalf`; `paintHero` and a
-    portrait for each class; a town look; voices in `battleview.ts`; build orders for both of the rival's
+    portrait (`portraits.ts`) for each class; a town look; voices in `battleview.ts`; build orders for both of the rival's
     levels; two lines in How to play; and the tests in `describe('peoples')`, which go round `PLAYABLE`.
 - **Treasure** (gate 3, build 2). An artifact is data (`ARTIFACTS` in `src/realm/data.ts`): the skill picks it
   is worth (`skills`), tiles further seen (`sight`), gold or crystal every morning, and a `tier` (trinket,
@@ -322,8 +326,8 @@ stack up waiting for him.
     `void m.rev.value;` may be dropped by the bundler: use the value;
   - a hero rides the map and the battlefield as its class does (`paintHero`: plumed helm and sword, hood and
     bow, cowl and staff; the Saurians' three on great raptors; the field knows which by `e.spec`), and has a
-    face of its own (`paintPortrait`: `FACES`, six people, and `SCALES`, six lizardfolk, yours and the
-    rival's). `portrait(kind, who, owner)` is the picture for a panel. A hero's
+    face of its own (`paintPortrait` in `portraits.ts`: `HUMANS`, `SCALES` and `DWARVES`, six of each people,
+    yours and the rival's). `portrait(kind, who, owner)` is the picture for a panel. A hero's
     card has two ways in: the card picks the hero, and its face (`.r-facebtn`, a button of its own laid over
     the picture) opens the hero's sheet (`HeroSheet`, `RealmGame.sheet`): name, title and class, what it is
     known for, what it carries, how far to the next level, what it has learnt. What it carries is a line for
@@ -338,13 +342,13 @@ stack up waiting for him.
     what. While a day plays the fog lifts by what each hero saw that morning (`sights`), since a Hawk's Eye
     is gone from the realm by dusk;
   - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
-    their own (`ToyBox` inks round everything, shadows included); the screen casts each one's shadow by the
+    their own (`ToyBox` lights and edges everything, shadows included); the screen casts each one's shadow by the
     hour (`stand`) and flips it to face left. Team colours are `BANNERS` (you blue, the rival red, grey for
     nobody), never a colour by people;
-  - the ground is a soft wash and everything on it is an inked sprite, sorted north to south with heroes and
-    places (`props` are sorted once; a frame finds the first on screen by halving);
-  - fog is painted small, only when it changes (`fogRev`), and stretched over the map in one stroke: composing
-    it at full size every frame cost more than the rest of the frame together;
+  - everything that stands on the ground is a sprite, sorted north to south with heroes and places (`props` are
+    sorted once; a frame finds the first on screen by halving);
+  - fog is painted small, only where it changes (`fogRev`, `fog.ts`), and stretched over the map in one stroke:
+    composing it at full size every frame cost more than the rest of the frame together;
   - a realm is kept every morning and whenever the app is left in one (`save.ts`, whole, since it is plain
     numbers), never in the middle of a day;
   - the card at the bottom says what a road stops at: `SiteCard` for a place, `FoeCard` for a rival hero in the
@@ -681,7 +685,7 @@ this is what was added.
     habits, no one of them the cause (each switched off alone gave 55 to 58). No price was touched: the
     balance pass is with the better creatures;
   - **three heroes on a phone**: with more than two, the cards of heroes that are not picked are small
-    (`HeroCard`'s `small`: 48 px, 44 on screens under 350 high), every card keeps its army to one line
+    (`HeroCard`'s `small`: 48 px, 44 on screens up to 380 high), every card keeps its army to one line
     (`Army`'s `max`: three kinds and "+69"), the skill to learn stands beside the column (`.r-pick`), and
     what is said at the top of the screen moves over (`.r-toast.aside`). An iPhone on its side is 340 high:
     it is the shortest screen the tests know, and the one that did not fit first;
@@ -725,14 +729,16 @@ this is what was added.
   Greywater Vale, where a Saurian rival still walks up to a Castle host it has seen (in a country Normal won
   all 20 fights on the road against Easy in 24 games: nothing to cure there). `docs/BALANCE.md` has the leagues.
 - **In the app**:
-  - the ground is painted **a piece at a time** (`paintGround(map, tx0, ty0, tw, th)`, `CHUNK` 16 tiles;
-    `GroundSheet` in `paint.ts`): a huge country would be one sheet of 26 million pixels, more than a phone
-    allows. Every tile throws dice of its own for every coat of paint (`dice(tx, ty, coat)`), so a piece is the
-    same picture whatever is painted round it and the joins do not show; a piece is painted when it comes into
-    view (one a frame; all of them on the first frame), the ring just out of view in idle frames, and the
-    longest unseen are let go beyond what is in view, its ring and a few more. Pieces are laid on whole device
-    pixels. Greywater is painted the same way. `window.__realmView.sheet` says whether anything in view is
-    still `wanting`;
+  - the ground is painted **a piece at a time** (`paintGround(map, tx0, ty0, tw, th)`, `CHUNK` 8 tiles, `PX` 64
+    pixels to a tile; `GroundSheet` in `paint.ts`), **by a worker** (`ground.worker.ts`; two where there are
+    more than four cores): a huge country would be one sheet of 68 million pixels, and a piece is twenty
+    milliseconds of work on a desk and several times that on a phone. What a point is goes by noise and by where
+    on the map it is, and every tile throws dice of its own for every coat of small things (`dice(tx, ty, coat)`),
+    so a piece is the same picture whatever is painted round it and the joins do not show. Until a piece comes back
+    its place is a soft sketch of the map (`sketch`), and it fades in. What is in view is asked for first, from
+    the middle out, then the ring about it; the longest unseen are let go. A browser with no such worker paints
+    one piece a frame itself. `window.__realmView.sheet` says whether anything in view is still `wanting`; a
+    screen that goes away must `stop()` its sheet, or its worker lives on;
   - a bridge lies the way its road runs; a peak just south of a pass is a low one (`propsOf`), or it hides the
     road and whoever holds it;
   - **the small map** (`smallmap.tsx`, the map button beside the menu's): the whole country as far as you have
@@ -770,6 +776,59 @@ this is what was added.
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says
   what each ruler has as `g`, `t`, `i` and `c`); `lab/_wild.ts` sets
   the wild things against the peoples' creatures and each row of `GUARDS` against a led host.
+
+## The look (Dec 21, 2026: the art pass)
+
+A painted miniature world in cinematic light, under panels of walnut and leather in gilt frames. All of it is
+still made in code; the only files are three typefaces (Cinzel for names and headings, Cinzel Decorative for the
+title, Alegreya Sans for reading; SIL Open Font License, bundled by `fonts.css` from `@fontsource`, precached
+with the rest, fetched from nowhere). To keep to it:
+
+- **How a picture is finished** (`toys.ts`, `finish` and `lit`). A painter lays flat colours; the box works out a
+  height from them (every patch of one colour swells a little from its edges, the whole from its outline), and from
+  the height the light: a warm key from the top left, cool shade, glints on steel and gold (it knows them by
+  colour), shade where parts meet and at the foot. So **paint in parts**: a dark under-shape, the colour over it
+  a little smaller and up to the left, a few details; not gradients. `Light` says what a thing is made of: `top`
+  creatures, trees and icons, `cut` masonry, timber, rock and places, `flat` unlit, `bare` finished as painted
+  (raised mountains and hills). The edge is a dark of the piece's own colours, thin.
+- **Where the painters are**: `folk.ts` (`person`, `beast`, `boar`, `drake`: the bodies nearly everyone is made
+  of; `tone` makes a colour darker or lighter), `bestiary.ts` (the Saurians' beasts, the Dwarves' engines, the
+  stranger wild things), `places.ts` (towns, by `townStage` and walls 0 to 3, on their hill, `paintSeat`; every
+  place on the map; an arrow tower), `scenery.ts` (trees, rocks, mountains), `art.ts` (which kind is which:
+  `paintCreature`, `paintHero`; artifacts and spells), `icons.ts` (`icon('anvil')`: what the panels are dressed
+  with), `portraits.ts`, `palette.ts`, `noise.ts` (looks only). **`REACH` in `art.ts` is how far each creature's
+  picture reaches, measured from the paint**: measure it again when a creature is repainted, or it is cut off.
+- **Portraits** are the one thing not lit by the box: each is painted whole onto a square, airbrushed
+  (`soft`: a blurred shape is a shadow cast from off the canvas; canvas filters are not in every Safari), hair
+  strand by strand. `Face` is what makes one person not another. A new class needs its case, a new hero its line.
+- **The map** (`draw.ts`): soft cast shadows (`stand`), and `glow` for whatever shines, which is added after the
+  hour's light so that windows and fires burn at dusk. `sky.ts` is the air: cloud shadows, light on water, what
+  drifts (seeds, snow, leaves, fireflies), birds. `marks.ts` is flags, poles and halos, which battles use too.
+- **Fog is an old map** (`fog.ts`): burnt-edged parchment with the lie of the land sketched on it in ink:
+  mountains, woods and water, which a scout knows (Dec 21) and roads are planned by. **Never a place, a road, a
+  bridge, a hero or a name**: those are for finding out. The small map tints its unseen country by the same rule.
+- **A battle** (`battleview.ts`) is fought in a clearing of the country it was met in (`clearing`: looks only).
+  Sparks, embers and dust are `spray`; `shake` for what is heavy. A soldier's bar shows while it is being hurt and
+  fades; a hero's stays. **Nothing in it feeds back into the fight**: `Math.random` is allowed there and nowhere
+  the rules can see.
+- **Panels** (`style.css` has the colours and the buttons, `realm.css` the panels): dark plates with a gilt edge;
+  one gold button to a screen, the one it is about (`.r-go`, `.r-next`, `.r-build`, `.begin`); light text on dark,
+  Cinzel for names, Alegreya Sans for the rest, lining figures. `dress()` hands the styles their icons and the
+  leather's grain. What is said over the map is a band of dark with a gold line (`.r-toast`); a morning opens
+  with the day's name (`.r-dawn`).
+- **Nothing that opens is scaled** (a button would be under 44 px for a moment, and the touch tests see it), no
+  animation moves `left` or `top` (each frame would lay the page out again), and anybody who asks their phone for
+  less motion gets none of the drifting, shaking or sliding (`STILL`, and the media query).
+- **What a frame may cost.** The canvas is drawn at two pixels to one at the most (`SHARP`); a morning in which
+  only flags move is drawn at half the frames, and behind an open sheet at a tenth (`tick`). The box is `patient`
+  on the map: while a pinch lasts it only stretches what it has, and paints sharp pictures when the fingers rest.
+  New pictures come a few to a frame. Found the hard way: at three pixels to one, the touch tests here took more
+  than twice as long, and that is a phone's battery. **The touch tests' own time is the measure**: the first of
+  them (a morning, a day and dusk) takes nine seconds on this machine, which has no graphics chip.
+- `node lab/gallery.mjs out.png folk 170` lays finished pictures out on a sheet (sets: `folk`, `folk2`, `folk3`,
+  `faces`, `town`, `place`, `land`, `icons`); `node lab/screens.mjs outdir` takes the title, the menu, a day, dusk,
+  dawn, a town, the small map, three heroes and a skill to pick (`W=740 H=360` for another size). Both want the dev
+  server on port 5199 (`npx vite --port 5199`) and `CHROME`. **Look before you ship.**
 
 ## The battlefield (`src/sim`)
 
@@ -810,10 +869,10 @@ this is what was added.
   `K.Runner`, `K.Flak` and `K.Gunship` wait for dwellings on the map. Their numbers were tuned against each
   other over six milestones: `lab/matrix.ts` still sets them against each other at equal cost. The rest
   (workers, buildings, research, Frenzy) can be cut when gate 4 closes.
-- `src/app/toys.ts` (`ToyBox`, `Pen`) finishes every picture the Realm paints: flat colours in, an inked sprite
-  out. `src/app/sound.ts` makes every sound in code (Web Audio; no sound files), started by the first tap; the
+- `src/app/toys.ts` (`ToyBox`, `Pen`) finishes every picture the Realm paints: flat colours in, a lit sprite
+  out ("The look"). `src/app/sound.ts` makes every sound in code (Web Audio; no sound files), started by the first tap; the
   Realm still borrows the old game's voices.
-- Nothing is fetched at runtime and there are no art or sound files. Every control is at least 44 px
+- Nothing is fetched at runtime and there are no art or sound files (three typefaces are bundled). Every control is at least 44 px
   (`noSmallButtons` in the e2e suite, on three screen sizes, the smallest 740 by 360).
 
 ## Checks before a build goes to Kyle
@@ -829,9 +888,9 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-twenty seconds and the touch tests about seventeen minutes (93 runs; over the ten-minute limit of a command
+twenty seconds and the touch tests about seventeen minutes (96 runs; over the ten-minute limit of a command
 in the foreground, so run them in the background to a log and poll it). Look at the screen, too: start the dev
-server and take screenshots with a short Playwright script (the look is half of what the Realm is). Results go
+server and take screenshots with a short Playwright script (the look is half of what the Realm is; `lab/screens.mjs` and `lab/gallery.mjs` do it). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built
 bundle carries the commit in the menu's build line). Outcomes swing on small things: judge a change to the
 rules or the rival by a league run on the same seeds before and after, never by a handful of games.

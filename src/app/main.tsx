@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
 import { App, installOffer, updateReady } from './App';
 import { playRealm } from '../ai/selfplay';
+import './fonts.css';
 import './style.css';
 
 render(<App />, document.getElementById('app')!);

@@ -4,26 +4,33 @@ import { classOf } from '../../realm/data';
 import { speck } from '../../realm/map';
 import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/types';
 import { K } from '../../sim/types';
-import { Pen, ToyBox, brush, fire, home, smoke, type Sprite, type Stage } from '../toys';
+import { Pen, ToyBox, fire, home, puff, smoke, type Light, type Sprite, type Stage } from '../toys';
 import {
-  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine, paintSawmill, MILL_FLAG,
-  paintPeak, paintRock, paintTown, paintTree, townLook, type Banner,
+  DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, HERO_HALF, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine, paintSawmill, MILL_FLAG,
+  paintPeak, paintRock, paintSeat, paintTown, paintTree, townLook, townStage,
 } from './art';
 import type { RealmGame } from './game';
-import { GroundSheet, PARCHMENT, parchment } from './paint';
+import { FogSheet } from './fog';
+import { GroundSheet } from './paint';
+import { flag, halo, pole } from './marks';
+import { Sky } from './sky';
+
+/** The most of the screen's own pixels to a CSS pixel that the map and a battle are drawn at. Paint has no finer grain than this, and at three to one a phone would do more than twice the work, for its battery to pay for. */
+export const SHARP = 2;
 
 /** Something that stands on the map and never moves: a tree, a peak, a rock. */
-interface Prop {
+export interface Prop {
   x: number;
   y: number;
   key: string;
   half: number;
+  light: Light;
   paint: (p: Pen) => void;
   flip: number;
   scale: number;
 }
 
-function propsOf(map: RealmMap): Prop[] {
+export function propsOf(map: RealmMap): Prop[] {
   const out: Prop[] = [];
   const { w, h, ground, biome } = map;
   for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
@@ -32,24 +39,24 @@ function propsOf(map: RealmMap): Prop[] {
     if (g === GR.Forest) {
       const n = 2 + (r(0) < 0.45 ? 1 : 0);
       for (let i = 0; i < n; i++) {
-        const v = Math.floor(r(10 + i) * 3), fir = b === BIO.Snow ? r(20 + i) < 0.9 : b === BIO.Heath ? r(20 + i) < 0.2 : r(20 + i) < 0.3;
+        const v = Math.floor(r(10 + i) * 4), fir = b === BIO.Snow ? r(20 + i) < 0.9 : b === BIO.Heath ? r(20 + i) < 0.2 : r(20 + i) < 0.3;
         const x = tx + 0.2 + r(30 + i) * 0.6, y = ty + 0.25 + ((i + r(40 + i)) / n) * 0.7;
         const scale = 0.85 + r(50 + i) * 0.35;
-        if (fir) out.push({ x, y, key: `fir${v}${b === BIO.Snow ? 's' : ''}`, half: 1.5, paint: (p) => paintFir(p, v, b === BIO.Snow), flip: 1, scale });
-        else out.push({ x, y, key: `tree${v}${b === BIO.Heath ? 'a' : ''}`, half: 1.3, paint: (p) => paintTree(p, v, b === BIO.Heath), flip: r(60 + i) < 0.5 ? 1 : -1, scale });
+        if (fir) out.push({ x, y, key: `fir${v}${b === BIO.Snow ? 's' : ''}`, half: 1.7, light: 'top', paint: (p) => paintFir(p, v, b === BIO.Snow), flip: 1, scale });
+        else out.push({ x, y, key: `tree${v}${b === BIO.Heath ? 'a' : ''}`, half: 1.5, light: 'top', paint: (p) => paintTree(p, v, b === BIO.Heath), flip: r(60 + i) < 0.5 ? 1 : -1, scale });
       }
     } else if (g === GR.Mountain) {
-      const v = Math.floor(r(1) * 3), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
+      const v = Math.floor(r(1) * 4), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
       // A peak stands two tiles tall: one just south of a pass is a low one, or it hides the road and whoever holds it.
       const way = (dy: number): boolean => [-1, 0, 1].some((dx) => {
         const q = ty + dy < 0 || tx + dx < 0 || tx + dx >= w ? GR.Mountain : ground[(ty + dy) * w + tx + dx]!;
         return q === GR.Road || q === GR.Bridge;
       });
       const low = way(-1) ? 0.5 : way(-2) ? 0.72 : 1;
-      out.push({ x: tx + 0.5 + (r(2) - 0.5) * 0.4, y: ty + 0.72 + (r(3) - 0.5) * 0.3, key: `peak${v}${look}`, half: 2.1, paint: (p) => paintPeak(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: (0.86 + r(5) * 0.3) * low });
+      out.push({ x: tx + 0.5 + (r(2) - 0.5) * 0.4, y: ty + 0.72 + (r(3) - 0.5) * 0.3, key: `peak${v}${look}`, half: 2.95, light: 'bare', paint: (p) => paintPeak(p, v, look), flip: 1, scale: (0.72 + r(5) * 0.24) * low });
     } else if (g === GR.Rough && r(6) < 0.8) {
       const v = Math.floor(r(7) * 3), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
-      out.push({ x: tx + 0.3 + r(8) * 0.4, y: ty + 0.4 + r(9) * 0.4, key: `rock${v}${look}`, half: 0.7, paint: (p) => paintRock(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.9 + r(5) * 0.4 });
+      out.push({ x: tx + 0.3 + r(8) * 0.4, y: ty + 0.4 + r(9) * 0.4, key: `rock${v}${look}`, half: 0.7, light: 'cut', paint: (p) => paintRock(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.9 + r(5) * 0.4 });
     }
   }
   return out.sort((a, b) => a.y - b.y);
@@ -57,9 +64,6 @@ function propsOf(map: RealmMap): Prop[] {
 
 /** How big a wild thing is drawn where it stands guard on the map: the great ones smaller than life, or they hide what they guard. */
 const GUARD_SIZE: Partial<Record<number, number>> = { [K.Ogre]: 0.82, [K.Troll]: 0.8, [K.HillGiant]: 0.66, [K.Golem]: 0.76, [K.Wyvern]: 0.8, [K.Wyrm]: 0.62 };
-
-/** Fog pixels to a tile: small, since fog is all soft edges. */
-const FOG_PX = 8;
 
 /** A hero is drawn larger than life on the map: it is the piece you play. */
 const HERO_SCALE = 1.28;
@@ -78,6 +82,23 @@ function lightAt(t: number): string {
   return `rgb(${m(1)},${m(2)},${m(3)})`;
 }
 
+/** An arrowhead of the road, pointing right: gilt for today, silver for the days after. */
+const HEADS: HTMLCanvasElement[] = [];
+function arrowhead(today: boolean): HTMLCanvasElement {
+  const k = today ? 0 : 1;
+  if (HEADS[k]) return HEADS[k];
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!, path = (g: number) => { x.beginPath(); x.moveTo(12 - g, 12 - g * 1.2); x.lineTo(32, 12 - g); x.lineTo(54 + g * 1.5, 32); x.lineTo(32, 52 + g); x.lineTo(12 - g, 52 + g * 1.2); x.lineTo(28 - g, 32); x.closePath(); };
+  x.lineJoin = 'round';
+  path(5); x.fillStyle = 'rgba(16,8,4,0.32)'; x.fill();
+  path(2.6); x.fillStyle = today ? '#3a1f08' : '#2b2f3a'; x.fill();
+  const g = x.createLinearGradient(0, 12, 0, 52);
+  for (const [t, v] of today ? [[0, '#fff3b8'], [0.45, '#ffcb47'], [1, '#c9791a']] as const : [[0, '#ffffff'], [0.5, '#d5d3cc'], [1, '#8f929c']] as const) g.addColorStop(t, v);
+  path(0); x.fillStyle = g; x.fill();
+  return (HEADS[k] = c);
+}
+
 export class RealmRenderer {
   private readonly x: CanvasRenderingContext2D;
   private readonly toys = new ToyBox();
@@ -85,11 +106,10 @@ export class RealmRenderer {
   /** The ground, in pieces (the tests ask it whether everything in view has been painted). */
   readonly sheet: GroundSheet;
   private readonly props: Prop[];
-  private readonly fog = document.createElement('canvas');
-  private readonly dim = document.createElement('canvas');
-  private readonly veil = document.createElement('canvas');
-  private readonly haze = document.createElement('canvas');
-  private readonly paper: HTMLCanvasElement;
+  private readonly fog: FogSheet;
+  private readonly sky: Sky;
+  /** What shines, to be added over the light of the hour: x, y, reach, colour, strength. */
+  private lights: [number, number, number, string, number][] = [];
   private fogRev = -1;
   private dpr = 1;
   private z = 44;
@@ -100,16 +120,16 @@ export class RealmRenderer {
     this.x = canvas.getContext('2d')!;
     this.pen = new Pen(this.x);
     this.sheet = new GroundSheet(m.g.map);
+    this.toys.patient = true;
     this.props = propsOf(m.g.map);
-    this.paper = parchment();
-    this.fog.width = this.dim.width = m.g.map.w;
-    this.fog.height = this.dim.height = m.g.map.h;
+    this.fog = new FogSheet(m.g.map);
+    this.sky = new Sky(m.g.map);
     this.resize();
   }
 
   resize(): void {
     const r = this.canvas.getBoundingClientRect();
-    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    this.dpr = Math.min(SHARP, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(r.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
     this.toys.dpr = this.dpr;
@@ -124,8 +144,8 @@ export class RealmRenderer {
     return this.m.view.h / 2 + (ty - this.m.cam.y) * this.z;
   }
 
-  private sprite(key: string, half: number, paint: (p: Pen) => void): Sprite {
-    return this.toys.get(key, this.z, half, paint, INK, 'top');
+  private sprite(key: string, half: number, paint: (p: Pen) => void, light: Light = 'cut'): Sprite {
+    return this.toys.get(key, this.z, half, paint, INK, light);
   }
 
   /** Stamps a picture standing on a point, with the shadow the hour gives it. */
@@ -134,35 +154,36 @@ export class RealmRenderer {
     // The sun comes up in the east and goes down in the west: shadows swing from one side to the other and are shortest at noon.
     const lean = (t - 0.5) * 2.6, len = 0.22 + Math.abs(t - 0.5) * 0.5;
     x.setTransform(d * flip * scale, 0, -lean * len * d * scale, len * d * scale, (px + lift * lean * len * this.z) * d, (py - 0) * d);
-    x.globalAlpha = t > 0.93 ? 0.1 : 0.2;
-    x.imageSmoothingEnabled = false;
+    x.globalAlpha = t > 0.93 ? 0.18 : 0.34;
     this.toys.cast(x, s, this.z);
-    x.imageSmoothingEnabled = true;
     x.globalAlpha = 1;
     x.setTransform(d * flip * scale, 0, 0, d * scale, px * d, (py - lift * this.z) * d);
     this.toys.put(x, s, this.z);
   }
 
-  /** A flag flying from a pole top, in a side's colours. */
-  private flag(px: number, py: number, team: Banner, size: number, phase: number): void {
-    const p = brush(this.st, px, py), t = this.now / 240 + phase;
-    const L = 0.46 * size, H = 0.26 * size;
-    const top: number[] = [], bot: number[] = [];
-    for (let i = 0; i <= 4; i++) {
-      const k = i / 4, wave = Math.sin(t - i * 0.95) * 0.05 * size * k;
-      top.push(k * L, wave);
-      bot.unshift(k * L, H * (1 - k * 0.25) + wave);
-    }
-    p.p(team.main, [...top, ...bot]).k(INK, 0.022 * size);
-    p.l(team.light, 0.035 * size, [0.05 * size, H * 0.5, L * 0.8, H * 0.42 + Math.sin(t - 2.5) * 0.04 * size]);
-    home(this.st);
+  /** Stamps a picture that lies on the ground or is the ground: no shadow of its own. */
+  private lay(s: Sprite, px: number, py: number, scale = 1): void {
+    const x = this.x, d = this.dpr;
+    x.setTransform(d * scale, 0, 0, d * scale, px * d, py * d);
+    this.toys.put(x, s, this.z);
   }
 
-  private pole(px: number, py: number, hgt: number): void {
-    const p = brush(this.st, px, py);
-    p.l(INK, 0.05, [0, 0, 0, -hgt]);
-    p.l('#8a5a34', 0.025, [0, 0, 0, -hgt]);
-    home(this.st);
+  /** Light that shines: a soft round of colour, `r` tiles of reach, `k` how bright. It is added after the hour's light has gone over everything, so a window burns at dusk. */
+  private glow(px: number, py: number, r: number, rgb: string, k: number): void {
+    this.lights.push([px, py, r, rgb, k]);
+  }
+  private shine(): void {
+    const x = this.x, d = this.dpr;
+    x.setTransform(d, 0, 0, d, 0, 0);
+    x.globalCompositeOperation = 'lighter';
+    for (const [px, py, r, rgb, k] of this.lights) {
+      const R = r * this.z;
+      x.globalAlpha = Math.max(0, Math.min(1, k));
+      x.drawImage(halo(rgb), px - R, py - R, R * 2, R * 2);
+    }
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = 'source-over';
+    this.lights.length = 0;
   }
 
   private drawSite(s: Site): void {
@@ -173,30 +194,32 @@ export class RealmRenderer {
     switch (s.kind) {
       case ST.Town: {
         const t = this.m.g.towns.find((q) => q.site === s.id);
-        const walls = t?.built[7] ?? 0;
+        const walls = Math.min(3, t?.built[7] ?? 0), stage = townStage(t?.built ?? []);
         const T = TOWN_SCALE;
-        // A town looks as the people who built it build, whoever holds it now.
-        const look = townLook(t?.people ?? ''), L = TOWN_LOOKS[look]!;
-        this.stand(this.sprite(`town${look}o${owner}${walls > 0 ? 'w' : ''}`, 2.9, (p) => paintTown(p, team, walls, look)), px, py, 1, T);
+        // A town looks as the people who built it build, whoever holds it now, and as big as it has been built.
+        const look = townLook(t?.people ?? ''), L = TOWN_LOOKS[look]!, bio = this.m.g.map.biome[s.y * this.m.g.map.w + s.x]!;
+        this.lay(this.sprite(`seat${look === 2 ? 1 : 0}${bio}`, 3.2, (p) => paintSeat(p, look, bio), 'bare'), px, py, T);
+        this.stand(this.sprite(`town${look}o${owner}w${walls}s${stage}`, 2.9, (p) => paintTown(p, team, walls, look, stage)), px, py, 1, T);
         L.flags.forEach(([fx, fy], i) => {
-          this.pole(px + fx * T * z, py + fy * T * z, 0.42);
-          this.flag(px + fx * T * z, py + (fy * T - 0.42) * z, team, i === 0 ? 1 : 0.8, s.id + i * 1.7);
+          pole(this.st, px + fx * T * z, py + fy * T * z, 0.42);
+          flag(this.st, px + fx * T * z, py + (fy * T - 0.42) * z, team, i === 0 ? 1 : 0.8, s.id + i * 1.7);
         });
-        smoke(this.st, px + L.smoke[0] * T * z, py + L.smoke[1] * T * z, 0.5, s.id, 'rgba(250,250,245,0.9)');
+        L.smoke.forEach(([mx, my], i) => smoke(this.st, px + mx * T * z, py + my * T * z, 0.62, s.id + i * 0.7));
         home(this.st);
-        if (night) {
-          const p = brush(this.st, px, py);
-          for (const [wx, wy] of L.windows) p.b('#ffd76a', wx * T, wy * T, 0.075 * T, 0.13 * T, 0.02);
-          home(this.st);
-        }
+        for (const [wx, wy] of L.windows) this.glow(px + wx * T * z, py + wy * T * z, 0.3 * T, '255,190,90', night ? 0.9 : 0.16);
+        for (const [i, [wx, wy]] of L.fires.entries()) this.glow(px + wx * T * z, py + wy * T * z, 0.5 * T, '255,140,50', (night ? 0.85 : 0.5) * (0.85 + 0.15 * Math.sin(this.now / 90 + i * 2)));
         break;
       }
       case ST.Gold: case ST.Crystal: {
         const cr = s.kind === ST.Crystal;
         this.stand(this.sprite(`mine${cr ? 'c' : 'g'}${snow ? 's' : ''}`, 1.4, (p) => paintMine(p, cr, snow)), px, py);
+        // Gold winks; crystal burns with a light of its own.
+        if (cr) this.glow(px + 0.25 * z, py - 0.45 * z, 0.9, '70,190,255', 0.26 + 0.1 * Math.sin(this.now / 900 + s.id));
+        const wink = (this.now / 1700 + s.id * 0.31) % 1;
+        if (wink < 0.24) this.glow(px + (0.52 + (s.id % 3) * 0.06) * z, py - 0.36 * z, 0.26 * Math.sin((wink / 0.24) * Math.PI), cr ? '200,245,255' : '255,235,150', 1);
         if (owner >= 0) {
-          this.pole(px + MINE_FLAG[0] * z, py + MINE_FLAG[1] * z, 0.6);
-          this.flag(px + MINE_FLAG[0] * z, py + (MINE_FLAG[1] - 0.6) * z, team, 0.8, s.id);
+          pole(this.st, px + MINE_FLAG[0] * z, py + MINE_FLAG[1] * z, 0.6);
+          flag(this.st, px + MINE_FLAG[0] * z, py + (MINE_FLAG[1] - 0.6) * z, team, 0.8, s.id);
         }
         break;
       }
@@ -205,25 +228,28 @@ export class RealmRenderer {
         this.stand(iron ? this.sprite(`minei${snow ? 's' : ''}`, 1.4, (p) => paintMine(p, false, snow, true)) : this.sprite(`sawmill${snow ? 's' : ''}`, 1.4, (p) => paintSawmill(p, snow)), px, py);
         if (owner >= 0) {
           const [fx, fy] = iron ? MINE_FLAG : MILL_FLAG;
-          this.pole(px + fx * z, py + fy * z, 0.6);
-          this.flag(px + fx * z, py + (fy - 0.6) * z, team, 0.8, s.id);
+          pole(this.st, px + fx * z, py + fy * z, 0.6);
+          flag(this.st, px + fx * z, py + (fy - 0.6) * z, team, 0.8, s.id);
         }
         break;
       }
       case ST.Chest:
         this.stand(this.sprite(`chest${s.tier}`, 0.9, (p) => paintChest(p, s.tier)), px, py - 0.1 * z);
+        this.glow(px, py - 0.25 * z, 0.75, '255,205,90', 0.16 + 0.08 * Math.sin(this.now / 600 + s.id));
         break;
       case ST.Lookout:
         this.stand(this.sprite('lookout', 2, (p) => paintLookout(p)), px, py);
         if (owner >= 0) {
-          this.pole(px + LOOKOUT_FLAG[0] * z, py + LOOKOUT_FLAG[1] * z, 0.4);
-          this.flag(px + LOOKOUT_FLAG[0] * z, py + (LOOKOUT_FLAG[1] - 0.4) * z, team, 0.75, s.id);
+          pole(this.st, px + LOOKOUT_FLAG[0] * z, py + LOOKOUT_FLAG[1] * z, 0.4);
+          flag(this.st, px + LOOKOUT_FLAG[0] * z, py + (LOOKOUT_FLAG[1] - 0.4) * z, team, 0.75, s.id);
         }
         break;
       case ST.Den:
         this.stand(this.sprite('den', 1, (p) => paintDen(p)), px + 0.1 * z, py - 0.25 * z, 1, 0.8);
+        smoke(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.4 + DEN_FIRE[1]) * z, 0.4, s.id, '120,112,108');
         fire(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.25 + DEN_FIRE[1]) * z, 0.7, s.id);
         home(this.st);
+        this.glow(px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.34 + DEN_FIRE[1]) * z, 0.8, '255,130,40', (night ? 0.8 : 0.34) * (0.86 + 0.14 * Math.sin(this.now / 80 + s.id)));
         break;
       case ST.Lair:
         this.stand(this.sprite(`lair${s.tier}`, 1.5, (p) => paintLair(p, s.tier)), px, py - 0.1 * z);
@@ -234,8 +260,10 @@ export class RealmRenderer {
       case ST.Camp:
         // A band at a crossroads: its camp, and its fire. (Nothing at all while no band is out.)
         this.stand(this.sprite('den', 1, (p) => paintDen(p)), px + 0.1 * z, py - 0.25 * z, 1, 0.8);
+        smoke(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.4 + DEN_FIRE[1]) * z, 0.4, s.id, '120,112,108');
         fire(this.st, px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.25 + DEN_FIRE[1]) * z, 0.7, s.id);
         home(this.st);
+        this.glow(px + (0.1 + DEN_FIRE[0] * 0.8) * z, py + (-0.34 + DEN_FIRE[1]) * z, 0.8, '255,130,40', (night ? 0.8 : 0.34) * (0.86 + 0.14 * Math.sin(this.now / 80 + s.id)));
         break;
       case ST.Barrow: {
         // An emptied barrow stays on the map as it was left: open, and dark inside.
@@ -246,14 +274,9 @@ export class RealmRenderer {
       case ST.Shrine: {
         this.stand(this.sprite('shrine', 1.3, (p) => paintShrine(p)), px, py);
         // Its light breathes.
-        const x = this.x, k = 0.5 + 0.5 * Math.sin(this.now / 700 + s.id);
-        x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        x.globalAlpha = 0.16 + 0.14 * k;
-        x.fillStyle = '#bff4ff';
-        x.beginPath();
-        x.arc(px + SHRINE_LIGHT[0] * z, py + SHRINE_LIGHT[1] * z, (0.3 + 0.08 * k) * z, 0, Math.PI * 2);
-        x.fill();
-        x.globalAlpha = 1;
+        const k = 0.5 + 0.5 * Math.sin(this.now / 700 + s.id);
+        this.glow(px + SHRINE_LIGHT[0] * z, py + SHRINE_LIGHT[1] * z, 0.7 + 0.12 * k, '90,190,255', 0.5 + 0.3 * k);
+        this.glow(px, py, 1.1, '70,150,255', 0.16 + 0.1 * k);
         break;
       }
       case ST.Well:
@@ -272,7 +295,7 @@ export class RealmRenderer {
       const side = s.kind === ST.Den ? 0 : -0.15;
       const bob = Math.sin(this.now / 420 + s.id * 2 + i) * 0.015;
       const flip = s.turn === 2 ? -1 : 1;
-      const sp = this.sprite(`c${st.kind}n0`, creatureHalf(st.kind), (p) => paintCreature(p, st.kind, bannerOf(-1), 0));
+      const sp = this.sprite(`c${st.kind}n0`, creatureHalf(st.kind), (p) => paintCreature(p, st.kind, bannerOf(-1), 0), 'top');
       this.stand(sp, this.sx(s.x + 0.5 + off + side), this.sy(s.y + 1.02 + (i === 1 ? 0.08 : 0)) + bob * z, flip, GUARD_SIZE[st.kind] ?? 0.92);
     }
   }
@@ -288,82 +311,57 @@ export class RealmRenderer {
     const pose = s.moving ? 1 + (Math.floor(s.walked * 3.2) % 2) : 0;
     const bob = s.moving ? Math.abs(Math.sin(s.walked * Math.PI * 3.2)) * 0.05 : 0;
     if (h.owner === this.m.me && this.m.sel.value === h.id && this.m.phase.value === 'morning') {
-      // The picked hero stands in a ring of its own colour.
-      const x = this.x, k = 0.5 + 0.5 * Math.sin(this.now / 300);
+      // The picked hero stands in a ring of gold light that turns under it.
+      const x = this.x, k = 0.5 + 0.5 * Math.sin(this.now / 340), rx = (0.66 + 0.02 * k) * z, ry = rx * 0.42;
       x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      x.beginPath();
-      x.ellipse(px, py + 0.02 * z, (0.62 + 0.03 * k) * z, (0.26 + 0.012 * k) * z, 0, 0, Math.PI * 2);
-      x.strokeStyle = '#fff6c8';
-      x.lineWidth = 0.13 * z;
-      x.stroke();
-      x.strokeStyle = team.main;
-      x.lineWidth = 0.07 * z;
-      x.stroke();
+      x.globalCompositeOperation = 'lighter';
+      x.globalAlpha = 0.4 + 0.2 * k;
+      x.drawImage(halo('255,196,80'), px - rx * 1.7, py - ry * 1.7, rx * 3.4, ry * 3.4);
+      x.globalCompositeOperation = 'source-over';
+      x.globalAlpha = 1;
+      for (const [c, w] of [['rgba(26,14,6,0.6)', 0.12], [team.main, 0.075], ['#ffe9a6', 0.03]] as const) {
+        x.beginPath();
+        x.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+        x.strokeStyle = c;
+        x.lineWidth = w * z;
+        x.stroke();
+      }
+      x.fillStyle = '#ffe9a6';
+      for (let q = 0; q < 4; q++) {
+        const a = this.now / 1600 + (q * Math.PI) / 2, cx = px + Math.cos(a) * rx * 1.02, cy = py + Math.sin(a) * ry * 1.02, r = 0.07 * z;
+        x.beginPath();
+        x.moveTo(cx, cy - r); x.lineTo(cx + r, cy); x.lineTo(cx, cy + r); x.lineTo(cx - r, cy);
+        x.fill();
+      }
     }
+    // Its banner, on a pole behind the saddle.
+    const bx = px - s.face * 0.5 * HERO_SCALE * z, by = py - (0.5 * HERO_SCALE + bob) * z;
+    pole(this.st, bx, by, 1.75);
+    flag(this.st, bx, by - 1.75 * z, team, 1.05, h.id * 2.3);
     const cls = classOf(h.kind, h.who).spec - 1;
-    const sp = this.sprite(`h${cls}t${h.owner}p${pose}`, creatureHalf(K.Champion), (p) => paintHero(p, cls, team, pose));
+    const sp = this.sprite(`h${cls}t${h.owner}p${pose}`, HERO_HALF, (p) => paintHero(p, cls, team, pose), 'top');
     this.stand(sp, px, py - bob * z, s.face, HERO_SCALE);
-    // Its banner, on a pole at its back.
-    const bx = px - s.face * 0.34 * HERO_SCALE * z, by = py - (0.72 * HERO_SCALE + bob) * z;
-    this.pole(bx, by, 0.95);
-    this.flag(bx, by - 0.95 * z, team, 0.95, h.id * 2.3);
+    // Dust from the hooves.
+    if (s.moving) {
+      this.x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      for (let q = 0; q < 4; q++) {
+        const k = (s.walked * 1.6 + q / 4) % 1, r = (0.1 + k * 0.26) * z;
+        this.x.globalAlpha = 0.5 * (1 - k);
+        this.x.drawImage(puff('196,168,126'), px - s.face * (0.3 + k * 0.7) * z - r, py - (0.02 + k * 0.16) * z - r, r * 2, r * 2);
+      }
+      this.x.globalAlpha = 1;
+    }
   }
 
-  /**
-   * Parchment over country nobody has seen, and a little shade over what is out of sight just now. The fog is
-   * painted small, only when it changes, and each frame stretches it over the map in one stroke: its edge comes
-   * out soft for nothing, and a frame costs no more for it.
-   */
+  /** The old map over country nobody has seen, and a little shade over what is out of sight just now (`fog.ts`). */
   private drawFog(ox: number, oy: number): void {
-    const m = this.m, map = m.g.map, x = this.x, d = this.dpr;
+    const m = this.m, x = this.x, d = this.dpr;
     if (this.fogRev !== m.fogRev) {
       this.fogRev = m.fogRev;
-      const fx = this.fog.getContext('2d')!, dx = this.dim.getContext('2d')!;
-      const a = fx.createImageData(map.w, map.h), b = dx.createImageData(map.w, map.h);
-      for (let i = 0; i < map.w * map.h; i++) {
-        a.data[i * 4 + 3] = m.seen[i] === 1 ? 0 : 255;
-        b.data[i * 4] = 30;
-        b.data[i * 4 + 1] = 38;
-        b.data[i * 4 + 2] = 60;
-        b.data[i * 4 + 3] = m.seen[i] === 1 && m.vis[i] === 0 ? 70 : 0;
-      }
-      fx.putImageData(a, 0, 0);
-      dx.putImageData(b, 0, 0);
-      const W = (map.w - 1) * FOG_PX, H = (map.h - 1) * FOG_PX;
-      if (this.veil.width !== W) {
-        this.veil.width = this.haze.width = W;
-        this.veil.height = this.haze.height = H;
-      }
-      // The unseen, as parchment: the tile map stretched (which softens its edge), then coloured in.
-      const hz = this.haze.getContext('2d')!;
-      hz.globalCompositeOperation = 'source-over';
-      hz.clearRect(0, 0, W, H);
-      hz.imageSmoothingEnabled = true;
-      hz.imageSmoothingQuality = 'high';
-      hz.drawImage(this.fog, 0.5, 0.5, map.w - 1, map.h - 1, 0, 0, W, H);
-      hz.globalCompositeOperation = 'source-in';
-      hz.fillStyle = hz.createPattern(this.paper, 'repeat')!;
-      hz.fillRect(0, 0, W, H);
-      // Under it, the shade over what is known but out of sight.
-      const v = this.veil.getContext('2d')!;
-      v.clearRect(0, 0, W, H);
-      v.imageSmoothingEnabled = true;
-      v.imageSmoothingQuality = 'high';
-      v.drawImage(this.dim, 0.5, 0.5, map.w - 1, map.h - 1, 0, 0, W, H);
-      v.drawImage(this.haze, 0, 0);
+      this.fog.update(m.seen, m.vis);
     }
     x.setTransform(d, 0, 0, d, 0, 0);
-    x.imageSmoothingEnabled = true;
-    x.imageSmoothingQuality = 'low';
-    // From the middle of each tile to the middle of the next, so the edge of the fog falls on the edges of tiles.
-    x.drawImage(this.veil, ox + 0.5 * this.z, oy + 0.5 * this.z, (map.w - 1) * this.z, (map.h - 1) * this.z);
-    // Beyond the map there is only parchment.
-    x.fillStyle = PARCHMENT;
-    const l = ox + 0.5 * this.z, t = oy + 0.5 * this.z, r = l + (map.w - 1) * this.z, bt = t + (map.h - 1) * this.z;
-    if (l > 0) x.fillRect(0, 0, l + 1, m.view.h);
-    if (t > 0) x.fillRect(0, 0, m.view.w, t + 1);
-    if (r < m.view.w) x.fillRect(r - 1, 0, m.view.w - r + 1, m.view.h);
-    if (bt < m.view.h) x.fillRect(0, bt - 1, m.view.w, m.view.h - bt + 1);
+    this.fog.draw(x, ox, oy, this.z, m.view.w, m.view.h);
   }
 
   private readonly danger = document.createElement('canvas');
@@ -402,88 +400,99 @@ export class RealmRenderer {
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     x.lineCap = 'round';
     x.lineJoin = 'round';
-    // The road as a dotted line: gold for today's march, paler for the days after.
-    let px = this.sx(pv.x + 0.5), py = this.sy(pv.y + 0.6);
+    // The road as a trail of arrowheads: gold for today's march, a light running along it, and paler for the days after.
+    let px = this.sx(pv.x + 0.5), py = this.sy(pv.y + 0.6), count = 0;
     pv.steps.forEach((s, i) => {
-      const nx = this.sx(s.x + 0.5), ny = this.sy(s.y + 0.6), today = pv.nights[i] === 0;
-      for (let k = 1; k <= 2; k++) {
-        const cx = px + ((nx - px) * k) / 2, cy = py + ((ny - py) * k) / 2;
+      const nx = this.sx(s.x + 0.5), ny = this.sy(s.y + 0.6), today = pv.nights[i] === 0, a = Math.atan2((ny - py) / 0.8, nx - px);
+      for (let k = 1; k <= 2; k++, count++) {
         // (A stop has a mark of its own.)
         if (k === 2 && pv.stops.some((st) => st.at === i)) continue;
-        x.beginPath();
-        x.arc(cx, cy, z * (k === 2 ? 0.1 : 0.065), 0, Math.PI * 2);
-        x.fillStyle = today ? '#ffd65c' : '#fff8e2';
-        x.strokeStyle = INK;
-        x.lineWidth = Math.max(1, z * 0.03);
-        x.globalAlpha = today ? 1 : 0.8;
-        x.fill();
-        x.stroke();
+        const run = today ? Math.max(0, 1 - Math.abs(((this.now / 70 - count) % 26 + 26) % 26 - 3) / 3) : 0, S = z * (0.3 + run * 0.07);
+        x.save();
+        x.translate(px + ((nx - px) * k) / 2, py + ((ny - py) * k) / 2);
+        x.scale(1, 0.8);
+        x.rotate(a);
+        x.globalAlpha = today ? 1 : 0.82;
+        x.drawImage(arrowhead(today), -S / 2, -S / 2, S, S);
+        if (run > 0) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = run * 0.55; x.drawImage(arrowhead(today), -S / 2, -S / 2, S, S); }
+        x.restore();
       }
       px = nx;
       py = ny;
     });
     x.globalAlpha = 1;
-    // Where each night is spent: a numbered camp.
+    // Where each night is spent: a numbered seal, dark blue and gilt.
     pv.steps.forEach((s, i) => {
       const next = pv.nights[i + 1];
       if (next === undefined || next === pv.nights[i]) return;
-      const cx = this.sx(s.x + 0.5), cy = this.sy(s.y + 0.6);
-      x.beginPath();
-      x.arc(cx, cy, z * 0.21, 0, Math.PI * 2);
-      x.fillStyle = '#2c3350';
-      x.fill();
-      x.strokeStyle = '#fff3c4';
-      x.lineWidth = Math.max(1.2, z * 0.04);
-      x.stroke();
-      x.fillStyle = '#fff3c4';
-      x.font = `bold ${Math.round(z * 0.27)}px Georgia, serif`;
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText(String(next), cx, cy + z * 0.01);
+      this.seal(this.sx(s.x + 0.5), this.sy(s.y + 0.6), z * 0.23, '#1d2748', '#ffe9b0', String(next));
     });
-    // Each stop: a ring, or crossed swords where there will be a fight; the journey's end beats like a heart,
+    // Each stop: a ring of light, or crossed swords where there will be a fight; the journey's end beats like a heart,
     // and a road with more than one stop has them numbered.
     pv.stops.forEach((st, n) => {
       const last = n === pv.stops.length - 1;
       const cx = this.sx(st.x + 0.5), cy = this.sy(st.y + 0.6), k = last ? 0.5 + 0.5 * Math.sin(this.now / 260) : 0.3;
       if (st.fight) {
-        const r = z * (0.26 + 0.03 * k);
-        for (const pass of [0, 1]) {
-          x.strokeStyle = pass === 0 ? INK : st.fight.verdict >= 3 ? '#ff6a5c' : st.fight.verdict === 2 ? '#ffb04a' : '#ffe27a';
-          x.lineWidth = z * (pass === 0 ? 0.13 : 0.07);
-          x.beginPath();
-          x.moveTo(cx - r, cy - r);
-          x.lineTo(cx + r, cy + r);
-          x.moveTo(cx + r, cy - r);
-          x.lineTo(cx - r, cy + r);
-          x.stroke();
+        const r = z * (0.33 + 0.03 * k), c = st.fight.verdict >= 3 ? '#ff5a4a' : st.fight.verdict === 2 ? '#ffab3d' : '#ffe27a';
+        x.globalCompositeOperation = 'lighter';
+        x.globalAlpha = 0.5 + 0.3 * k;
+        x.drawImage(halo(st.fight.verdict >= 3 ? '255,70,50' : st.fight.verdict === 2 ? '255,160,50' : '255,215,110'), cx - r * 2, cy - r * 2, r * 4, r * 4);
+        x.globalCompositeOperation = 'source-over';
+        x.globalAlpha = 1;
+        for (const side of [-1, 1]) {
+          x.save();
+          x.translate(cx, cy);
+          x.rotate(side * 0.78);
+          // A sword, point up: blade, guard, grip and pommel.
+          for (const pass of [0, 1]) {
+            const g = pass === 0 ? r * 0.1 : 0;
+            x.fillStyle = pass === 0 ? '#1c100a' : '#e9eef3';
+            x.beginPath(); x.moveTo(0, -r * 1.25 - g * 1.6); x.lineTo(r * 0.13 + g, -r * 1.02); x.lineTo(r * 0.13 + g, r * 0.45 + g); x.lineTo(-r * 0.13 - g, r * 0.45 + g); x.lineTo(-r * 0.13 - g, -r * 1.02); x.fill();
+            if (pass) { x.fillStyle = '#8d99a6'; x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r * 0.13, -r * 1.02); x.lineTo(r * 0.13, r * 0.45); x.lineTo(0, r * 0.45); x.fill(); }
+            x.fillStyle = pass === 0 ? '#1c100a' : c;
+            x.fillRect(-r * 0.42 - g, r * 0.42 - g, r * 0.84 + g * 2, r * 0.16 + g * 2);
+            x.fillStyle = pass === 0 ? '#1c100a' : '#6b4226';
+            x.fillRect(-r * 0.08 - g, r * 0.58, r * 0.16 + g * 2, r * 0.42);
+            x.fillStyle = pass === 0 ? '#1c100a' : c;
+            x.beginPath(); x.arc(0, r * 1.06, r * 0.13 + g, 0, Math.PI * 2); x.fill();
+          }
+          x.restore();
         }
       } else {
-        x.beginPath();
-        x.ellipse(cx, cy, z * (0.3 + 0.04 * k), z * (0.14 + 0.02 * k), 0, 0, Math.PI * 2);
-        x.strokeStyle = INK;
-        x.lineWidth = z * 0.11;
-        x.stroke();
-        x.strokeStyle = '#ffd65c';
-        x.lineWidth = z * 0.06;
-        x.stroke();
+        x.globalCompositeOperation = 'lighter';
+        x.globalAlpha = 0.45 + 0.25 * k;
+        x.drawImage(halo('255,200,90'), cx - z * 0.7, cy - z * 0.34, z * 1.4, z * 0.68);
+        x.globalCompositeOperation = 'source-over';
+        x.globalAlpha = 1;
+        for (const [c, w] of [['rgba(28,16,8,0.75)', 0.12], ['#ffcf5a', 0.07], ['#fff6d4', 0.022]] as const) {
+          x.beginPath();
+          x.ellipse(cx, cy, z * (0.32 + 0.05 * k), z * (0.15 + 0.025 * k), 0, 0, Math.PI * 2);
+          x.strokeStyle = c;
+          x.lineWidth = z * w;
+          x.stroke();
+        }
       }
-      if (pv.stops.length > 1) {
-        const bx = cx + z * 0.36, by = cy - z * 0.3;
-        x.beginPath();
-        x.arc(bx, by, z * 0.17, 0, Math.PI * 2);
-        x.fillStyle = '#ffd65c';
-        x.fill();
-        x.strokeStyle = INK;
-        x.lineWidth = Math.max(1, z * 0.035);
-        x.stroke();
-        x.fillStyle = INK;
-        x.font = `bold ${Math.round(z * 0.24)}px Georgia, serif`;
-        x.textAlign = 'center';
-        x.textBaseline = 'middle';
-        x.fillText(String(n + 1), bx, by + z * 0.01);
-      }
+      if (pv.stops.length > 1) this.seal(cx + z * 0.4, cy - z * 0.34, z * 0.18, '#ffcf5a', '#2a180a', String(n + 1));
     });
+  }
+
+  /** A small round seal with a number on it. */
+  private seal(cx: number, cy: number, r: number, face: string, ink: string, text: string): void {
+    const x = this.x;
+    x.fillStyle = 'rgba(12,8,6,0.45)';
+    x.beginPath(); x.arc(cx, cy + r * 0.18, r * 1.2, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#8a5f1c';
+    x.beginPath(); x.arc(cx, cy, r * 1.14, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = '#ffe9a6';
+    x.lineWidth = r * 0.12;
+    x.beginPath(); x.arc(cx, cy, r * 1.04, 2.6, 5.4); x.stroke();
+    x.fillStyle = face;
+    x.beginPath(); x.arc(cx, cy, r * 0.9, 0, Math.PI * 2); x.fill();
+    x.fillStyle = ink;
+    x.font = `800 ${Math.round(r * 1.35)}px 'Alegreya Sans', sans-serif`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(text, cx, cy + r * 0.06);
   }
 
   private drawNames(): void {
@@ -497,33 +506,53 @@ export class RealmRenderer {
       x.save();
       x.translate(this.sx(l.x), this.sy(l.y));
       x.rotate(l.rot);
-      x.font = `italic ${Math.round(l.size * z)}px Georgia, 'Times New Roman', serif`;
-      x.globalAlpha = Math.max(0.25, Math.min(0.75, 1.3 - z / 60));
+      x.font = `700 ${Math.round(l.size * z * 0.84)}px Cinzel, serif`;
+      x.globalAlpha = Math.max(0.24, Math.min(0.72, 1.25 - z / 60));
       const text = l.text.split('').join('\u2009');
-      x.strokeStyle = 'rgba(250,244,224,0.8)';
-      x.lineWidth = Math.max(2, z * 0.09);
+      x.strokeStyle = 'rgba(24,16,8,0.62)';
+      x.lineWidth = Math.max(2, z * 0.07);
       x.lineJoin = 'round';
       x.strokeText(text, 0, 0);
-      x.fillStyle = 'rgba(58,42,28,0.9)';
+      x.fillStyle = '#fbf0cf';
       x.fillText(text, 0, 0);
       x.restore();
     }
     for (const s of m.g.sites) {
       if (s.kind !== ST.Town || m.seen[s.y * m.g.map.w + s.x] === 0) continue;
-      const cx = this.sx(s.x + 0.5), cy = this.sy(s.y + 1.5);
-      const size = Math.max(11, Math.min(17, z * 0.34));
-      x.font = `italic bold ${size}px Georgia, 'Times New Roman', serif`;
-      const tw = x.measureText(s.name).width + size * 1.2;
-      x.fillStyle = 'rgba(244,234,206,0.92)';
-      x.strokeStyle = INK;
-      x.lineWidth = 1.2;
-      x.beginPath();
-      x.roundRect(cx - tw / 2, cy - size * 0.75, tw, size * 1.5, size * 0.4);
-      x.fill();
-      x.stroke();
-      x.fillStyle = bannerOf(m.owners[s.id] ?? s.owner).dark;
-      x.fillText(s.name, cx, cy + 1);
+      const cx = this.sx(s.x + 0.5), cy = this.sy(s.y + 1.55), team = bannerOf(m.owners[s.id] ?? s.owner);
+      if (cx < -120 || cy < -40 || cx > m.view.w + 120 || cy > m.view.h + 40) continue;
+      const size = Math.max(10.5, Math.min(16, z * 0.31));
+      x.font = `700 ${size}px Cinzel, serif`;
+      const w = x.measureText(s.name).width / 2 + size * 0.7, h = size * 0.82;
+      // A dark ribbon with its ends cut, edged in gold, its side's colour at each end.
+      const ribbon = (g: number) => { x.beginPath(); x.moveTo(cx - w - g, cy - h - g); x.lineTo(cx + w + g, cy - h - g); x.lineTo(cx + w + g, cy + h + g); x.lineTo(cx - w - g, cy + h + g); x.closePath(); };
+      for (const q of [-1, 1]) {
+        x.fillStyle = team.dark;
+        x.beginPath(); x.moveTo(cx + q * (w - 2), cy - h * 0.72); x.lineTo(cx + q * (w + size * 0.95), cy - h * 0.72); x.lineTo(cx + q * (w + size * 0.55), cy + h * 0.16); x.lineTo(cx + q * (w + size * 0.95), cy + h * 1.04); x.lineTo(cx + q * (w - 2), cy + h * 1.04); x.fill();
+        x.strokeStyle = 'rgba(16,8,4,0.7)'; x.lineWidth = 1; x.stroke();
+      }
+      ribbon(1.6); x.fillStyle = 'rgba(12,8,6,0.85)'; x.fill();
+      ribbon(0); const g = x.createLinearGradient(0, cy - h, 0, cy + h); g.addColorStop(0, '#40291a'); g.addColorStop(1, '#22140c'); x.fillStyle = g; x.fill();
+      x.strokeStyle = '#c9973c'; x.lineWidth = 1.1; x.stroke();
+      x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillText(s.name, cx, cy + 1.6);
+      x.fillStyle = '#ffe7ae'; x.fillText(s.name, cx, cy + 0.6);
     }
+  }
+
+  private skipped = 0;
+  private was = '';
+  /**
+   * A frame, if it is worth drawing. While the map slides, zooms or plays a day every one is. In a morning
+   * when nothing is moving but flags and water half of them are enough, and behind an open sheet one in ten: the
+   * difference is the phone's battery, and its warmth in the hand.
+   */
+  tick(): void {
+    const m = this.m, at = `${m.cam.x},${m.cam.y},${m.cam.zoom},${m.rev.value},${m.sel.value}`, moving = at !== this.was || m.phase.value === 'day';
+    const behind = m.town.value >= 0 || m.sheet.value >= 0 || !!m.battle.value;
+    this.was = at;
+    if (!moving && !this.sheet.wanting && ++this.skipped < (m.battle.value && m.watch.value ? 60 : behind ? 10 : 2)) return;
+    this.skipped = 0;
+    this.draw();
   }
 
   draw(): void {
@@ -536,12 +565,13 @@ export class RealmRenderer {
     x.setTransform(d, 0, 0, d, 0, 0);
     x.globalAlpha = 1;
     x.globalCompositeOperation = 'source-over';
-    x.fillStyle = PARCHMENT;
+    x.fillStyle = '#1a110b';
     x.fillRect(0, 0, m.view.w, m.view.h);
     const ox = this.sx(0), oy = this.sy(0);
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
     this.sheet.draw(x, ox, oy, z, m.view.w, m.view.h, d);
+    this.sky.water(x, ox, oy, z, m.view.w, m.view.h, this.now, m.seen);
     this.drawReach(ox, oy);
 
     // Everything that stands up, from the back of the picture to the front.
@@ -577,17 +607,30 @@ export class RealmRenderer {
       if (p.x < left || p.x > right) continue;
       const tx = Math.floor(p.x), ty = Math.floor(p.y);
       if (m.seen[Math.min(map.h - 1, ty) * map.w + tx] === 0) continue;
-      this.stand(this.sprite(p.key, p.half, p.paint), this.sx(p.x), this.sy(p.y), p.flip, p.scale);
+      this.stand(this.sprite(p.key, p.half, p.paint, p.light), this.sx(p.x), this.sy(p.y), p.flip, p.scale);
     }
     while (ti < things.length) things[ti++]!.draw();
 
+    this.sky.shade(x, ox, oy, z, m.view.w, m.view.h, d, this.now, m.sun);
+    x.setTransform(d, 0, 0, d, 0, 0);
+    this.sky.drift(x, m.cam, z, m.view.w, m.view.h, this.now, m.sun);
     if (!m.look) this.drawFog(ox, oy);
-    // The light of the hour over all of it, the bare parchment too.
+    // The light of the hour over all of it, the old map too; then the sun itself, low on the left in the
+    // morning and on the right toward dusk; then whatever burns of its own accord.
     x.setTransform(d, 0, 0, d, 0, 0);
     x.globalCompositeOperation = 'multiply';
     x.fillStyle = lightAt(m.sun);
-    x.fillRect(0, 0, m.view.w, m.view.h);
+    if (x.fillStyle !== '#ffffff') x.fillRect(0, 0, m.view.w, m.view.h);
+    const low = Math.abs(m.sun - 0.5) * 2, W = m.view.w, H = m.view.h;
+    if (m.sun < 0.95) {
+      x.globalCompositeOperation = 'screen';
+      x.globalAlpha = 0.16 + 0.3 * low * low;
+      const cx = W * (0.04 + m.sun * 0.92), R = W * 0.72;
+      x.drawImage(halo(m.sun > 0.66 ? '255,150,70' : '255,214,140'), cx - R, -H * 0.25 - R * 0.62, R * 2, R * 1.24);
+      x.globalAlpha = 1;
+    }
     x.globalCompositeOperation = 'source-over';
+    this.shine();
 
     this.drawNames();
     this.drawPath();

@@ -1,8 +1,8 @@
 // The toy box: how every piece in the game is painted.
 //
-// A piece is painted once, in flat colours, onto a small canvas of its own. The toy box then gives it the look
-// of moulded plastic (a soft dome of light, an ink outline all the way round) and keeps it, so a frame of the
-// game is a few hundred stamps and not thousands of shapes. Nothing here is loaded: it is all drawn.
+// A piece is painted once, in flat colours, onto a small canvas of its own. The toy box then lights it (see
+// "light" below), edges it, and keeps it, so a frame of the game is a few hundred stamps and not thousands of
+// shapes. Nothing here is loaded: it is all drawn.
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -137,7 +137,7 @@ export class Pen {
   }
 }
 
-/** A finished piece: the picture, and its outline filled in black for the shadow it casts. */
+/** A finished piece: the picture, and its shape in black, small and soft, for the shadow it casts. */
 export interface Sprite {
   /** The piece, cut down to the part that has paint on it. */
   img: HTMLCanvasElement;
@@ -151,8 +151,12 @@ export interface Sprite {
   cy: number;
 }
 
-/** Where the light falls: a dome for pieces that turn, from the top left for buildings, or not at all. */
-export type Light = 'dome' | 'top' | 'flat';
+/**
+ * What a piece is made of, as the light sees it: `dome` and `top` are things with a body (creatures, trees,
+ * portraits), `cut` is masonry and timber (a crisp bevel and a flat face), `flat` is not lit at all, and `bare`
+ * is neither lit nor edged: a picture that is finished when it is painted (a mountain).
+ */
+export type Light = 'dome' | 'top' | 'cut' | 'flat' | 'bare';
 
 function canvasOf(w: number, h = w): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -161,46 +165,168 @@ function canvasOf(w: number, h = w): HTMLCanvasElement {
   return c;
 }
 
-function tinted(src: HTMLCanvasElement, colour: string): HTMLCanvasElement {
-  const c = canvasOf(src.width, src.height), x = c.getContext('2d')!;
-  x.drawImage(src, 0, 0);
+/** The shape of a picture in black, small and so soft at its edges once it is stretched back: the shadow it casts. */
+function shadeOf(src: HTMLCanvasElement): HTMLCanvasElement {
+  const c = canvasOf(Math.max(2, Math.ceil(src.width / 5)), Math.max(2, Math.ceil(src.height / 5))), x = c.getContext('2d')!;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, c.width, c.height);
   x.globalCompositeOperation = 'source-in';
-  x.fillStyle = colour;
+  x.fillStyle = '#0a0c1e';
   x.fillRect(0, 0, c.width, c.height);
   return c;
 }
 
-/**
- * The part of a picture that has anything in it, as [left, top, width, height].
- * A piece is stamped hundreds of times a frame, and every empty pixel around it is paid for each time.
- */
-function inked(c: HTMLCanvasElement): [number, number, number, number] {
-  const w = c.width, h = c.height;
-  const a = c.getContext('2d')!.getImageData(0, 0, w, h).data;
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0, i = 3; y < h; y++) {
-    for (let x = 0; x < w; x++, i += 4) {
-      if (a[i] === 0) continue;
+// ---------------------------------------------------------------- light
+//
+// A piece is painted in flat colours, and then lit. Its shape is guessed from the paint: every patch of one
+// colour is taken for a part that swells a little from its edges, and the whole for a body that swells from its
+// outline. From that comes a slope at every point, and from the slope the light: a warm key from the top left, a
+// cool sky for what is turned away from it, a glint on metal, and shade gathered where parts meet and at the
+// foot. It is worked out once, small (light has no fine detail), and laid over the paint at full size.
+
+/** Pixels to a tile that the light is worked out at, at the most. */
+const LIT_U = 60;
+
+/** How each material takes the light: bevel of a part and of the whole (tiles), how strongly each counts, grain, shade at the foot. */
+const MATTER = {
+  dome: { part: 0.085, body: 0.3, kp: 0.95, kb: 0.9, grain: 0.07, foot: 0.2 },
+  top: { part: 0.085, body: 0.3, kp: 0.95, kb: 0.9, grain: 0.07, foot: 0.2 },
+  cut: { part: 0.05, body: 0.34, kp: 0.85, kb: 0.55, grain: 0.13, foot: 0.3 },
+} as const;
+
+/** Smooth noise, -1 to 1, that comes round again every 64 cells: the tooth of the paint. */
+let TOOTH: Float32Array | null = null;
+function tooth(): Float32Array {
+  if (TOOTH) return TOOTH;
+  const n = 64, t = new Float32Array(n * n);
+  let seed = 77;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  for (const [cell, amp] of [[8, 0.45], [4, 0.35], [2, 0.3]] as const) {
+    const m = n / cell, g = Float32Array.from({ length: m * m }, rnd);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const gx = x / cell, gy = y / cell, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+      const at = (i: number, j: number) => g[(j % m) * m + (i % m)]!;
+      t[y * n + x]! += amp * ((at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy);
+    }
+  }
+  return (TOOTH = t);
+}
+
+interface Lit {
+  /** Shade to multiply by, light to add: both small. */
+  shade: HTMLCanvasElement;
+  light: HTMLCanvasElement;
+  /** The part of the picture that has anything in it, in the full picture's pixels: [left, top, width, height]. */
+  box: [number, number, number, number];
+}
+
+/** Works out the light on a piece painted flat on `raw`, `side` pixels square at `u` to a tile. */
+function lit(raw: HTMLCanvasElement, side: number, u: number, light: 'dome' | 'top' | 'cut', line: number): Lit | null {
+  const M = MATTER[light], k = Math.min(1, LIT_U / u), n = Math.max(8, Math.ceil(side * k)), lu = u * k;
+  const small = canvasOf(n), sx = small.getContext('2d', { willReadFrequently: true })!;
+  sx.imageSmoothingEnabled = true;
+  sx.imageSmoothingQuality = 'medium';
+  sx.drawImage(raw, 0, 0, side * k, side * k);
+  const px = sx.getImageData(0, 0, n, n).data, N = n * n;
+  let x0 = n, y0 = n, x1 = -1, y1 = -1;
+  // Distances: to the nearest edge of a part, and to the outline.
+  const FAR = 1e6, part = new Float32Array(N), body = new Float32Array(N);
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+    const a = px[i * 4 + 3]!;
+    if (a > 0) {
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
+    if (a < 120) continue;
+    body[i] = part[i] = FAR;
+    const j = i * 4;
+    for (const q of [x + 1 < n ? j + 4 : j, y + 1 < n ? j + n * 4 : j]) {
+      if (Math.abs(px[j]! - px[q]!) + Math.abs(px[j + 1]! - px[q + 1]!) + Math.abs(px[j + 2]! - px[q + 2]!) > 38) {
+        part[i] = 0.5;
+        break;
+      }
+    }
   }
-  if (x1 < 0) return [0, 0, 1, 1];
-  // One spare pixel all round, so a turned piece is smoothed against nothing rather than cut off.
-  x0 = Math.max(0, x0 - 1);
-  y0 = Math.max(0, y0 - 1);
-  x1 = Math.min(w - 1, x1 + 1);
-  y1 = Math.min(h - 1, y1 + 1);
-  return [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+  if (x1 < 0) return null;
+  const sweep = (d: Float32Array) => {
+    for (let y = 1; y < n; y++) for (let x = 1; x < n - 1; x++) {
+      const i = y * n + x;
+      if (d[i]! > 0) d[i] = Math.min(d[i]!, d[i - 1]! + 1, d[i - n]! + 1, d[i - n - 1]! + 1.41, d[i - n + 1]! + 1.41);
+    }
+    for (let y = n - 2; y >= 0; y--) for (let x = n - 2; x > 0; x--) {
+      const i = y * n + x;
+      if (d[i]! > 0) d[i] = Math.min(d[i]!, d[i + 1]! + 1, d[i + n]! + 1, d[i + n + 1]! + 1.41, d[i + n - 1]! + 1.41);
+    }
+  };
+  sweep(part);
+  sweep(body);
+  const bp = Math.max(1.2, M.part * lu), bb = Math.max(2, M.body * lu), h = new Float32Array(N), t2 = new Float32Array(N);
+  const swell = (t: number) => { const q = 1 - Math.min(1, t); return Math.sqrt(1 - q * q); };
+  for (let i = 0; i < N; i++) if (body[i]! > 0) h[i] = M.kp * bp * swell(part[i]! / bp) + M.kb * bb * swell(body[i]! / bb);
+  // Softened, or the slopes come out in facets.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+      const i = y * n + x;
+      t2[i] = body[i]! > 0 ? (h[i]! * 4 + h[i - 1]! + h[i + 1]! + h[i - n]! + h[i + n]!) / 8 : 0;
+    }
+    h.set(t2);
+  }
+  const dark = sx.createImageData(n, n), glow = sx.createImageData(n, n), D = dark.data, G = glow.data, T = tooth(), low = y1, tall = Math.max(1, y1 - y0);
+  // A light from over the left shoulder: a unit vector, and what a flat face gets of it.
+  const LX = -0.46, LY = -0.62, LZ = 0.635, flat = 0.36 + 0.64 * LZ;
+  const grainAt = 26 / lu;
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+    const i = y * n + x, j = i * 4;
+    // A little beyond the outline too, so nothing pale shows at the edge when it is stretched.
+    if (body[i]! <= 0 && px[j + 3] === 0) continue;
+    const gx = (h[i + 1]! - h[i - 1]!) / 2, gy = (h[i + n]! - h[i - n]!) / 2, inv = 1 / Math.sqrt(gx * gx + gy * gy + 1);
+    const nx = -gx * inv, ny = -gy * inv;
+    const key = Math.max(0, nx * LX + ny * LY + inv * LZ);
+    const r = px[j]!, g = px[j + 1]!, b = px[j + 2]!, hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+    const gr = T[((Math.floor(y * grainAt) & 63) << 6) | (Math.floor(x * grainAt) & 63)]!;
+    let v = (0.36 + 0.1 * -ny + 0.64 * key) / flat - 1 + gr * M.grain;
+    // Shade where parts meet, and at the foot.
+    if (body[i]! > 0) v -= 0.3 * Math.exp((-part[i]! / lu) * 26);
+    const foot = (low - y) / tall;
+    if (foot < 0.24) v -= M.foot * (1 - foot / 0.24);
+    else if (foot > 0.55) v += 0.1 * (foot - 0.55);
+    // Metal: grey that is not dull, and gold.
+    const steel = hi > 118 && hi - lo < 34 && b >= r - 4, gilt = r > 180 && g > 140 && b < 130 && r - b > 90;
+    if (steel || gilt) {
+      const spec = Math.max(0, nx * -0.4 + ny * -0.53 + inv * 0.75);
+      v = v * 1.35 + (gilt ? 0.75 : 0.95) * spec ** 14 - 0.08;
+    }
+    if (v < 0) {
+      // Shade is cool and a little violet: it multiplies.
+      const q = Math.min(0.72, -v * 1.05);
+      D[j] = 255 - 215 * q;
+      D[j + 1] = 255 - 222 * q;
+      D[j + 2] = 255 - 176 * q;
+    } else {
+      D[j] = D[j + 1] = D[j + 2] = 255;
+      G[j] = 255;
+      G[j + 1] = 238;
+      G[j + 2] = 200;
+      G[j + 3] = Math.min(200, v * 215);
+    }
+    D[j + 3] = 255;
+  }
+  sx.putImageData(dark, 0, 0);
+  const over = canvasOf(n);
+  over.getContext('2d')!.putImageData(glow, 0, 0);
+  const out = 1 / k, m = Math.ceil(line) + 2;
+  const L = Math.max(0, Math.floor(x0 * out) - m), Tt = Math.max(0, Math.floor(y0 * out) - m);
+  return { shade: small, light: over, box: [L, Tt, Math.min(side, Math.ceil((x1 + 1) * out) + m) - L, Math.min(side, Math.ceil((y1 + 1) * out) + m) - Tt] };
 }
 
 /**
- * Paints a piece in flat colours at `u` pixels to a tile, then finishes it the way every toy in the box is
- * finished: light from the top left, and an ink line all the way round.
+ * Paints a piece in flat colours at `u` pixels to a tile, then finishes it the way every piece is finished:
+ * lit from the top left (see above), and a thin line all the way round in a dark of its own colours.
  */
-function finish(u: number, half: number, paint: (p: Pen) => void, ink: string, light: Light, line: number): HTMLCanvasElement {
+function finish(u: number, half: number, paint: (p: Pen) => void, ink: string, light: Light, line: number): { img: HTMLCanvasElement; box: [number, number, number, number] } {
   const pad = Math.ceil(line) + 2;
   const side = Math.ceil(half * 2 * u) + pad * 2;
 
@@ -211,40 +337,56 @@ function finish(u: number, half: number, paint: (p: Pen) => void, ink: string, l
   rx.lineJoin = 'round';
   paint(new Pen(rx));
   rx.setTransform(1, 0, 0, 1, 0, 0);
-  if (light !== 'flat') {
-    // Moulded plastic catches the light on top and falls away at the edges.
-    rx.globalCompositeOperation = 'source-atop';
-    let wash: CanvasGradient;
-    if (light === 'dome') {
-      wash = rx.createRadialGradient(side / 2, side / 2, 0, side / 2, side / 2, side * 0.52);
-      wash.addColorStop(0, 'rgba(255,255,255,0.2)');
-      wash.addColorStop(0.55, 'rgba(255,255,255,0)');
-      wash.addColorStop(1, 'rgba(0,0,0,0.2)');
-    } else {
-      wash = rx.createLinearGradient(side * 0.2, side * 0.1, side * 0.8, side * 0.9);
-      wash.addColorStop(0, 'rgba(255,255,255,0.2)');
-      wash.addColorStop(0.5, 'rgba(255,255,255,0)');
-      wash.addColorStop(1, 'rgba(0,0,0,0.18)');
-    }
-    rx.fillStyle = wash;
-    rx.fillRect(0, 0, side, side);
-    rx.globalCompositeOperation = 'source-over';
-  }
 
-  const sil = tinted(raw, ink);
-  const img = canvasOf(side), ix = img.getContext('2d')!;
-  for (let i = 0; i < 12; i++) ix.drawImage(sil, Math.cos((i / 12) * TAU) * line, Math.sin((i / 12) * TAU) * line);
-  ix.drawImage(raw, 0, 0);
-  sil.width = 0;
+  if (light === 'bare') return { img: raw, box: [0, 0, side, side] };
+
+  // The outline: the piece itself, spread a little every way and darkened. A blue coat is edged in dark blue
+  // and a green one in dark green, where one ink for everything made stickers of them.
+  const img = canvasOf(side), ix = img.getContext('2d')!, w = line * 0.8;
+  for (let i = 0; i < 10; i++) ix.drawImage(raw, Math.cos((i / 10) * TAU) * w, Math.sin((i / 10) * TAU) * w);
+  ix.globalCompositeOperation = 'source-atop';
+  ix.globalAlpha = 0.8;
+  ix.fillStyle = ink;
+  ix.fillRect(0, 0, side, side);
+  ix.globalAlpha = 1;
+  ix.globalCompositeOperation = 'source-over';
+
+  const l = light === 'flat' ? null : lit(raw, side, u, light, line);
+  if (l) {
+    const k = Math.min(1, LIT_U / u);
+    const body = canvasOf(side), bx = body.getContext('2d')!;
+    bx.drawImage(raw, 0, 0);
+    bx.imageSmoothingEnabled = true;
+    bx.imageSmoothingQuality = 'high';
+    const across = l.shade.width / k;
+    bx.globalCompositeOperation = 'multiply';
+    bx.drawImage(l.shade, 0, 0, across, across);
+    bx.globalCompositeOperation = 'soft-light';
+    bx.drawImage(l.light, 0, 0, across, across);
+    bx.globalCompositeOperation = 'screen';
+    bx.globalAlpha = 0.34;
+    bx.drawImage(l.light, 0, 0, across, across);
+    bx.globalAlpha = 1;
+    // Only where there is paint.
+    bx.globalCompositeOperation = 'destination-in';
+    bx.drawImage(raw, 0, 0);
+    ix.drawImage(body, 0, 0);
+    body.width = l.shade.width = l.light.width = 0;
+  } else ix.drawImage(raw, 0, 0);
   raw.width = 0;
-  return img;
+  return { img, box: l?.box ?? [0, 0, side, side] };
 }
 
-/** Zoom is continuous; pieces are painted at steps of about a fifth and stretched the little way between. */
-const bucketOf = (z: number): number => Math.pow(2, Math.round(Math.log2(Math.max(4, z)) * 4) / 4);
+/** Zoom is continuous; pieces are painted at steps of about two fifths and stretched the little way between. */
+const bucketOf = (z: number): number => Math.pow(2, Math.round(Math.log2(Math.max(4, z)) * 2 + 0.2) / 2);
 
-/** How long, in milliseconds, one frame may spend repainting pieces for a new zoom. */
-const REPAINT_MS = 4;
+/** How long, in milliseconds, one frame may spend repainting pieces for a new zoom, and painting ones it has never had. */
+const REPAINT_MS = 4, FRESH_MS = 14;
+/** How long the zoom must have been still before a patient box repaints anything for it. */
+const STILL_MS = 170;
+/** A piece whose turn to be painted has not come yet: nothing, for a frame or two. */
+let NOTHING: Sprite | null = null;
+const nothing = (): Sprite => (NOTHING ??= { img: canvasOf(1), shade: canvasOf(1), u: 1, at: -1, cx: 0, cy: 0 });
 
 export class ToyBox {
   dpr = 1;
@@ -254,6 +396,10 @@ export class ToyBox {
   /** This frame's own zoom. A piece asked for at a bigger zoom than this is painted that much bigger. */
   private frameZ = 0;
   private spent = 0;
+  private movedAt = -1e9;
+  private frames = 0;
+  /** A patient box paints nothing again while the zoom is moving: a pinch is all stretching, and the sharp pictures come when the fingers rest. (A battle's camera never rests, so its box is not.) */
+  patient = false;
 
   /** The size pieces are painted at just now, which moves only in steps (see `begin`). */
   get size(): number {
@@ -263,10 +409,12 @@ export class ToyBox {
   /** Call once at the top of every frame: it settles the size to paint at and opens the frame's allowance. */
   begin(z: number): void {
     this.spent = 0;
+    this.frames++;
+    if (z !== this.frameZ && this.frameZ > 0) this.movedAt = performance.now();
     this.frameZ = z;
     // Fingers wander while they pinch. A new size is taken only once the zoom is well clear of the old one,
     // so resting on the line between two sizes does not repaint everything back and forth.
-    if (this.current === 0 || Math.abs(Math.log2(Math.max(4, z) / this.current)) > 0.17) this.current = bucketOf(z);
+    if (this.current === 0 || Math.abs(Math.log2(Math.max(4, z) / this.current)) > 0.34) this.current = bucketOf(z);
   }
 
   /**
@@ -284,17 +432,19 @@ export class ToyBox {
     const ratio = this.frameZ > 0 ? Math.round((z / this.frameZ) * 64) / 64 : 1;
     const b = this.current, at = b * this.dpr * ratio;
     const had = this.cache.get(key);
-    if (had && (had.at === at || this.spent >= REPAINT_MS)) return had;
+    if (had && (had.at === at || this.spent >= REPAINT_MS || (this.patient && performance.now() - this.movedAt < STILL_MS))) return had;
+    // (The first frame of all paints everything it shows: there is nothing on the screen yet to keep waiting.)
+    if (!had && this.spent >= FRESH_MS && this.frames > 1) return nothing();
 
     const t0 = performance.now();
     let u = at;
     if (half * 2 * u > 760) u = 760 / (half * 2);
     // The outline is about a pixel on the phone at the usual zoom and thickens as you zoom in.
-    const whole = finish(u, half, paint, ink, light, Math.max(1, Math.min(2.6, b * 0.055)) * (u / b));
-    const [left, top, w, h] = inked(whole);
+    const { img: whole, box } = finish(u, half, paint, ink, light, Math.max(0.75, Math.min(1.7, b * 0.034)) * (u / b));
+    const [left, top, w, h] = box;
     const img = canvasOf(w, h);
     img.getContext('2d')!.drawImage(whole, -left, -top);
-    const made: Sprite = { img, shade: tinted(img, '#000'), u, at, cx: whole.width / 2 - left, cy: whole.height / 2 - top };
+    const made: Sprite = { img, shade: shadeOf(img), u, at, cx: whole.width / 2 - left, cy: whole.height / 2 - top };
     whole.width = 0;
     if (had) {
       had.img.width = 0;
@@ -307,7 +457,7 @@ export class ToyBox {
 
   /** A piece on its own square of paper at a size of your choosing, for a button to show. */
   picture(across: number, half: number, paint: (p: Pen) => void, ink: string, light: Light, outline: number): HTMLCanvasElement {
-    return finish(across / (half * 2), half, paint, ink, light, outline);
+    return finish(across / (half * 2), half, paint, ink, light, outline).img;
   }
 
   /** Stamps a piece about the origin of `x`, which the caller has moved and turned. */
@@ -319,7 +469,7 @@ export class ToyBox {
   /** The shadow a piece casts: its own shape, in black. The caller sets how dark with `globalAlpha`. */
   cast(x: Ctx, s: Sprite, z: number, scale = 1): void {
     const k = (z / s.u) * scale;
-    x.drawImage(s.shade, -s.cx * k, -s.cy * k, s.shade.width * k, s.shade.height * k);
+    x.drawImage(s.shade, -s.cx * k, -s.cy * k, s.img.width * k, s.img.height * k);
   }
 }
 
@@ -425,10 +575,7 @@ export function shadow(st: Stage, s: Sprite, px: number, py: number, rot = 0, sc
   st.x.setTransform(c, n, -n, c, (px + st.z * lift * 0.8) * d, (py + st.z * lift) * d);
   const a = st.x.globalAlpha;
   st.x.globalAlpha = a * dark;
-  // A faint shadow has no edge worth smoothing, and smoothing is the dear part of stamping a turned piece.
-  st.x.imageSmoothingEnabled = false;
   st.toys.cast(st.x, s, st.z, scale);
-  st.x.imageSmoothingEnabled = true;
   st.x.globalAlpha = a;
 }
 
@@ -455,13 +602,34 @@ export function flash(st: Stage, px: number, py: number, rot: number, size: numb
   st.x.globalAlpha = 1;
 }
 
-/** Smoke drifting up and away, a puff at a time. */
-export function smoke(st: Stage, px: number, py: number, size: number, seed: number, colour: string): void {
-  const p = brush(st, px, py);
-  for (let i = 0; i < 3; i++) {
-    const k = (st.now / 1500 + seed * 0.37 + i / 3) % 1;
-    st.x.globalAlpha = 0.5 * (1 - k) * Math.min(1, k * 6);
-    p.o(colour, k * 0.5 * size + Math.sin(k * 5 + i) * 0.06, -k * 0.9 * size, (0.12 + k * 0.24) * size);
+/** A puff of something, soft all round: painted once in each colour. */
+const PUFFS = new Map<string, HTMLCanvasElement>();
+export function puff(rgb: string): HTMLCanvasElement {
+  let c = PUFFS.get(rgb);
+  if (!c) {
+    c = canvasOf(48);
+    const x = c.getContext('2d')!;
+    for (const [px, py, r, a] of [[24, 24, 23, 0.5], [17, 27, 14, 0.4], [30, 20, 14, 0.42], [27, 31, 12, 0.32]] as const) {
+      const g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, `rgba(${rgb},${a})`);
+      g.addColorStop(0.55, `rgba(${rgb},${a * 0.5})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = g;
+      x.fillRect(0, 0, 48, 48);
+    }
+    PUFFS.set(rgb, c);
+  }
+  return c;
+}
+
+/** Smoke drifting up and away, a puff at a time, spreading and thinning as it goes. */
+export function smoke(st: Stage, px: number, py: number, size: number, seed: number, rgb = '232,230,226'): void {
+  home(st);
+  const img = puff(rgb), z = st.z;
+  for (let i = 0; i < 6; i++) {
+    const k = (st.now / 4200 + seed * 0.37 + i / 6) % 1, r = (0.14 + k * 0.62) * size * z;
+    st.x.globalAlpha = 0.72 * (1 - k) ** 1.4 * Math.min(1, k * 9);
+    st.x.drawImage(img, px + (k * k * 0.95 * size + Math.sin(k * 6 + seed + i) * 0.05) * z - r, py - k * 1.75 * size * z - r, r * 2, r * 2);
   }
   st.x.globalAlpha = 1;
 }

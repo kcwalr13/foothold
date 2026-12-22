@@ -12,6 +12,7 @@ import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortra
 import { survivors, FIGURES } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
+import { dress, icon } from './icons';
 import { dawnOrders, realmBot } from '../../ai/realm';
 import { RealmGame, type PathView, type Stop } from './game';
 import { SmallMap } from './smallmap';
@@ -105,9 +106,9 @@ export function creatureIcon(kind: number, owner: number): string {
   const key = `${kind}:${owner}`;
   let url = ICONS.get(key);
   if (!url) {
-    const [half, down] = creatureFrame(kind);
-    const c = box.picture(96, half, (p) => {
-      p.x.translate(kind === K.Dragon ? 0.1 : -0.06, down);
+    const [half, along, down] = creatureFrame(kind);
+    const c = box.picture(112, half, (p) => {
+      p.x.translate(along, down);
       paintCreature(p, kind, bannerOf(owner), 0);
     }, INK, 'top', 2.4);
     url = c.toDataURL();
@@ -121,10 +122,9 @@ export function portrait(kind: number, who: number, owner: number): string {
   const cls = classOf(kind, who).spec - 1, key = `face:${cls}:${owner}`;
   let url = ICONS.get(key);
   if (!url) {
-    const c = box.picture(144, 1.12, (p) => {
-      p.x.translate(0, -0.04);
-      paintPortrait(p, cls, owner);
-    }, INK, 'top', 2.6);
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    paintPortrait(c.getContext('2d')!, 256, cls, owner);
     url = c.toDataURL();
     ICONS.set(key, url);
   }
@@ -586,6 +586,12 @@ const nodeXY = (b: number) => ({ left: TREE_AT[b]![0] * (NODE.w + NODE.gx), top:
 /** As a style (with its units said: a bare number is not a length here). */
 const nodeAt = (b: number) => ({ left: `${nodeXY(b).left}px`, top: `${nodeXY(b).top}px` });
 
+/** The picture of each place that is not a dwelling (a dwelling shows who lives in it), the same for every people. */
+const EMBLEM: Readonly<Record<number, string>> = {
+  [TB.hall]: 'keep', [TB.walls]: 'wall', [TB.tavern]: 'tankard', [TB.smithy]: 'anvil', [TB.tower]: 'book', [TB.market]: 'scales', [TB.store]: 'crate',
+  ...Object.fromEntries(EITHER.flatMap(([a, b], i) => [[a, ['chalice', 'banner', 'lance'][i]!], [b, ['dummy', 'mint', 'bow'][i]!]])),
+};
+
 /** A place on the tree as this town has it this morning: what its next level is called, and whether it can be built. */
 function placeOf(g: Realm, t: Town, b: number) {
   const B = people(t.people).buildings[b]!, level = t.built[b] ?? 0, max = B.gold.length, done = level >= max;
@@ -619,7 +625,8 @@ function TownTree({ m, site, t }: { m: RealmGame; site: Site; t: Town; rev: numb
     return {
       ...q,
       label: `${q.name}: ${q.done ? 'built' : q.why || `build for ${costWords(q.price)}`}`,
-      line: q.done ? 'Built' : q.never ? 'Never' : q.why.startsWith('Needs the') ? q.why : q.why === 'Only one of your towns may have it' ? 'One town only'
+      picture: q.B.dwelling >= 0 ? creatureIcon(P.creatures[q.B.dwelling]!.kind, m.me) : icon(EMBLEM[b] ?? 'keep'),
+      line: q.done ? 'Built' : q.never ? 'Never' : q.why.startsWith('Needs the') ? q.why.slice(10) : q.why === 'Only one of your towns may have it' ? 'One town only'
         : <span class="r-res"><i class="coin" />{q.price.gold}{extra.map((r) => <i key={r} class={RES_ICON[r]} />)}</span>,
     };
   };
@@ -651,8 +658,8 @@ function TownTree({ m, site, t }: { m: RealmGame; site: Site; t: Town; rev: numb
             const q = state(b);
             return (
               <button key={b} class={`r-node ${q.cls}`} style={nodeAt(b)} aria-pressed={picked === b} aria-label={q.label} onClick={() => pick(b)}>
-                <span class="r-nname"><b>{q.name}</b>{q.max > 1 && <span class="r-pips" aria-hidden="true">{Array.from({ length: q.max }, (_, i) => <i key={i} class={i < q.level ? 'on' : ''} />)}</span>}</span>
-                <small>{q.line}</small>
+                <span class="r-emb" aria-hidden="true"><img class={q.max > 1 ? 'has' : ''} src={q.picture} alt="" />{q.max > 1 && <span class="r-pips">{Array.from({ length: q.max }, (_, i) => <i key={i} class={i < q.level ? 'on' : ''} />)}</span>}</span>
+                <span class="r-nname"><b>{q.name}</b><small>{q.line}</small></span>
               </button>
             );
           })}
@@ -661,6 +668,7 @@ function TownTree({ m, site, t }: { m: RealmGame; site: Site; t: Town; rev: numb
       {!sel && <div class="r-treebar r-hint" role="note">Tap a place to see what it is, what it costs and what it needs. Nothing is built until you say so here.</div>}
       {sel && (
         <div class="r-treebar" role="group" aria-label={sel.name}>
+          <img src={sel.picture} alt="" />
           <span class="r-rname">
             <b>{sel.name}{sel.max > 1 ? ` · level ${sel.level} of ${sel.max}` : ''}</b>
             <small>{sel.B.says}.{other && !sel.done ? (sel.never ? '' : ` A town has this or its ${other.name}, never both.`) : ''}</small>
@@ -848,6 +856,12 @@ function seatName(m: RealmGame, f: FightReport, k: number): string {
   return f.site >= 0 ? `The garrison of ${m.g.sites[f.site]!.name}` : 'The garrison';
 }
 
+/** The face of whoever leads a seat, or what stands for it: the wild things' skull, a garrison's keep. */
+function faceOf(m: RealmGame, f: FightReport, k: number) {
+  const s = f.setup.seats[k]!, h = s.hero >= 0 ? m.g.heroes[s.hero] : undefined;
+  return h ? <img class="r-face" src={portrait(h.kind, h.who, h.owner)} alt="" /> : <img class="r-emblem" src={icon(s.owner === -1 ? 'skull' : 'keep')} alt="" />;
+}
+
 /** A battle, watched as it is fought: your side on the left, a count of who is left above, and the result at the end. */
 function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -878,8 +892,11 @@ function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
       <div class="r-bhead">
         {[0, 1].map((k) => (
           <div class={`r-bside s${k}`} key={k}>
-            <b style={{ color: bannerOf(f.setup.seats[k]!.owner).dark }}>{seatName(m, f, k)}</b>
-            <Army army={b ? survivors(b.g, k) : f.setup.seats[k]!.army} owner={f.setup.seats[k]!.owner} />
+            {faceOf(m, f, k)}
+            <span>
+              <b class="r-side" style={{ color: bannerOf(f.setup.seats[k]!.owner).light }}>{seatName(m, f, k)}</b>
+              <Army army={b ? survivors(b.g, k) : f.setup.seats[k]!.army} owner={f.setup.seats[k]!.owner} />
+            </span>
           </div>
         ))}
         {scale > 1 && <span class="r-bscale">Each figure stands for {scale} at the most</span>}
@@ -920,6 +937,27 @@ function line(m: RealmGame, e: DayEvent): string | null {
       return f.winner === k ? `A fight at ${where}: won${lost > 0 ? `, ${lost} lost` : ' without loss'}.` : f.winner === -1 ? `A fight at ${where} that nobody won.` : `A fight at ${where}: lost.`;
     }
     default: return null;
+  }
+}
+
+/** The picture beside a line of the dusk report. */
+function eventIcon(m: RealmGame, e: DayEvent): string {
+  const mine = (id: number) => m.g.heroes[id]?.owner === m.me;
+  switch (e.t) {
+    case 'flag': return mine(e.hero) ? 'flag' : 'lostflag';
+    case 'chest': return 'chest';
+    case 'clear': return mine(e.hero) ? 'swords' : 'lostflag';
+    case 'found': case 'full': return 'chalice';
+    case 'shrine': return 'book';
+    case 'well': return 'drop';
+    case 'level': return 'star';
+    case 'fall': return 'skull';
+    case 'back': return 'keep';
+    case 'town': return e.owner === m.me ? 'keep' : 'lostflag';
+    case 'income': return 'gold';
+    case 'week': return 'horn';
+    case 'fight': return e.fight.winner >= 0 && e.fight.setup.seats[e.fight.winner]!.owner === m.me ? 'swords' : 'skull';
+    default: return 'scroll';
   }
 }
 
@@ -980,7 +1018,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   if (phase === 'morning' && !m.look && firstRealm() && !m.battle.value && m.town.value < 0) {
     const lead = heroes[0], t0 = g.towns.find((t) => g.sites[t.site]!.owner === m.me);
     if (g.day === 1 && lead && lead.gx < 0) tip = `Tap a place on the map to send ${m.name(lead)} there. ${g.map.regions.length > 0 ? 'There is a mine near your town that nobody holds, and a sawmill' : 'The mine to the north-east is free for the taking, and so is the sawmill to the south'}.`;
-    else if (g.day === 1 && lead && lead.then.length === 0 && picked === lead && road && road.spare >= 100) tip = `${m.name(lead)} will be there with some of the day to spare. Tap another place, even one in the fog, and it goes on there today.`;
+    else if (g.day === 1 && lead && lead.then.length === 0 && picked === lead && road && road.spare >= 100) tip = site ? '' /* its card says so */ : `${m.name(lead)} will be there with some of the day to spare. Tap another place, even one in the fog, and it goes on there today.`;
     else if (g.day === 1 && t0 && t0.builtOn !== 1) tip = 'Now open your Town: build one thing, and recruit. Then Begin the day.';
     else if (g.day === 1) tip = 'That is a morning. Begin the day, and watch.';
     else if (g.day === 2) tip = 'Every morning: one building, new orders if you like, then Begin the day. A hero keeps to its road until it arrives.';
@@ -999,19 +1037,22 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
     <div class="r-hud" data-rev={rev}>
       <div class="r-top">
         <span class="r-pill" aria-label={`Week ${week}, day ${dow}`}><b>Week {week}</b> · day {dow}</span>
-        <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" />{gold}<small>+{inc.gold}</small></span>
-        <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" />{timber}{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
-        <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" />{iron}{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
-        <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" />{crystal}{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
+        <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" /><span class="r-num" key={gold}>{gold}</span><small>+{inc.gold}</small></span>
+        <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" /><span class="r-num" key={timber}>{timber}</span>{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
+        <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" /><span class="r-num" key={iron}>{iron}</span>{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
+        <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" /><span class="r-num" key={crystal}>{crystal}</span>{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
         <span class="r-grow" />
         <button class="r-btn r-menu r-mapbtn" aria-label="The map" onClick={() => setSmall(true)}>
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#f3e6bf" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.3" /><circle cx="12" cy="11" r="1.7" fill="#cc4638" /></svg>
+          <i class="im" />
         </button>
-        <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
+        <button class="r-btn r-menu" aria-label="Menu" onClick={() => setMenu(true)}><i class="ig" /></button>
       </div>
       {toast && performance.now() - toast.at < 3200
         ? <div class={`r-toast ${heroes.length > 2 ? 'aside' : ''}`} role="status">{toast.text}</div>
         : tip && !(phase === 'morning' && g.heroes.some((q) => q.owner === m.me && (q.chests.length > 0 || (picksWaiting(q) > 0 && q.down === 0)))) && <div class={`r-toast r-tip ${heroes.length > 2 ? 'aside' : ''}`} role="note">{tip}</div>}
+      {phase === 'morning' && !m.look && g.day > 1 && (
+        <div class="r-dawn" key={g.day} aria-hidden="true"><b>{dow === 1 ? `WEEK ${week}` : `DAY ${dow}`}</b><span>{dow === 1 ? 'New creatures have come to the towns' : `Week ${week}`}</span></div>
+      )}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
       {phase === 'morning' && !site && road?.stops.some((st) => st.fight?.what === 'hero') && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
@@ -1026,7 +1067,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
               aria-label={picked.stance === 1 ? `${m.name(picked)} falls back when a fight goes badly: tap to fight to the end` : `${m.name(picked)} fights to the end: tap to fall back when a fight goes badly`}
               onClick={() => m.give({ t: 'stance', p: m.me, hero: picked.id, s: picked.stance === 1 ? 0 : 1 })}
             >
-              {picked.stance === 1 ? 'Falls back if losing' : 'Fights to the end'}
+              <img src={icon(picked.stance === 1 ? 'shield' : 'swords')} alt="" />{picked.stance === 1 ? 'Falls back if losing' : 'Fights to the end'}
             </button>
             {heroes.filter((h) => !h.down).length > 1 && (
               <button
@@ -1034,16 +1075,16 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
                 aria-label={picked.with >= 0 ? `${m.name(picked)} travels with ${m.name(g.heroes[picked.with]!)}: tap to change` : `${m.name(picked)} travels alone: tap to have it travel with another hero`}
                 onClick={() => m.nextCompany()}
               >
-                {picked.with >= 0 ? `Travels with ${m.name(g.heroes[picked.with]!)}` : 'Travels alone'}
+                <img src={icon('boot')} alt="" />{picked.with >= 0 ? `Travels with ${m.name(g.heroes[picked.with]!)}` : 'Travels alone'}
               </button>
             )}
             {picked.gx >= 0 && (
               <button class="r-btn r-chip" aria-label={picked.then.length > 0 ? "Take the last stop off this hero's road" : picked.hunt >= 0 ? 'Call off the hunt' : "Call off this hero's road"} onClick={() => m.undo()}>
-                {picked.then.length > 0 ? 'Undo last stop' : picked.hunt >= 0 ? 'Call off the hunt' : 'Call off the road'}
+                <img src={icon('undo')} alt="" />{picked.then.length > 0 ? 'Undo last stop' : picked.hunt >= 0 ? 'Call off the hunt' : 'Call off the road'}
               </button>
             )}
             {m.canGoBack() && (
-              <button class="r-btn r-chip" aria-label={`And then back to where ${m.name(picked)} stands now`} onClick={() => m.andBack()}>…and back here</button>
+              <button class="r-btn r-chip" aria-label={`And then back to where ${m.name(picked)} stands now`} onClick={() => m.andBack()}><img src={icon('back')} alt="" />…and back here</button>
             )}
             {wayHome && (
               <button
@@ -1057,7 +1098,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
                   m.give({ t: 'cast', p: m.me, hero: picked.id, spell: HOME_SPELL, to: wayHome[0]!.site });
                 }}
               >
-                {armed ? 'Tap again to go' : 'The Way Home'}
+                <img src={icon('portal')} alt="" />{armed ? 'Tap again to go' : 'The Way Home'}
               </button>
             )}
           </div>
@@ -1083,9 +1124,9 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <div class="r-card r-dusk">
           <b class="r-title">{phase === 'over' ? (g.winner === m.me ? 'The realm is yours' : 'Your last town has fallen') : `Dusk, day ${report.day}`}</b>
           <ul>
-            {report.events.map((e) => line(m, e)).filter((s): s is string => !!s).map((s, i) => <li key={i}>{s}</li>)}
-            {report.events.every((e) => !line(m, e)) && <li>A quiet day.</li>}
-            {near && <li class="r-warn">{near}</li>}
+            {report.events.map((e) => ({ s: line(m, e), i: eventIcon(m, e) })).filter((q) => !!q.s).map((q, i) => <li key={i}><img src={icon(q.i)} alt="" /><span>{q.s}</span></li>)}
+            {report.events.every((e) => !line(m, e)) && <li><img src={icon('moon')} alt="" /><span>A quiet day.</span></li>}
+            {near && <li class="r-warn"><img src={icon('horn')} alt="" /><span>{near}</span></li>}
           </ul>
           {phase === 'dusk'
             ? <button class="r-btn r-next" onClick={() => m.morning()}>Next morning</button>
@@ -1113,6 +1154,7 @@ export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }:
   seed: number; look?: boolean; level: number; peoples?: readonly Faction[]; land?: string; saved?: SavedRealm; onQuit: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  dress();
   const [m] = useState(() => {
     const from = saved ? wake(saved) : null;
     const game = new RealmGame(from ? from.seed : seed, !!look, from ?? undefined, peoples, land);
@@ -1136,7 +1178,7 @@ export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }:
     const c = canvas.current!;
     const r = new RealmRenderer(c, m);
     const detach = attachRealmInput(c, m);
-    m.onFrame = () => r.draw();
+    m.onFrame = () => r.tick();
     const resize = () => r.resize();
     // Kept every morning and every dusk, and whenever the app is left at either. (At dusk the realm already
     // stands at the next morning, so a game left at the dusk report is picked up there. A day half watched is
@@ -1159,6 +1201,7 @@ export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }:
     return () => {
       keep();
       m.stop();
+      r.sheet.stop();
       detach();
       unsub();
       window.removeEventListener('resize', resize);

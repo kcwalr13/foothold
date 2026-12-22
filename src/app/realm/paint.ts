@@ -1,46 +1,268 @@
-// The Realm's ground: meadow, snow and heath, water, roads and bridges, painted once onto a sheet the screen
-// then slides about under everything that stands up. Soft on purpose: the land is a wash, the things on it are inked.
+// The Realm's ground: meadow, snow and heath, water between its banks, roads and bridges, painted once onto pieces
+// the screen then slides about under everything that stands up. The land is worked out a point at a time (what
+// lies there, how it slopes to the light, how deep the water is), and the small things on it are drawn over that.
 import { BIO, GR, type RealmMap } from '../../realm/types';
+import { hashAt, seeded } from './noise';
 
-/** Sheet pixels to a tile. */
-export const PX = 40;
+/** Piece pixels to a tile, and how many of those the land's colour is worked out at: the rest is smoothing. */
+export const PX = 64;
+const FINE = 22;
 
-export function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** Tiles to a side of a piece of ground. */
+export const CHUNK = 8;
+/** How far outside a piece a tile can still reach into it with a tuft or a stone. */
+const REACH = 1;
+
+/** A canvas, whether this is the page or the worker that paints for it. */
+type Sheet = HTMLCanvasElement | OffscreenCanvas;
+type Ctx = CanvasRenderingContext2D;
+function canvasOf(w: number, h: number): Sheet {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+const pencil = (c: Sheet, read = false): Ctx => c.getContext('2d', read ? { willReadFrequently: true } : undefined) as unknown as Ctx;
+/** What of a map its ground is painted from: all that the worker is sent. */
+export type Land = Pick<RealmMap, 'w' | 'h' | 'ground' | 'biome' | 'roads'>;
+
+// ---------------------------------------------------------------- noise, on a sheet that comes round again
+
+const NN = 256;
+/** Soft noise of five sizes, -1 to 1, on a square that repeats: read at different scales it is all the noise the land needs. */
+let CLOUD: Float32Array | null = null;
+function cloud(): Float32Array {
+  if (CLOUD) return CLOUD;
+  const t = new Float32Array(NN * NN);
+  let total = 0;
+  for (const [cell, amp] of [[64, 1], [32, 0.6], [16, 0.38], [8, 0.24], [4, 0.15]] as const) {
+    const m = NN / cell;
+    total += amp;
+    for (let y = 0; y < NN; y++) for (let x = 0; x < NN; x++) {
+      const gx = x / cell, gy = y / cell, x0 = Math.floor(gx), y0 = Math.floor(gy);
+      let fx = gx - x0, fy = gy - y0;
+      fx = fx * fx * (3 - 2 * fx);
+      fy = fy * fy * (3 - 2 * fy);
+      const at = (i: number, j: number) => hashAt(i % m, j % m, cell) * 2 - 1;
+      t[y * NN + x]! += amp * ((at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy);
+    }
+  }
+  for (let i = 0; i < t.length; i++) t[i]! /= total * 0.62;
+  return (CLOUD = t);
 }
 
-const GRASS = [['#94ba63', '#88b059', '#9fc46c', '#80a952'], ['#edf2f5', '#e2eaef', '#f6f9fa', '#dde6ec'], ['#cfbb76', '#c4ad66', '#d9c682', '#baa45b']] as const;
-const UNDER = ['#5f9049', '#c9d6d4', '#a99556'] as const;
-const SCREE = ['#b4a77c', '#cfd6db', '#b99d64'] as const;
-const CRAG = ['#958e7f', '#bcc5cc', '#a4876a'] as const;
-const SHORE = ['#d8ca98', '#e3eaee', '#d5bf88'] as const;
-export const PARCHMENT = '#e9dcba';
-
-/** Tiles to a side of a piece of ground. Even, so the pooled pigment (a blot to every two tiles) lines up. */
-export const CHUNK = 16;
-/** How far outside a piece a tile can still reach into it with a blot, a bead or a tuft. */
-const REACH = 2;
+type RGB = readonly [number, number, number];
+/** The land of each country, from its hollows to its crowns. */
+const LAND: readonly (readonly [RGB, RGB, RGB, RGB])[] = [
+  [[66, 98, 50], [96, 128, 60], [131, 153, 76], [174, 180, 106]],
+  [[168, 190, 212], [206, 220, 233], [232, 240, 246], [252, 253, 254]],
+  [[146, 108, 52], [184, 146, 74], [210, 176, 100], [232, 206, 136]],
+];
+/** Under the trees, on broken ground, at the mountains' feet, and the shore. */
+const FLOOR: readonly RGB[] = [[52, 74, 38], [150, 170, 186], [126, 92, 46]];
+const SCREE: readonly RGB[] = [[142, 126, 92], [186, 196, 206], [168, 128, 82]];
+const CRAG: readonly RGB[] = [[112, 106, 88], [164, 176, 190], [140, 100, 70]];
+const SAND: readonly RGB[] = [[196, 176, 124], [214, 224, 232], [204, 176, 118]];
+const BANK: readonly RGB[] = [[92, 72, 48], [120, 134, 152], [112, 76, 46]];
+const EARTH: readonly RGB[] = [[176, 142, 96], [186, 180, 172], [186, 136, 86]];
+const VERGE: readonly RGB[] = [[122, 112, 66], [176, 184, 194], [150, 112, 62]];
+const SHALLOW: RGB = [104, 178, 186], DEEP: RGB = [24, 78, 118];
 
 /**
  * Paints a piece of the map's ground: `tw` by `th` tiles from tile (`tx0`, `ty0`). A country can be far too big
- * for one sheet (a huge one would be 26 million pixels), so the screen paints it a piece at a time as it comes
- * into view. Every tile throws dice of its own, by where it is and which coat of paint this is, so a piece is
- * the same picture whichever pieces are painted round it and in whatever order, and the joins do not show.
+ * for one sheet, so the screen paints it a piece at a time as it comes into view. Everything goes by where on
+ * the map a point is and by dice of each tile's own, so a piece is the same picture whichever pieces are painted
+ * round it and in whatever order, and the joins do not show.
  */
-export function paintGround(map: RealmMap, tx0 = 0, ty0 = 0, tw = map.w, th = map.h): HTMLCanvasElement {
-  const { w, h, ground, biome } = map;
-  const c = document.createElement('canvas');
-  c.width = tw * PX;
-  c.height = th * PX;
-  const x = c.getContext('2d')!;
+export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h): Sheet {
+  const { w, h, ground, biome } = map, C = cloud();
+  const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? GR.Mountain : ground[ty * w + tx]!);
+  const bio = (tx: number, ty: number): number => biome[Math.max(0, Math.min(h - 1, ty)) * w + Math.max(0, Math.min(w - 1, tx))]!;
+
+  // What lies in and about the piece, a number to a tile for each kind of ground: read between the tiles, each
+  // is a soft hill, and where it crosses a line is the edge of the wood, the scree, the water.
+  const M = 3, fw = tw + M * 2, fh = th + M * 2;
+  const wood = new Float32Array(fw * fh), rough = new Float32Array(fw * fh), crag = new Float32Array(fw * fh), wet = new Float32Array(fw * fh), snow = new Float32Array(fw * fh), heath = new Float32Array(fw * fh);
+  let any = false, hasWood = false, hasRough = false, hasCrag = false, hasSnow = false, hasHeath = false;
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const g = at(tx0 - M + x, ty0 - M + y), b = bio(tx0 - M + x, ty0 - M + y), i = y * fw + x;
+    if (g === GR.Forest) { wood[i] = 1; hasWood = true; }
+    else if (g === GR.Rough) { rough[i] = 1; hasRough = true; }
+    else if (g === GR.Mountain) { crag[i] = 1; hasCrag = true; }
+    else if (g === GR.Water || g === GR.Bridge) { wet[i] = 1; any = true; }
+    if (b === BIO.Snow) { snow[i] = 1; hasSnow = true; }
+    else if (b === BIO.Heath) { heath[i] = 1; hasHeath = true; }
+  }
+  // (Woods and stones lie in rounded patches: each hill is let run into its neighbours before it is read.)
+  const spread = (f: Float32Array): Float32Array => {
+    const o = new Float32Array(f.length);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      let v = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) v += f[Math.max(0, Math.min(fh - 1, y + dy)) * fw + Math.max(0, Math.min(fw - 1, x + dx))]! * (dx === 0 ? 2 : 1) * (dy === 0 ? 2 : 1);
+      o[y * fw + x] = v / 16;
+    }
+    return o;
+  };
+  const woodS = spread(wood), roughS = spread(rough), cragS = spread(crag);
+  // The roads, as how near a point is to the middle of one: strokes laid one on another, narrower and brighter.
+  const near = map.roads.filter((_, i) => {
+    const b = boundsOf(map)[i]!;
+    return b[0] < tx0 + tw + 2 && b[2] > tx0 - 2 && b[1] < ty0 + th + 2 && b[3] > ty0 - 2;
+  });
+  const RM = 1, RW = (tw + RM * 2) * FINE, RH = (th + RM * 2) * FINE;
+  let road: Uint8ClampedArray | null = null;
+  if (near.length > 0) {
+    const rc = canvasOf(RW, RH), r2 = pencil(rc, true);
+    r2.scale(FINE, FINE);
+    r2.translate(RM - tx0, RM - ty0);
+    r2.lineCap = r2.lineJoin = 'round';
+    for (let k = 1; k <= 10; k++) {
+      const v = Math.round((k / 10) * 255);
+      r2.strokeStyle = `rgb(${v},${v},${v})`;
+      r2.lineWidth = 0.92 * (1 - (k - 1) / 10);
+      for (const rd of near) {
+        r2.beginPath();
+        r2.moveTo(rd[0]!.x, rd[0]!.y);
+        for (let i = 1; i + 1 < rd.length; i++) {
+          const p = rd[i]!, q = rd[i + 1]!;
+          r2.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+        }
+        const last = rd[rd.length - 1]!;
+        r2.lineTo(last.x, last.y);
+        r2.stroke();
+      }
+    }
+    road = r2.getImageData(0, 0, RW, RH).data;
+    rc.width = 0;
+  }
+  const roadAt = (x: number, y: number): number => {
+    const i = Math.floor((x - tx0 + RM) * FINE), j = Math.floor((y - ty0 + RM) * FINE);
+    return i < 0 || j < 0 || i >= RW || j >= RH ? 0 : road![(j * RW + i) * 4]! / 255;
+  };
+  const read = (f: Float32Array, x: number, y: number): number => {
+    // (x, y) in tiles of the map; a tile's own number stands at its middle.
+    const gx = x - tx0 + M - 0.5, gy = y - ty0 + M - 0.5, x0 = Math.max(0, Math.min(fw - 2, Math.floor(gx))), y0 = Math.max(0, Math.min(fh - 2, Math.floor(gy)));
+    const fx = Math.max(0, Math.min(1, gx - x0)), fy = Math.max(0, Math.min(1, gy - y0)), i = y0 * fw + x0;
+    return (f[i]! * (1 - fx) + f[i + 1]! * fx) * (1 - fy) + (f[i + fw]! * (1 - fx) + f[i + fw + 1]! * fx) * fy;
+  };
+  const n = (x: number, y: number): number => C[((Math.floor(y) & 255) << 8) | (Math.floor(x) & 255)]!;
+  const smooth = (x: number, y: number): number => {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    return (n(x0, y0) * (1 - fx) + n(x0 + 1, y0) * fx) * (1 - fy) + (n(x0, y0 + 1) * (1 - fx) + n(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  const edge = (v: number, a: number, b: number): number => {
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const W = tw * FINE, H = th * FINE;
+  const low = canvasOf(W, H), lx = pencil(low, true), id = lx.createImageData(W, H), px = id.data;
+  // The lie of the land, long swells and short ones, worked out once with a margin and then read a little to
+  // either side of a point for the slope there.
+  const G = 5, GW = W + G * 2, GH = H + G * 2, long = new Float32Array(GW * GH), short = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const X = tx0 + (i - G + 0.5) / FINE, Y = ty0 + (j - G + 0.5) / FINE;
+    long[j * GW + i] = smooth(X * 13, Y * 13);
+    short[j * GW + i] = smooth(X * 44, Y * 44);
+  }
+  // (Everything a point needs is kept in these, outside the loop: thirty thousand points to a piece.)
+  let r = 0, g = 0, b = 0, me = 1, sn = 0, he = 0;
+  const over = (T: readonly RGB[], k: number): void => {
+    if (k <= 0) return;
+    const A = T[0]!, B = T[1]!, C2 = T[2]!;
+    r += (A[0] * me + B[0] * sn + C2[0] * he - r) * k;
+    g += (A[1] * me + B[1] * sn + C2[1] * he - g) * k;
+    b += (A[2] * me + B[2] * sn + C2[2] * he - b) * k;
+  };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const X = tx0 + (i + 0.5) / FINE, Y = ty0 + (j + 0.5) / FINE;
+    // Nothing in a country has a straight edge: every line wanders.
+    const w1 = smooth(X * 21, Y * 21), w2 = smooth(X * 21 + 97, Y * 21 + 31);
+    const wx = X + w1 * 0.2, wy = Y + w2 * 0.2;
+    const broad = smooth(X * 5.3 + 40, Y * 5.3), mid = smooth(X * 17 + 11, Y * 17 + 73), fine = n(X * 97, Y * 131);
+    // Low swells, lit from the top left.
+    const at0 = (j + G) * GW + i + G;
+    const swell = (long[at0 - 4 * GW - 4]! - long[at0 + 4 * GW + 4]!) * 0.62 + (short[at0 - GW - 1]! - short[at0 + GW + 1]!) * 0.42;
+    sn = hasSnow ? edge(read(snow, X + w1 * 0.7, Y + w2 * 0.7), 0.32, 0.68) : 0;
+    he = hasHeath ? edge(read(heath, X + w2 * 0.7, Y + w1 * 0.7), 0.32, 0.68) : 0;
+    me = Math.max(0, 1 - sn - he);
+    let v = 0.5 + broad * 0.3 + mid * 0.2 + fine * 0.07;
+    v = Math.max(0, Math.min(2.999, v * 3));
+    const q = Math.floor(v), f = v - q;
+    r = g = b = 0;
+    for (let k = 0; k < 3; k++) {
+      const s = k === 0 ? me : k === 1 ? sn : he;
+      if (s <= 0) continue;
+      const A = LAND[k]![q]!, B = LAND[k]![q + 1]!;
+      r += (A[0] + (B[0] - A[0]) * f) * s;
+      g += (A[1] + (B[1] - A[1]) * f) * s;
+      b += (A[2] + (B[2] - A[2]) * f) * s;
+    }
+    const cr = hasCrag ? read(cragS, wx, wy) : 0;
+    over(FLOOR, edge((hasWood ? read(woodS, wx, wy) : 0) + mid * 0.1 + fine * 0.05, 0.1, 0.52) * (0.72 + mid * 0.2));
+    over(SCREE, edge((hasRough ? read(roughS, wx, wy) : 0) + mid * 0.2 + fine * 0.07, 0.2, 0.5) * 0.84);
+    over(CRAG, edge(cr + mid * 0.16 + fine * 0.04, 0.1, 0.6) * 0.9);
+    let light = 1 + swell * (sn > 0.5 ? 0.5 : 0.95) + fine * 0.035 - edge(cr, 0.1, 0.9) * 0.14;
+    if (road) {
+      // A road: grass gives way to trodden earth, paler where the feet go, two ruts where the wheels do, and a
+      // lip of shade on the side away from the light.
+      const rd = roadAt(X + w1 * 0.09, Y + w2 * 0.09), t = rd + mid * 0.07 + fine * 0.09;
+      if (rd > 0.02) {
+        const on = edge(t, 0.42, 0.62), verge = edge(t, 0.12, 0.45) * (1 - on), lip = on - edge(roadAt(X + w1 * 0.09, Y + w2 * 0.09 - 0.07) + mid * 0.07 + fine * 0.09, 0.42, 0.62);
+        over(VERGE, verge * 0.55);
+        over(EARTH, on);
+        const crown = edge(rd, 0.62, 0.95), rut = 1 - edge(Math.abs(rd - 0.76), 0.03, 0.09);
+        light += on * (crown * 0.13 - rut * 0.12 + mid * 0.1 + fine * 0.09) - Math.max(0, lip) * 0.3 + Math.max(0, -lip) * 0.12;
+      }
+    }
+    if (any) {
+      const we = read(wet, wx, wy);
+      if (we > 0.16) {
+        // The shore, wet where the water has been; then the water, by how deep it is.
+        over(SAND, edge(we, 0.2, 0.33) * (0.85 + fine * 0.1));
+        light -= edge(we, 0.3, 0.42) * 0.2;
+        const north = read(wet, wx, wy - 0.24);
+        if (we > 0.42) {
+          const deep = edge(we + mid * 0.1, 0.45, 1.0);
+          // Waves, small and slanting, and the glitter on them.
+          const wave = smooth(X * 30 + Y * 9, Y * 74 + mid * 6);
+          r = SHALLOW[0] + (DEEP[0] - SHALLOW[0]) * deep + wave * 9;
+          g = SHALLOW[1] + (DEEP[1] - SHALLOW[1]) * deep + wave * 13;
+          b = SHALLOW[2] + (DEEP[2] - SHALLOW[2]) * deep + wave * 14;
+          if (sn > 0) {
+            // Ice along the banks in the north.
+            const ice = sn * (1 - edge(we + mid * 0.12, 0.42, 0.62));
+            r += (222 - r) * ice; g += (236 - g) * ice; b += (244 - b) * ice;
+          }
+          light = 1;
+          if (north < 0.42) {
+            // The far bank stands over the water: its face, and its shade.
+            const face = 1 - edge(north, 0.2, 0.42), T = BANK[he > 0.5 ? 2 : sn > 0.5 ? 1 : 0]!, k = 0.35 + 0.65 * face;
+            const seam = 0.78 + 0.3 * n(X * 60, Y * 160);
+            r += (T[0] * seam - r) * k; g += (T[1] * seam - g) * k; b += (T[2] * seam - b) * k;
+          } else if (north < 0.72) light -= (1 - edge(north, 0.42, 0.72)) * 0.3;
+          // Foam where it laps.
+          const lap = 1 - edge(Math.abs(we - 0.455 - mid * 0.012), 0.006, 0.026);
+          if (lap > 0 && north >= 0.42) { r += (236 - r) * lap * 0.75; g += (246 - g) * lap * 0.75; b += (246 - b) * lap * 0.75; }
+        }
+      }
+    }
+    const o = (j * W + i) * 4;
+    px[o] = r * light;
+    px[o + 1] = g * light;
+    px[o + 2] = b * (light * 0.88 + 0.12);
+    px[o + 3] = 255;
+  }
+  lx.putImageData(id, 0, 0);
+
+  const c = canvasOf(tw * PX, th * PX), x = pencil(c);
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(low as CanvasImageSource, 0, 0, c.width, c.height);
+  low.width = 0;
   x.translate(-tx0 * PX, -ty0 * PX);
+
   // The dice: thrown again from the start for every tile of every coat.
   let s = 1;
   const rnd = (): number => {
@@ -54,11 +276,9 @@ export function paintGround(map: RealmMap, tx0 = 0, ty0 = 0, tw = map.w, th = ma
     s = (Math.imul(tx + 7, 374761393) ^ Math.imul(ty + 13, 668265263) ^ Math.imul(coat + 1, 982451653)) >>> 0;
     rnd();
   };
-  const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? GR.Mountain : ground[ty * w + tx]!);
-  const bio = (tx: number, ty: number): number => biome[Math.max(0, Math.min(h - 1, ty)) * w + Math.max(0, Math.min(w - 1, tx))]!;
-  const dot = (cx: number, cy: number, r: number) => {
+  const dot = (cx: number, cy: number, rr: number, ry = rr) => {
     x.beginPath();
-    x.arc(cx * PX, cy * PX, r * PX, 0, Math.PI * 2);
+    x.ellipse(cx * PX, cy * PX, rr * PX, ry * PX, 0, 0, Math.PI * 2);
     x.fill();
   };
   const x0 = Math.max(0, tx0 - REACH), y0 = Math.max(0, ty0 - REACH), x1 = Math.min(w, tx0 + tw + REACH), y1 = Math.min(h, ty0 + th + REACH);
@@ -71,186 +291,171 @@ export function paintGround(map: RealmMap, tx0 = 0, ty0 = 0, tw = map.w, th = ma
     }
   };
   const jit = (k: number) => (rnd() - 0.5) * k;
-
-  // The land itself: washes of colour laid down a blot at a time, so one kind of country runs softly into the next.
-  // (Each tile's own colour goes down first, or meadow green shows through the snow of a whole region of it.)
-  x.fillStyle = GRASS[0][0];
-  x.fillRect(tx0 * PX, ty0 * PX, c.width, c.height);
-  each((tx, ty, _g, b) => {
-    x.fillStyle = GRASS[b]![0];
-    x.fillRect(tx * PX, ty * PX, PX, PX);
-  });
-  for (let pass = 0; pass < 2; pass++) each((tx, ty, _g, b) => {
-    x.globalAlpha = 0.8;
-    x.fillStyle = GRASS[b]![Math.floor(rnd() * 4)]!;
-    dot(tx + 0.5 + jit(0.7), ty + 0.5 + jit(0.7), 0.6 + rnd() * 0.35);
-  });
-  // Pigment pooling: broad lights and darks, as a wash dries. A blot to every two tiles, and two blots beyond
-  // the piece on every side, so that however the browser smooths them the piece's own are smoothed alike.
-  const bx0 = Math.floor(tx0 / 2) - 2, by0 = Math.floor(ty0 / 2) - 2;
-  const blot = document.createElement('canvas');
-  blot.width = Math.ceil(tw / 2) + 4;
-  blot.height = Math.ceil(th / 2) + 4;
-  const bx = blot.getContext('2d')!;
-  const coat = coats++;
-  for (let yy = 0; yy < blot.height; yy++) for (let xx = 0; xx < blot.width; xx++) {
-    dice(bx0 + xx, by0 + yy, coat);
-    const v = rnd();
-    bx.fillStyle = v < 0.5 ? `rgba(40,60,20,${(0.5 - v) * 0.5})` : `rgba(255,250,220,${(v - 0.5) * 0.5})`;
-    bx.fillRect(xx, yy, 1, 1);
-  }
-  x.globalAlpha = 1;
-  x.imageSmoothingEnabled = true;
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(blot, bx0 * 2 * PX, by0 * 2 * PX, blot.width * 2 * PX, blot.height * 2 * PX);
-
-  // Under the trees, on the scree, at the feet of the mountains.
-  each((tx, ty, g, b) => {
-    if (g !== GR.Forest && g !== GR.Rough && g !== GR.Mountain) return;
-    x.fillStyle = (g === GR.Forest ? UNDER : g === GR.Rough ? SCREE : CRAG)[b]!;
-    x.globalAlpha = g === GR.Forest ? 0.5 : g === GR.Rough ? 0.55 : 0.75;
-    dot(tx + 0.5 + jit(0.3), ty + 0.5 + jit(0.3), 0.72);
-    dot(tx + 0.5 + jit(0.6), ty + 0.5 + jit(0.6), 0.5);
-  });
-  x.globalAlpha = 1;
-
-  // Water: a pale shore, an ink line, the water, and the deeps. Each is a string of beads along the tiles, with a
-  // bead between neighbours so a river that steps corner to corner still runs unbroken.
-  const wet = (tx: number, ty: number) => at(tx, ty) === GR.Water || at(tx, ty) === GR.Bridge;
-  const beads = (r: number, style: (b: number) => string, alpha = 1) => {
-    x.globalAlpha = alpha;
-    each((tx, ty, _g, b) => {
-      if (!wet(tx, ty)) return;
-      x.fillStyle = style(b);
-      dot(tx + 0.5, ty + 0.5, r);
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]] as const) if (wet(tx + dx, ty + dy)) dot(tx + 0.5 + dx / 2, ty + 0.5 + dy / 2, r * (dx !== 0 && dy !== 0 ? 0.86 : 1));
-    });
-    x.globalAlpha = 1;
-  };
-  beads(0.84, (b) => SHORE[b]!, 0.9);
-  beads(0.69, () => '#2f4f66');
-  beads(0.64, () => '#62a3cb');
-  // The deeps: darker pools here and there, well inside the banks, never in rows.
-  each((tx, ty) => {
-    if (at(tx, ty) !== GR.Water) return;
-    let inside = 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (wet(tx + dx, ty + dy)) inside++;
-    x.globalAlpha = 0.32;
-    x.fillStyle = '#3f7aa8';
-    if (inside >= 2) dot(tx + 0.5 + jit(0.5), ty + 0.5 + jit(0.5), 0.28 + rnd() * 0.2);
-    if (inside === 4) dot(tx + 0.5 + jit(0.8), ty + 0.5 + jit(0.8), 0.4 + rnd() * 0.25);
-  });
-  x.globalAlpha = 1;
-  // Light on the water.
-  x.strokeStyle = 'rgba(255,255,255,0.5)';
-  x.lineWidth = 1.4;
   x.lineCap = 'round';
-  each((tx, ty) => {
-    if (at(tx, ty) !== GR.Water) return;
-    for (let i = 0; i < 2; i++) {
-      const cx = (tx + 0.5 + jit(0.7)) * PX, cy = (ty + 0.5 + jit(0.7)) * PX, len = 4 + rnd() * 7;
-      x.beginPath();
-      x.moveTo(cx - len, cy);
-      x.quadraticCurveTo(cx, cy - 2.5, cx + len, cy);
-      x.stroke();
-    }
-  });
-
-  // Roads: trodden earth, a darker edge, a paler crown, and they wander a little. Only those that come near.
   x.lineJoin = 'round';
-  const trace = (road: readonly { x: number; y: number }[]) => {
-    x.beginPath();
-    x.moveTo(road[0]!.x * PX, road[0]!.y * PX);
-    for (let i = 1; i + 1 < road.length; i++) {
-      const p = road[i]!, q = road[i + 1]!;
-      x.quadraticCurveTo(p.x * PX, p.y * PX, ((p.x + q.x) / 2) * PX, ((p.y + q.y) / 2) * PX);
-    }
-    const last = road[road.length - 1]!;
-    x.lineTo(last.x * PX, last.y * PX);
-  };
-  const near = map.roads.filter((_, i) => {
-    const b = boundsOf(map)[i]!;
-    return b[0] < tx0 + tw + 1 && b[2] > tx0 - 1 && b[1] < ty0 + th + 1 && b[3] > ty0 - 1;
-  });
-  for (const [width, colour] of [[0.5, 'rgba(96,74,44,0.32)'], [0.36, '#d9c491'], [0.15, 'rgba(255,246,222,0.45)']] as const) {
-    x.lineWidth = width * PX;
-    x.strokeStyle = colour;
-    for (const road of near) {
-      trace(road);
-      x.stroke();
-    }
-  }
-  x.fillStyle = 'rgba(110,88,56,0.5)';
+
+  // Stones that have worked up out of the roads.
   const grit = coats++;
-  for (const road of near) for (const p of road) {
-    dice(Math.floor(p.x), Math.floor(p.y), grit);
-    for (let i = 0; i < 3; i++) dot(p.x + jit(0.5), p.y + jit(0.3), 0.022);
+  for (const rd of near) for (const p of rd) {
+    const tx = Math.floor(p.x), ty = Math.floor(p.y);
+    if (tx < x0 - 1 || tx > x1 || ty < y0 - 1 || ty > y1) continue;
+    dice(tx, ty, grit);
+    const b = bio(tx, ty);
+    for (let i = 0; i < 9; i++) {
+      const cx = p.x + jit(0.9), cy = p.y + jit(0.9), rr = 0.012 + rnd() * 0.022;
+      if (roadAt(cx, cy) < 0.5) continue;
+      x.fillStyle = 'rgba(60,44,28,0.5)';
+      dot(cx + 0.009, cy + 0.012, rr, rr * 0.7);
+      x.fillStyle = b === BIO.Snow ? '#dfe3e6' : b === BIO.Heath ? '#ddb88a' : '#d3c09a';
+      dot(cx, cy, rr, rr * 0.7);
+    }
   }
 
-  // Bridges: planks across the water, a rail either side, lying the way the road runs. One on the middle tile
-  // of the map is stone.
+  // Bridges, lying the way the road runs: a deck of planks on trestles, a rail either side, all of it over its
+  // own shadow on the water. One on the middle tile of the map is stone.
   each((tx, ty, g) => {
     if (g !== GR.Bridge) return;
     const stone = tx === (w - 1) / 2 && ty === (h - 1) / 2;
-    // The road runs north and south where the water is to east and west of it.
     const upright = at(tx - 1, ty) === GR.Water && at(tx + 1, ty) === GR.Water && at(tx, ty - 1) !== GR.Water && at(tx, ty + 1) !== GR.Water;
     x.save();
     x.translate((tx + 0.5) * PX, (ty + 0.5) * PX);
     if (upright) x.rotate(Math.PI / 2);
-    const l = -0.72 * PX, t = -0.3 * PX, bw = 1.44 * PX, bh = 0.6 * PX;
-    x.fillStyle = 'rgba(30,40,50,0.3)';
-    x.fillRect(l + 2, t + 5, bw, bh);
-    x.fillStyle = stone ? '#bfb8a6' : '#a9794a';
-    x.fillRect(l, t, bw, bh);
-    x.strokeStyle = stone ? 'rgba(80,72,60,0.55)' : 'rgba(70,44,22,0.6)';
-    x.lineWidth = 1;
-    for (let i = 1; i < 9; i++) {
-      x.beginPath();
-      x.moveTo(l + (bw * i) / 9, t);
-      x.lineTo(l + (bw * i) / 9, t + bh);
-      x.stroke();
+    const l = -0.8 * PX, t = -0.3 * PX, bw = 1.6 * PX, bh = 0.6 * PX;
+    x.fillStyle = 'rgba(8,24,40,0.42)';
+    x.fillRect(l + 5, t + 11, bw - 6, bh);
+    const boards = stone ? 8 : 15, cw = bw / boards;
+    for (let i = 0; i < boards; i++) {
+      const k = rnd(), v = 0.86 + k * 0.28, [r, gg, b] = stone ? [172, 166, 150] : [150, 106, 64];
+      x.fillStyle = `rgb(${r! * v},${gg! * v},${b! * v})`;
+      const o = stone ? 0 : (rnd() - 0.5) * 3;
+      x.fillRect(l + i * cw, t + o, cw - 1.2, bh);
+      x.fillStyle = 'rgba(255,240,205,0.22)';
+      x.fillRect(l + i * cw, t + o, 1.6, bh);
+      x.fillStyle = 'rgba(30,18,8,0.4)';
+      x.fillRect(l + (i + 1) * cw - 1.8, t + o, 1.8, bh);
+      if (stone) for (let q = 1; q < 3; q++) x.fillRect(l + i * cw, t + (bh * (q + (i % 2) * 0.4)) / 3, cw - 1.2, 1.2);
     }
-    x.fillStyle = stone ? '#8f8878' : '#6d4526';
-    x.fillRect(l, t - 2, bw, 4);
-    x.fillRect(l, t + bh - 2, bw, 4);
+    for (const sy of [t - 2, t + bh - 4]) {
+      x.fillStyle = 'rgba(20,12,6,0.45)';
+      x.fillRect(l, sy + 5, bw, 3);
+      x.fillStyle = stone ? '#8d8676' : '#5e3c20';
+      x.fillRect(l, sy, bw, 6);
+      x.fillStyle = stone ? '#d8d1bd' : '#9a6c3e';
+      x.fillRect(l, sy, bw, 2.4);
+      for (let i = 0; i < 5; i++) {
+        x.fillStyle = stone ? '#a39b88' : '#6f4826';
+        x.fillRect(l + (bw - 7) * (i / 4), sy - 4, 7, 11);
+        x.fillStyle = stone ? '#e6dfcb' : '#b07f4c';
+        x.fillRect(l + (bw - 7) * (i / 4), sy - 4, 7, 2.5);
+      }
+    }
     x.restore();
   });
 
-  // Small things: tufts and flowers in the meadow, drifts in the snow, dry grass and stones on the heath.
-  x.lineWidth = 1.1;
+  // Small things. Tufts are three blades and a shadow; flowers grow in drifts; the woods have leaves down, the
+  // snow has its ripples, the heath its stones and dry stalks, the water its reeds and lilies.
+  const blades = (cx: number, cy: number, big: number, dark: string, pale: string) => {
+    x.strokeStyle = dark;
+    x.lineWidth = 1.5 * big;
+    const k = 3 + Math.floor(rnd() * 3);
+    for (let i = 0; i < k; i++) {
+      const o = (i - (k - 1) / 2) * 2.6 * big, lean = o * 0.7 + jit(3), up = (7 + rnd() * 6) * big;
+      x.strokeStyle = i % 2 ? pale : dark;
+      x.beginPath();
+      x.moveTo(cx + o, cy);
+      x.quadraticCurveTo(cx + o, cy - up * 0.6, cx + o + lean, cy - up);
+      x.stroke();
+    }
+  };
+  const trodden = (cx: number, cy: number): boolean => road !== null && roadAt(cx, cy) > 0.42;
   each((tx, ty, g, b) => {
-    if (g !== GR.Open && g !== GR.Forest) return;
-    const n = g === GR.Forest ? 1 : 3;
-    for (let i = 0; i < n; i++) {
-      if (rnd() > 0.3) continue;
-      const cx = (tx + rnd()) * PX, cy = (ty + rnd()) * PX;
+    if (g !== GR.Open && g !== GR.Forest && g !== GR.Rough) return;
+    const drift = smooth(tx * 9 + 60, ty * 9 + 14), many = g === GR.Forest ? 3 : 5;
+    for (let i = 0; i < many; i++) {
+      if (rnd() > 0.62) continue;
+      const cx = (tx + rnd()) * PX, cy = (ty + rnd()) * PX, big = 0.6 + rnd() * 0.55;
+      if (trodden(cx / PX, cy / PX)) continue;
       if (b === BIO.Snow) {
-        x.strokeStyle = 'rgba(140,165,190,0.55)';
+        x.strokeStyle = rnd() < 0.5 ? 'rgba(120,150,190,0.32)' : 'rgba(255,255,255,0.75)';
+        x.lineWidth = 1.6;
         x.beginPath();
-        x.moveTo(cx - 6, cy);
-        x.quadraticCurveTo(cx, cy - 3.5, cx + 7, cy + 0.5);
+        x.moveTo(cx - 13 * big, cy);
+        x.quadraticCurveTo(cx, cy - 6 * big, cx + 15 * big, cy + 1);
         x.stroke();
+        if (rnd() < 0.14) blades(cx, cy, big * 0.8, '#7f7a62', '#a8a282');
         continue;
       }
-      x.strokeStyle = b === BIO.Heath ? 'rgba(128,100,44,0.6)' : 'rgba(62,104,40,0.55)';
-      x.beginPath();
-      const big = 0.6 + rnd() * 0.7;
-      for (const dx of rnd() < 0.5 ? [-2.5, 0, 2.5] : [-1.5, 1.5]) {
-        x.moveTo(cx + dx * big, cy);
-        x.lineTo(cx + dx * 1.7 * big, cy - (4.5 + rnd() * 2) * big);
+      if (b === BIO.Heath) blades(cx, cy, big, 'rgba(118,84,34,0.8)', 'rgba(226,196,116,0.85)');
+      else blades(cx, cy, big, g === GR.Forest ? 'rgba(34,62,28,0.85)' : 'rgba(62,96,42,0.8)', g === GR.Forest ? 'rgba(78,112,48,0.8)' : 'rgba(164,182,96,0.8)');
+    }
+    if (g === GR.Forest && b !== BIO.Snow) for (let i = 0; i < 6; i++) {
+      x.fillStyle = b === BIO.Heath ? ['#c06a2a', '#8f4320', '#d99a3c'][i % 3]! : ['#7d8a3c', '#4c5a28', '#9c7a3a'][i % 3]!;
+      dot(tx + rnd(), ty + rnd(), 0.022, 0.014);
+    }
+    if (g === GR.Rough || (b === BIO.Heath && rnd() < 0.3)) for (let i = 0; i < 4; i++) {
+      const cx = tx + rnd(), cy = ty + rnd(), rr = 0.025 + rnd() * 0.05;
+      x.fillStyle = 'rgba(40,30,24,0.35)';
+      dot(cx + 0.015, cy + 0.02, rr, rr * 0.6);
+      x.fillStyle = b === BIO.Snow ? '#8d98a4' : b === BIO.Heath ? '#a87d56' : '#8b8576';
+      dot(cx, cy, rr, rr * 0.66);
+      x.fillStyle = b === BIO.Snow ? '#e4ebf1' : b === BIO.Heath ? '#dcb488' : '#bfb9a8';
+      dot(cx - rr * 0.25, cy - rr * 0.22, rr * 0.55, rr * 0.3);
+    }
+    if (g === GR.Open && b === BIO.Meadow && drift > 0.22) {
+      // A drift of flowers, all of one kind.
+      const kind = Math.floor((smooth(tx * 3 + 9, ty * 3 + 80) + 1) * 2.5) % 4, C2 = [['#fffdf2', '#f3c93c'], ['#f7d64a', '#c98a1e'], ['#e88aa8', '#fff0c8'], ['#8f9ff0', '#f6e27a']][kind]!;
+      const many2 = Math.floor((drift - 0.18) * 22 * rnd());
+      for (let i = 0; i < many2; i++) {
+        const cx = tx + rnd(), cy = ty + rnd();
+        x.fillStyle = 'rgba(30,60,24,0.4)';
+        dot(cx + 0.01, cy + 0.03, 0.03, 0.016);
+        x.fillStyle = C2[0]!;
+        for (let k = 0; k < 4; k++) dot(cx + Math.cos(k * 1.57 + 0.6) * 0.022, cy + Math.sin(k * 1.57 + 0.6) * 0.017, 0.017, 0.013);
+        x.fillStyle = C2[1]!;
+        dot(cx, cy, 0.011, 0.009);
       }
+    }
+  });
+  each((tx, ty, g, b) => {
+    // Reeds at the water's edge, lilies in the still of it.
+    if (g === GR.Water) {
+      let inside = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (at(tx + dx, ty + dy) === GR.Water || at(tx + dx, ty + dy) === GR.Bridge) inside++;
+      if (b === BIO.Meadow && inside < 4 && rnd() < 0.2) for (let i = 0; i < 3; i++) {
+        const cx = tx + 0.3 + rnd() * 0.4, cy = ty + 0.35 + rnd() * 0.4;
+        x.fillStyle = 'rgba(8,40,40,0.35)';
+        dot(cx + 0.01, cy + 0.02, 0.06, 0.036);
+        x.fillStyle = '#5f9a52';
+        dot(cx, cy, 0.058, 0.034);
+        x.fillStyle = '#8cc26a';
+        dot(cx - 0.012, cy - 0.008, 0.034, 0.018);
+        if (i === 0) { x.fillStyle = '#fbe9f2'; dot(cx + 0.01, cy - 0.015, 0.022, 0.017); }
+      }
+      return;
+    }
+    if (g !== GR.Open || b === BIO.Snow || at(tx, ty - 1) !== GR.Water || rnd() < 0.35) return;
+    for (let i = 0; i < 5; i++) {
+      const cx = (tx + 0.1 + rnd() * 0.8) * PX, cy = (ty - 0.02 + rnd() * 0.1) * PX, up = 13 + rnd() * 11, lean = jit(7);
+      x.strokeStyle = i % 2 ? '#7f9a44' : '#4f7034';
+      x.lineWidth = 1.8;
+      x.beginPath();
+      x.moveTo(cx, cy);
+      x.quadraticCurveTo(cx, cy - up * 0.6, cx + lean, cy - up);
       x.stroke();
-      if (b === BIO.Meadow && rnd() < 0.22) {
-        x.fillStyle = ['#fff7df', '#f6d55c', '#f2a3b3', '#ffffff'][Math.floor(rnd() * 4)]!;
-        for (let k = 0; k < 4; k++) dot(cx / PX + jit(0.35), cy / PX + jit(0.3), 0.028);
+      if (i % 2 === 0) {
+        x.strokeStyle = '#6b4526';
+        x.lineWidth = 3.4;
+        x.beginPath();
+        x.moveTo(cx + lean, cy - up);
+        x.lineTo(cx + lean * 1.1, cy - up - 5);
+        x.stroke();
       }
     }
   });
 
-  // The grain of the paper over it all: a sheet of fine specks, laid as a pattern from the map's own corner, so
-  // it runs on from one piece to the next. (It was thrown a pixel at a time, the whole picture read out and put
-  // back: a fifth of the cost of a piece here, and more where the picture lives on a graphics chip.)
-  x.fillStyle = x.createPattern(grain(), 'repeat')!;
+  // The tooth of the paint over it all: fine specks, laid as a pattern from the map's own corner, so it runs on
+  // from one piece to the next.
+  x.fillStyle = x.createPattern(grain() as CanvasImageSource, 'repeat')!;
   x.fillRect(tx0 * PX, ty0 * PX, c.width, c.height);
   // And the piece is finished now, as a picture: one pixel read back makes the browser do all of the above once.
   // (A browser without a graphics chip may otherwise keep a piece as the list of its several thousand strokes
@@ -260,26 +465,24 @@ export function paintGround(map: RealmMap, tx0 = 0, ty0 = 0, tw = map.w, th = ma
   return c;
 }
 
-/** Paper grain: a square of specks, a little darker or a little lighter than what they lie on. Made once. */
-let GRAIN: HTMLCanvasElement | null = null;
-function grain(): HTMLCanvasElement {
+/** A square of specks, a little darker or a little lighter than what they lie on. Made once. */
+let GRAIN: Sheet | null = null;
+function grain(): Sheet {
   if (GRAIN) return GRAIN;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d')!, id = x.createImageData(256, 256), px = id.data, rnd = seeded(4242);
+  const c = canvasOf(256, 256), x = pencil(c), id = x.createImageData(256, 256), px = id.data, rnd = seeded(4242);
   for (let i = 0; i < px.length; i += 4) {
     const v = rnd() * 2 - 1, light = v > 0;
     px[i] = px[i + 1] = light ? 255 : 0;
-    px[i + 2] = light ? 245 : 0;
-    px[i + 3] = Math.round(Math.abs(v) * (light ? 17 : 13));
+    px[i + 2] = light ? 236 : 10;
+    px[i + 3] = Math.round(Math.abs(v) * (light ? 16 : 20));
   }
   x.putImageData(id, 0, 0);
   return (GRAIN = c);
 }
 
 /** The corners of the box each road of a map lies in, worked out once: [left, top, right, bottom], in tiles. */
-const BOUNDS = new WeakMap<RealmMap, [number, number, number, number][]>();
-function boundsOf(map: RealmMap): [number, number, number, number][] {
+const BOUNDS = new WeakMap<Land, [number, number, number, number][]>();
+function boundsOf(map: Land): [number, number, number, number][] {
   let b = BOUNDS.get(map);
   if (!b) {
     b = map.roads.map((road) => {
@@ -292,20 +495,41 @@ function boundsOf(map: RealmMap): [number, number, number, number][] {
   return b;
 }
 
-/** The colour a piece of ground is, more or less, for the moment before it has been painted. */
-export function groundTint(map: RealmMap, tx: number, ty: number): string {
-  return GRASS[map.biome[Math.max(0, Math.min(map.h - 1, ty)) * map.w + Math.max(0, Math.min(map.w - 1, tx))]!]![0];
+/** The whole of a map's ground a dot to a tile, stretched soft: what a piece is until it has been painted. */
+function sketch(map: Land): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = map.w;
+  c.height = map.h;
+  const x = c.getContext('2d')!, id = x.createImageData(map.w, map.h);
+  for (let i = 0; i < map.w * map.h; i++) {
+    const g = map.ground[i]!, b = map.biome[i]!, [r, gg, bb] = g === GR.Water ? [58, 118, 146] : g === GR.Road || g === GR.Bridge ? EARTH[b]! : g === GR.Forest ? FLOOR[b]! : g === GR.Mountain ? CRAG[b]! : LAND[b]![1];
+    id.data.set([r!, gg!, bb!, 255], i * 4);
+  }
+  x.putImageData(id, 0, 0);
+  return c;
 }
 
+/** What the page asks of the worker that paints for it (`ground.worker.ts`), and what it gets back. */
+export type GroundJob = { land: Land } | { cx: number; cy: number };
+export interface GroundDone { cx: number; cy: number; img: ImageBitmap }
+
+interface Piece { img: CanvasImageSource; used: number; born: number }
+
 /**
- * The ground of a map as the screen keeps it: pieces painted as they come into view, one to a frame, and
- * the ones longest out of sight let go when there are more than a phone has room for.
+ * The ground of a map as the screen keeps it: pieces painted as they come into view, and the ones longest out of
+ * sight let go when there are more than a phone has room for. The painting is a worker's, so that sliding the
+ * map never waits for it: until a piece comes back its place is a soft sketch of itself, and then it fades in.
+ * (Where there is no such worker the page paints them itself, one to a frame.)
  */
 export class GroundSheet {
-  private readonly pieces = new Map<number, { c: HTMLCanvasElement; used: number }>();
+  private readonly pieces = new Map<number, Piece>();
   private readonly cols: number;
   private readonly rows: number;
+  private readonly soft: HTMLCanvasElement;
   private frame = 0;
+  private hands: Worker[] = [];
+  /** What has been asked for and has not come back. */
+  private readonly asked = new Set<number>();
   /** Whether the last frame had a piece in view that is not painted yet: the screen should be drawn again. */
   wanting = false;
   /** How many pieces are kept just now. */
@@ -313,78 +537,114 @@ export class GroundSheet {
     return this.pieces.size;
   }
 
-  constructor(private readonly map: RealmMap) {
+  constructor(private readonly map: Land) {
     this.cols = Math.ceil(map.w / CHUNK);
     this.rows = Math.ceil(map.h / CHUNK);
+    this.soft = sketch(map);
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return;
+    try {
+      if (!new OffscreenCanvas(1, 1).getContext('2d')) return;
+      const land: Land = { w: map.w, h: map.h, ground: map.ground, biome: map.biome, roads: map.roads };
+      for (let i = 0; i < ((navigator.hardwareConcurrency || 2) > 4 ? 2 : 1); i++) {
+        const hand = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' });
+        hand.onmessage = (e: MessageEvent<GroundDone>) => {
+          const k = e.data.cy * this.cols + e.data.cx;
+          this.asked.delete(k);
+          this.pieces.set(k, { img: e.data.img, used: this.frame, born: performance.now() });
+        };
+        // A worker that cannot run leaves the painting to the page.
+        hand.onerror = () => { this.stop(); };
+        hand.postMessage({ land } satisfies GroundJob);
+        this.hands.push(hand);
+      }
+    } catch {
+      this.stop();
+    }
   }
 
-  private piece(cx: number, cy: number): HTMLCanvasElement {
+  /** Lets the worker go. What has been painted stays. */
+  stop(): void {
+    for (const h of this.hands) h.terminate();
+    this.hands = [];
+    this.asked.clear();
+  }
+
+  private piece(cx: number, cy: number, now: number): void {
+    const k = cy * this.cols + cx;
+    if (this.hands.length > 0) {
+      // No more than a few at a time are asked for, so that what is wanted now is never behind what was wanted then.
+      if (this.asked.has(k) || this.asked.size >= this.hands.length * 2) return;
+      this.hands[this.asked.size % this.hands.length]!.postMessage({ cx, cy } satisfies GroundJob);
+      this.asked.add(k);
+      return;
+    }
     const c = paintGround(this.map, cx * CHUNK, cy * CHUNK, Math.min(CHUNK, this.map.w - cx * CHUNK), Math.min(CHUNK, this.map.h - cy * CHUNK));
-    this.pieces.set(cy * this.cols + cx, { c, used: this.frame });
-    return c;
+    this.pieces.set(k, { img: c as CanvasImageSource, used: this.frame, born: now });
   }
 
   /**
    * Draws what of the ground is in view: the map's corner is at (`ox`, `oy`) on a screen `vw` by `vh`, a tile is
    * `z` across, and `dpr` is the device's pixels to one of the screen's (pieces are laid edge to edge on whole
-   * device pixels, or a hair of parchment shows between them). `most` is how many pieces may be painted this
-   * frame; the first frame paints all it needs.
+   * device pixels, or a hair of what is under them shows between).
    */
-  draw(x: CanvasRenderingContext2D, ox: number, oy: number, z: number, vw: number, vh: number, dpr: number, most = 1): void {
-    const first = this.frame++ === 0;
+  draw(x: CanvasRenderingContext2D, ox: number, oy: number, z: number, vw: number, vh: number, dpr: number): void {
+    this.frame++;
+    const now = performance.now();
     const c0 = Math.max(0, Math.floor(-ox / z / CHUNK)), c1 = Math.min(this.cols - 1, Math.floor((vw - ox) / z / CHUNK));
     const r0 = Math.max(0, Math.floor(-oy / z / CHUNK)), r1 = Math.min(this.rows - 1, Math.floor((vh - oy) / z / CHUNK));
     const px = (v: number): number => Math.round(v * dpr) / dpr;
-    let painted = 0;
-    this.wanting = false;
+    const want: [number, number, number][] = [], fading: [Piece, number, number, number, number, number][] = [];
+    const mx = (c0 + c1) / 2, my = (r0 + r1) / 2;
+    let sketched = false;
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
-      const tw = Math.min(CHUNK, this.map.w - cx * CHUNK), th = Math.min(CHUNK, this.map.h - cy * CHUNK);
-      const l = px(ox + cx * CHUNK * z), t = px(oy + cy * CHUNK * z), r = px(ox + (cx * CHUNK + tw) * z), b = px(oy + (cy * CHUNK + th) * z);
       const had = this.pieces.get(cy * this.cols + cx);
-      if (had) had.used = this.frame;
-      else if (!first && painted >= most) {
-        // Not yet: its colour, more or less, and the picture next frame.
-        this.wanting = true;
-        x.fillStyle = groundTint(this.map, cx * CHUNK + (tw >> 1), cy * CHUNK + (th >> 1));
-        x.fillRect(l, t, r - l, b - t);
-        continue;
+      if (!had) want.push([cx, cy, Math.hypot(cx - mx, cy - my)]);
+      const age = had ? Math.min(1, (now - had.born) / 220) : 0;
+      if (age < 1 && !sketched) {
+        sketched = true;
+        x.imageSmoothingEnabled = true;
+        x.drawImage(this.soft, ox, oy, this.map.w * z, this.map.h * z);
       }
-      const c = had?.c ?? (painted++, this.piece(cx, cy));
-      x.drawImage(c, l, t, r - l, b - t);
     }
-    // With a frame to spare, one of the pieces just out of view, so that sliding the map finds them ready.
-    if (painted === 0 && !this.wanting) {
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+      const had = this.pieces.get(cy * this.cols + cx);
+      if (!had) continue;
+      const tw = Math.min(CHUNK, this.map.w - cx * CHUNK), th = Math.min(CHUNK, this.map.h - cy * CHUNK);
+      const l = px(ox + cx * CHUNK * z), t = px(oy + cy * CHUNK * z), r = px(ox + (cx * CHUNK + tw) * z), b = px(oy + (cy * CHUNK + th) * z), age = Math.min(1, (now - had.born) / 220);
+      had.used = this.frame;
+      if (age < 1) fading.push([had, l, t, r - l, b - t, age]);
+      else x.drawImage(had.img, l, t, r - l, b - t);
+    }
+    for (const [p, l, t, w, h, age] of fading) {
+      x.globalAlpha = age;
+      x.drawImage(p.img, l, t, w, h);
+    }
+    x.globalAlpha = 1;
+    this.wanting = want.length > 0;
+    // What is in view first, from the middle of the screen out; then the ring about it, so that sliding the map
+    // finds it ready.
+    want.sort((a, b) => a[2] - b[2]);
+    if (this.hands.length > 0) for (const [cx, cy] of want) this.piece(cx, cy, now);
+    else if (want.length > 0) this.piece(want[0]![0], want[0]![1], now);
+    if (want.length === 0) {
       ring: for (let cy = Math.max(0, r0 - 1); cy <= Math.min(this.rows - 1, r1 + 1); cy++) for (let cx = Math.max(0, c0 - 1); cx <= Math.min(this.cols - 1, c1 + 1); cx++) {
         const had = this.pieces.get(cy * this.cols + cx);
         if (had) had.used = this.frame;
-        else if (this.frame % 4 === 0) {
-          this.piece(cx, cy);
+        else if (this.hands.length > 0) this.piece(cx, cy, now);
+        else if (this.frame % 6 === 0) {
+          this.piece(cx, cy, now);
           break ring;
         }
       }
     }
     // Room for what is in view, the ring round it, and a few more.
-    const room = Math.max(24, (c1 - c0 + 3) * (r1 - r0 + 3) + 6);
+    const room = Math.max(48, (c1 - c0 + 3) * (r1 - r0 + 3) + 10);
     while (this.pieces.size > room) {
       let old = -1, age = this.frame;
       for (const [k, p] of this.pieces) if (p.used < age) [old, age] = [k, p.used];
       if (old < 0) break;
+      (this.pieces.get(old)!.img as Partial<ImageBitmap>).close?.();
       this.pieces.delete(old);
     }
   }
-}
-
-/** A small square of parchment to tile over country nobody has seen. */
-export function parchment(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d')!;
-  const rnd = seeded(99);
-  x.fillStyle = PARCHMENT;
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) {
-    x.fillStyle = rnd() < 0.5 ? `rgba(120,96,60,${0.03 + rnd() * 0.05})` : `rgba(255,250,235,${0.04 + rnd() * 0.06})`;
-    x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
-  }
-  return c;
 }

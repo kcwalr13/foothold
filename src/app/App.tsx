@@ -5,8 +5,10 @@ import { sfx } from './sound';
 import type { Faction } from '../sim/types';
 import { PLAYABLE, people, rivalOf } from '../realm/data';
 import { COUNTRIES } from '../realm/gen';
-import { RealmScreen } from './realm/Realm';
+import { RealmScreen, portrait } from './realm/Realm';
+import { dress } from './realm/icons';
 import { clearRealm, loadRealm, wake, type SavedRealm } from './realm/save';
+import { TitleArt } from './title';
 
 declare const __BUILD__: { commit: string; date: string };
 
@@ -72,17 +74,19 @@ function Menu({ onNew, onLook, saved, onResume, note }: {
     keep(PEOPLE_KEY, f);
   };
   const update = updateReady.value;
+  dress();
   const country = LANDS.find((l) => l.key === land) ?? LANDS[0]!;
   return (
-    <div class="menu realm-menu">
-      <div class={`card ${setup ? 'setup' : ''}`}>
+    <div class={`menu realm-menu ${setup || help ? 'busy' : ''}`}>
+      <TitleArt />
+      <div class={`card ${setup ? 'setup' : help ? 'help' : ''}`} key={setup ? 'setup' : help ? 'help' : 'title'}>
         <h1>FOOTHOLD</h1>
-        {!setup && <p class="tag">A town at the edge of a realm, and a rival somewhere across it. Decide in the morning, with no clock running; then watch the day play out.</p>}
+        {!setup && !help && <p class="tag">A town at the edge of a realm, and a rival somewhere across it. Decide in the morning, with no clock running; then watch the day play out.</p>}
         {setup ? (
           <>
             <div class="levels peoples" role="group" aria-label="Your people">
               {PLAYABLE.map((f) => (
-                <button key={f} class={`chip ${mine === f ? 'on' : ''}`} aria-pressed={mine === f} aria-label={`Play ${people(f).name}`} onClick={() => choose(f)}>{cap(people(f).name)}</button>
+                <button key={f} class={`chip folk ${mine === f ? 'on' : ''}`} aria-pressed={mine === f} aria-label={`Play ${people(f).name}`} onClick={() => choose(f)}><img src={portrait(people(f).hero, 0, 0)} alt="" />{cap(people(f).name)}</button>
               ))}
             </div>
             <p class="lvlnote">{people(mine).says}.</p>

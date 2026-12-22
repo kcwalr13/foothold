@@ -1,5 +1,6 @@
-// Renders the home-screen icons from one SVG design. Run: CHROME=/path/to/chrome node scripts/app-icons.mjs
-import { chromium } from 'playwright-core';
+// Paints the home-screen icons with the game's own painters: your castle on its hill at the end of a day.
+// Run, with the dev server up:  npx vite --port 5199 &  CHROME=/path/to/chrome node scripts/app-icons.mjs
+import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,49 +9,44 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public/icons');
 mkdirSync(out, { recursive: true });
 
-/**
- * A keep with blue roofs on a green hill, under a morning sun, on the parchment the map is drawn on: the town
- * at the edge of the Realm. `k` shrinks it about the middle for maskable icons.
- */
-function design(k = 1) {
-  const INK = '#3a2a1c', STONE = '#ece3cf', SHADE = '#cfc3a6', ROOF = '#3f6fd1', ROOF2 = '#2c52a3';
-  const tower = (x, w, top, base) => `
-    <rect x="${x}" y="${top}" width="${w}" height="${base - top}" fill="${STONE}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
-    <rect x="${x + w * 0.62}" y="${top + 5}" width="${w * 0.38 - 5}" height="${base - top - 10}" fill="${SHADE}"/>
-    <path d="M${x - 14} ${top + 4} L${x + w / 2} ${top - w * 1.05} L${x + w + 14} ${top + 4} Z" fill="${ROOF}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
-    <path d="M${x + w / 2} ${top - w * 1.05 + 14} L${x + w + 2} ${top - 2} L${x + w * 0.6} ${top - 2} Z" fill="${ROOF2}"/>
-    <rect x="${x + w / 2 - 7}" y="${top + 26}" width="14" height="30" rx="7" fill="${INK}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#f1e4c0"/>
-  <rect width="512" height="512" fill="url(#sky)"/>
-  <defs><radialGradient id="sky" cx="0.72" cy="0.2" r="0.9"><stop offset="0" stop-color="#fff3cf"/><stop offset="1" stop-color="#e6d3a2"/></radialGradient></defs>
-  <g transform="translate(256 256) scale(${k}) translate(-256 -256)">
-    <circle cx="384" cy="118" r="62" fill="#ffe9a0"/>
-    <circle cx="384" cy="118" r="42" fill="#f5c63c" stroke="${INK}" stroke-width="8"/>
-    <path d="M-40 470 Q 120 330 256 372 T 560 420 L560 560 L-40 560 Z" fill="#8cbf63" stroke="${INK}" stroke-width="9"/>
-    <path d="M30 520 Q 190 430 300 470 T 520 470" fill="none" stroke="#e8d5a0" stroke-width="20" stroke-linecap="round"/>
-    <rect x="150" y="318" width="212" height="92" fill="${STONE}" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
-    <path d="M150 318 h28 v-20 h26 v20 h26 v-20 h26 v20 h0 M256 318 h26 v-20 h26 v20 h26 v-20 h28 v20" fill="none" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/>
-    <path d="M232 410 v-42 a24 24 0 0 1 48 0 v42 Z" fill="#6b4226" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
-    ${tower(112, 76, 262, 410)}
-    ${tower(324, 76, 262, 410)}
-    ${tower(210, 92, 206, 330)}
-    <path d="M256 110 v-74" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
-    <path d="M260 40 q 34 -12 62 4 q -28 14 -62 30 Z" fill="${ROOF}" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
-  </g>
-</svg>`;
-}
-
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
 const page = await browser.newPage();
-async function render(svg, size, file) {
-  await page.setViewportSize({ width: size, height: size });
-  await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
-  writeFileSync(join(out, file), await page.screenshot({ type: 'png' }));
+await page.goto('http://localhost:5199/');
+/** `k` draws the castle in about the middle, for an icon that a phone cuts to its own shape. */
+async function render(size, k, file) {
+  const url = await page.evaluate(async ([size, k]) => {
+    const art = await import('/src/app/realm/art.ts'), { ToyBox } = await import('/src/app/toys.ts'), { halo } = await import('/src/app/realm/marks.ts'), { paintPeak } = await import('/src/app/realm/scenery.ts');
+    const S = 512, c = document.createElement('canvas'), x = c.getContext('2d'), box = new ToyBox();
+    c.width = c.height = S;
+    const g = x.createLinearGradient(0, 0, 0, S * 0.72);
+    for (const [t, v] of [[0, '#1b2150'], [0.35, '#5a3f78'], [0.65, '#c9604f'], [0.88, '#f6b158'], [1, '#ffe2a0']]) g.addColorStop(t, v);
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    const light = (px, py, R, rgb, a) => { x.globalCompositeOperation = 'lighter'; x.globalAlpha = a; x.drawImage(halo(rgb), px - R, py - R, R * 2, R * 2); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; };
+    light(S * 0.5, S * 0.52, S * 0.62, '255,190,100', 0.95); light(S * 0.5, S * 0.52, S * 0.3, '255,240,190', 0.9);
+    const stand = (half, u, paint, how, px, py, wash) => {
+      const img = box.picture(Math.round(half * 2 * u), half, paint, art.INK, how, Math.max(1, u * 0.018)), l = document.createElement('canvas');
+      l.width = img.width; l.height = img.height; const y = l.getContext('2d'); y.drawImage(img, 0, 0);
+      if (wash) { y.globalCompositeOperation = 'source-atop'; y.fillStyle = wash; y.fillRect(0, 0, l.width, l.height); }
+      x.drawImage(l, px - l.width / 2, py - l.height / 2);
+    };
+    for (const [px, u, v] of [[40, 92, 0], [165, 74, 2], [360, 78, 1], [478, 96, 3]]) stand(2.95, u, (p) => paintPeak(p, v, 0), 'bare', px, S * 0.72, 'rgba(150, 78, 96, 0.55)');
+    x.fillStyle = '#33401f'; x.beginPath(); x.moveTo(-10, S * 0.75); x.quadraticCurveTo(S / 2, S * 0.65, S + 10, S * 0.75); x.lineTo(S + 10, S + 10); x.lineTo(-10, S + 10); x.fill();
+    const h = x.createLinearGradient(0, S * 0.7, 0, S); h.addColorStop(0, 'rgba(255,180,90,0.25)'); h.addColorStop(0.5, 'rgba(0,0,0,0)'); h.addColorStop(1, 'rgba(6,6,10,0.72)'); x.fillStyle = h; x.beginPath(); x.moveTo(-10, S * 0.75); x.quadraticCurveTo(S / 2, S * 0.65, S + 10, S * 0.75); x.lineTo(S + 10, S + 10); x.lineTo(-10, S + 10); x.fill();
+    // The walls and the keep, without the houses about them: at the size of a thumbnail they are only crumbs.
+    const u = 118 * k, cx = S / 2, cy = S * (0.5 + 0.3 * k);
+    stand(2.9, u, (p) => art.paintTown(p, art.BANNERS[0], 1, 0, 0), 'cut', cx, cy);
+    for (const [wx, wy] of art.TOWN_LOOKS[0].windows) { light(cx + wx * u, cy + wy * u, u * 0.36, '255,180,80', 1); light(cx + wx * u, cy + wy * u, u * 0.12, '255,244,200', 1); }
+    for (const [wx, wy] of art.TOWN_LOOKS[0].fires) light(cx + wx * u, cy + wy * u, u * 0.5, '255,140,50', 0.8);
+    const v = x.createRadialGradient(S / 2, S / 2, S * 0.34, S / 2, S / 2, S * 0.76); v.addColorStop(0, 'rgba(10,4,16,0)'); v.addColorStop(1, 'rgba(10,4,16,0.7)'); x.fillStyle = v; x.fillRect(0, 0, S, S);
+    const o = document.createElement('canvas'); o.width = o.height = size;
+    const q = o.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, size, size);
+    return o.toDataURL('image/png');
+  }, [size, k]);
+  writeFileSync(join(out, file), Buffer.from(url.split(',')[1], 'base64'));
 }
-await render(design(), 192, 'icon-192.png');
-await render(design(), 512, 'icon-512.png');
-await render(design(0.72), 512, 'icon-maskable-512.png');
-await render(design(), 180, 'apple-touch-icon.png');
+await render(192, 1, 'icon-192.png');
+await render(512, 1, 'icon-512.png');
+await render(512, 0.74, 'icon-maskable-512.png');
+await render(180, 1, 'apple-touch-icon.png');
 await browser.close();
 console.log('icons written to public/icons');

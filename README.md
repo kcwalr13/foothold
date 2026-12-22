@@ -39,7 +39,12 @@ it a much bigger and longer game, has begun with the country):
   and its company down in a town of yours at once.
 - **Battles of any size**: past seventy-two a side, the field holds figures that each stand for several
   soldiers and lose them one at a time.
-- **Greywater Vale**, the small country, drawn by hand and entirely in code: meadow, snow in the north and heath in the south, a river with
+- **A painted world**, made entirely in code: castles laid stone by stone, light that comes up in the morning
+  and goes down with windows and fires burning, cloud shadows and birds, water that glints, an old map with a
+  burnt edge over everything nobody has seen, heroes with painted portraits, and battles with sparks, fire and
+  smoke. There are no picture files; three typefaces (Cinzel, Cinzel Decorative and Alegreya Sans, all under the
+  SIL Open Font License) are bundled.
+- **Greywater Vale**, the small country, drawn by hand: meadow, snow in the north and heath in the south, a river with
   three bridges that wild things hold, mines to flag, chests, a lookout, and parchment over everything nobody
   has seen. The light and the shadows go round with the day.
 - **Three peoples**, chosen before a realm begins; your rival is of another. **The Castle**: steel in ranks,

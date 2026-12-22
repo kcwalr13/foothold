@@ -1160,20 +1160,21 @@ test('a huge country: the ground is painted a piece at a time as it comes into v
     const v = (window as Any).__realmView.sheet;
     return { wanting: v.wanting as boolean, kept: v.kept as number };
   });
-  // What is in view is painted on the first frame, and no more than that and a ring about it is ever kept.
-  await p.waitForTimeout(300);
-  expect((await sheet()).wanting).toBe(false);
+  // What is in view is painted soon after the first frame (away from the page, by a worker), and no more than that
+  // and a ring about it is ever kept.
+  await p.waitForFunction(() => { const v = (window as Any).__realmView.sheet; return v.kept > 0 && v.wanting === false; }, undefined, { timeout: 8000 });
   // From corner to corner and back, as far out as the screen goes: every piece comes when it is looked at,
   // within a few frames, and the pieces longest out of sight are let go.
   let most = 0;
   for (const [x, y] of [[10, 10], [120, 120], [64, 64], [120, 8], [8, 120], [64, 30], [30, 64]]) {
     await ask(p, `(m) => { m.cam.zoom = 18; m.centreOn(${x}, ${y}); }`);
-    await p.waitForFunction(() => (window as Any).__realmView.sheet.wanting === false, undefined, { timeout: 5000 });
+    await p.waitForTimeout(80);
+    await p.waitForFunction(() => (window as Any).__realmView.sheet.wanting === false, undefined, { timeout: 12000 });
     most = Math.max(most, (await sheet()).kept);
   }
-  // (A huge country is 81 pieces. A phone at its furthest out sees twelve of them.)
-  expect(most).toBeGreaterThan(5);
-  expect(most).toBeLessThan(70);
+  // (A huge country is 289 pieces. A phone at its furthest out sees about thirty of them.)
+  expect(most).toBeGreaterThan(12);
+  expect(most).toBeLessThan(110);
   await info.attach('huge', { body: await p.screenshot(), contentType: 'image/png' });
   expect(errors).toEqual([]);
   await noSmallButtons(p);

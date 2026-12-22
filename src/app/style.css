@@ -1,9 +1,22 @@
+/* The look of everything that is not painted: walnut and leather in gilt frames, engraved names, pale ink.
+   `--grain` and the `--i-` pictures are handed over by the game as it starts (realm/icons.ts: `dress`). */
 :root {
-  --card: #f3e8cd;
-  --card-2: #e2d1a8;
-  --edge: #3a2a1c;
-  --ink: #3a2a1c;
-  --gold: #f2c744;
+  --pale: #f3e6c6;
+  --soft: #cdb892;
+  --gold: #f2cf7c;
+  --dark: #170e09;
+  --bad: #ff8a72;
+  --good: #a6df7e;
+  --grain: linear-gradient(transparent, transparent);
+  --walnut: linear-gradient(180deg, #3d291c 0%, #281910 46%, #1b100a 100%);
+  --well: rgba(8, 4, 2, 0.42);
+  --gilt: linear-gradient(180deg, #f6db98 0%, #b98436 34%, #6f4817 62%, #cf9d46 100%);
+  --bronze: linear-gradient(180deg, #a5793a 0%, #5e3f18 60%, #8a6229 100%);
+  --button: linear-gradient(180deg, #66472d 0%, #432c1b 52%, #2f1d11 100%);
+  --bright: linear-gradient(180deg, #fff0bd 0%, #f3c659 40%, #d5942d 62%, #a9691c 100%);
+  --text: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --name: Cinzel, Georgia, 'Times New Roman', serif;
+  --frame: 0 0 0 1px #0c0603, inset 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(236, 190, 100, 0.15), inset 0 2px 18px rgba(255, 214, 140, 0.07), 0 12px 30px rgba(0, 0, 0, 0.55);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -12,9 +25,10 @@ html, body, #app {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #2c2418;
-  color: var(--ink);
-  font: 600 13px/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #120b08;
+  color: var(--pale);
+  font: 700 14px/1.2 var(--text);
+  font-variant-numeric: lining-nums;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -22,68 +36,95 @@ html, body, #app {
   overscroll-behavior: none;
 }
 
+/* Every button is a plate of dark leather in a gilt edge; the one a screen is about is gold (`.begin`, `.r-go`, `.r-next`, `.r-build`). */
 button {
   font: inherit;
-  color: inherit;
-  border: 1.5px solid var(--edge);
-  border-radius: 10px;
-  background: linear-gradient(var(--card), var(--card-2));
-  box-shadow: 0 2px 0 rgba(58, 42, 28, 0.55);
+  color: #ffebc2;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.75);
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  background: var(--button) padding-box, var(--gilt) border-box;
+  box-shadow: inset 0 1px 0 rgba(255, 228, 165, 0.24), inset 0 -3px 6px rgba(0, 0, 0, 0.32), 0 0 0 1px #0c0603, 0 3px 8px rgba(0, 0, 0, 0.45);
   padding: 0;
   margin: 0;
   touch-action: manipulation;
   cursor: pointer;
+  transition: transform 90ms ease-out, filter 140ms ease-out;
 }
-button:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(58, 42, 28, 0.55); }
-button.on { background: linear-gradient(#fff2c2, #f3d684); }
-button:disabled { opacity: 0.45; }
+button:active { transform: translateY(1px); filter: brightness(1.22); }
+button.on { background: linear-gradient(180deg, #a97a35, #71491b 55%, #54340f) padding-box, linear-gradient(#fff2c4, #d9a145) border-box; color: #fff6da; box-shadow: inset 0 1px 0 rgba(255, 240, 195, 0.4), 0 0 0 1px #0c0603, 0 0 14px rgba(255, 196, 86, 0.38); }
+button:disabled { opacity: 0.45; filter: saturate(0.4); }
+button:focus-visible { outline: 2px solid #ffe9ac; outline-offset: 2px; }
+
+* { scrollbar-width: thin; scrollbar-color: #8a6229 transparent; }
 
 /* The map, and a battle: a canvas under the panels. */
 .field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
-/* ---------- the menu: a sheet of the same parchment the map is drawn on ---------- */
-.menu {
-  position: fixed; inset: 0; display: grid; place-items: center; padding: 10px;
-  background: radial-gradient(circle at 30% 20%, #f7edd2, #e3d2a6 70%, #d3bf8e);
+/* ---------- the title ---------- */
+.menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: flex-start; padding: 8px max(20px, 4.5vw) 8px calc(max(16px, 4.5vw) + env(safe-area-inset-left)); background: linear-gradient(#1b2148, #5b4672 45%, #c9764f 62%, #2a1c1a 70%, #120b0a); }
+.title-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 700ms ease-out; }
+.title-art.up { opacity: 1; }
+.menu.busy { justify-content: center; padding: 8px 12px; }
+.menu.busy::before { content: ''; position: absolute; inset: 0; z-index: 1; background: rgba(9, 6, 10, 0.55); }
+.card { position: relative; z-index: 2; width: min(400px, 53vw); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 16px; text-align: center; animation: rise 420ms ease-out both; scrollbar-width: none; }
+.card h1 {
+  margin: 0; padding: 2px 0 0; font: 900 48px/1 'Cinzel Decorative', Cinzel, Georgia, serif; letter-spacing: 1px; color: #f6cf73;
+  background: linear-gradient(180deg, #fffbe0 8%, #ffdf8c 34%, #d9952f 54%, #ffe6a0 60%, #b56f1c 88%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 #6a3d0c) drop-shadow(0 2px 0 #3b1d05) drop-shadow(0 7px 14px rgba(0, 0, 0, 0.75));
 }
-.card { width: min(720px, 96vw); max-height: 96vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; text-align: center; }
-.card h1 { margin: 0; font: italic 700 44px/1.05 Georgia, 'Times New Roman', serif; letter-spacing: 5px; color: var(--ink); text-shadow: 0 2px 0 rgba(255, 244, 200, 0.9); }
-.card h1::after { content: ''; display: block; width: 220px; height: 2px; margin: 6px auto 0; background: linear-gradient(90deg, transparent, #b8901a, transparent); }
-.card .tag { margin: 0; font: italic 500 15px/1.3 Georgia, 'Times New Roman', serif; }
-.chip { min-width: 46px; height: 46px; padding: 0 12px; font-weight: 800; flex-shrink: 0; }
+.card h1 + .tag { margin: 0 0 2px; padding-top: 7px; font: italic 500 15px/1.28 var(--text); color: #fbeed0; text-shadow: 0 1px 3px #000, 0 0 14px rgba(0, 0, 0, 0.8); background: linear-gradient(90deg, transparent, #e9bd62 30%, #fff1c0 50%, #e9bd62 70%, transparent) top / 100% 1.5px no-repeat; }
+.chip { min-width: 46px; min-height: 46px; padding: 4px 12px; font-weight: 700; font-size: 15px; flex-shrink: 0; }
 .chip.wide { width: 100%; }
-.chip.big { flex: 1; height: 58px; font: italic 700 18px Georgia, 'Times New Roman', serif; background: linear-gradient(#ffe38a, #f0b93a); }
-.levels { display: flex; gap: 8px; }
-.peoples .chip { flex: 1; font: italic 700 16px Georgia, 'Times New Roman', serif; }
-.lvlnote { margin: -2px 0 0; font-size: 11.5px; opacity: 0.75; text-align: center; }
+.chip.big, .chip.begin { min-height: 52px; font: 700 18px/1 var(--name); letter-spacing: 0.6px; }
+.chip.big, .chip.begin { background: var(--bright) padding-box, linear-gradient(#fff6d0, #6f420d) border-box; color: #331803; text-shadow: 0 1px 0 rgba(255, 246, 208, 0.7); box-shadow: inset 0 1px 0 rgba(255, 255, 240, 0.8), inset 0 -3px 7px rgba(110, 58, 6, 0.4), 0 0 0 1px #0c0603, 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 190, 80, 0.22); }
+.chip.resume { font-weight: 500; font-size: 14px; line-height: 1.2; }
 .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.menu .resume { margin-bottom: 2px; font-weight: 600; }
-.chip.big.wide { flex: none; }
-.chip.begin { height: 52px; font: italic 700 18px Georgia, 'Times New Roman', serif; background: linear-gradient(#ffe38a, #f0b93a); }
+.menu .note { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.3; color: #ffc0a8; text-shadow: 0 1px 3px #000; }
+.lvlnote { margin: -3px 0 0; font: 500 13px/1.2 var(--text); color: var(--soft); text-align: center; }
+.build { margin: 0; font: 500 11px/1 var(--text); color: rgba(243, 230, 198, 0.6); text-shadow: 0 1px 2px #000; }
+
+.card.setup, .card.help { width: min(780px, 100%); padding: 12px 14px 9px; border: 2px solid transparent; border-radius: 12px; background: var(--grain) padding-box, var(--walnut) padding-box, var(--gilt) border-box; box-shadow: var(--frame); }
 .card.setup { gap: 7px; }
-.card.setup h1 { font-size: 30px; letter-spacing: 4px; }
-.card.setup h1::after { margin-top: 4px; }
-.card.setup .pair { margin-top: 2px; align-items: center; }
-.menu .note { margin: 0 0 8px; font-size: 13px; font-weight: 500; line-height: 1.3; color: #8a3b1e; }
-.how { margin: 0; padding-left: 18px; text-align: left; font-weight: 500; font-size: 12.5px; line-height: 1.35; }
-.build { margin: 0; font-size: 11px; opacity: 0.6; font-weight: 500; }
+.card.setup h1, .card.help h1 { font-size: 24px; letter-spacing: 3px; }
+.levels { display: flex; gap: 8px; }
+.levels .chip { flex: 1; font: 700 15px/1.1 var(--name); }
+.levels .chip.folk { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 3px 10px 3px 4px; text-align: left; font-size: 16px; }
+.folk img { width: 54px; height: 54px; border-radius: 7px; box-shadow: 0 0 0 1.5px #c8973e, 0 0 0 3px #120a05; flex-shrink: 0; }
+.how { margin: 0; padding: 4px 10px 4px 4px; text-align: left; font: 500 14.5px/1.34 var(--text); list-style: none; overflow: auto; flex: 1; min-height: 0; touch-action: pan-y; color: #eadcb9; scrollbar-width: thin; }
+.how li { padding: 7px 0; border-bottom: 1px solid rgba(236, 190, 100, 0.16); }
+.how li:last-child { border: 0; }
+.how li > b:first-child { display: block; font: 700 15px/1.3 var(--name); color: var(--gold); }
+.card.help { height: 100%; overflow: hidden; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade { from { opacity: 0; } }
+/* (Nothing that opens is scaled: a button is never less than its 44 pixels, not even for a moment.) */
+@keyframes pop { from { opacity: 0; transform: translateY(12px); } }
 
 /* ---------- portrait ---------- */
 .rotate { display: none; }
 @media (orientation: portrait) {
   .rotate {
     position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; text-align: center;
-    background: #2c2418; color: #f1e6c9; font-size: 18px; line-height: 1.5; padding: 24px;
+    background: #170e09; color: var(--pale); font-size: 18px; line-height: 1.5; padding: 24px;
   }
 }
 
 /* ---------- short screens ---------- */
 /* A short screen: the title gives way to the buttons, so none is below the fold. */
 @media (max-height: 400px) {
-  .card h1 { font-size: 36px; }
-  .card.setup h1 { display: none; }
+  .card h1 { font-size: 42px; }
+  .card.setup h1, .card.help h1 { display: none; }
 }
 @media (max-height: 352px) {
-  .card h1 { font-size: 34px; }
+  .card h1 { font-size: 38px; }
   .card { gap: 6px; }
+  .card.setup { gap: 5px; padding: 9px 12px 7px; }
+  .levels .chip.folk { min-height: 56px; }
+  .folk img { width: 48px; height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
