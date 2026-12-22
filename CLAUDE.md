@@ -736,7 +736,9 @@ this is what was added.
     on the map it is, and every tile throws dice of its own for every coat of small things (`dice(tx, ty, coat)`),
     so a piece is the same picture whatever is painted round it and the joins do not show. Until a piece comes back
     its place is a soft sketch of the map (`sketch`), and it fades in. What is in view is asked for first, from
-    the middle out, then the ring about it; the longest unseen are let go. A browser with no such worker paints
+    the middle out, then the ring about it; the longest unseen are let go. **The worker holds the whole list** and is
+    sent a new one when the view moves: handed out piece by piece as they came back, the ground came two pieces a
+    frame, and a slow screen waited ten seconds for it (GitHub's machine found it: Dec 21). A browser with no such worker paints
     one piece a frame itself. `window.__realmView.sheet` says whether anything in view is still `wanting`; a
     screen that goes away must `stop()` its sheet, or its worker lives on;
   - a bridge lies the way its road runs; a peak just south of a pass is a low one (`propsOf`), or it hides the

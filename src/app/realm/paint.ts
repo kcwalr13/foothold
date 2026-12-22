@@ -510,7 +510,7 @@ function sketch(map: Land): HTMLCanvasElement {
 }
 
 /** What the page asks of the worker that paints for it (`ground.worker.ts`), and what it gets back. */
-export type GroundJob = { land: Land } | { cx: number; cy: number };
+export type GroundJob = { land: Land } | { /** The pieces to paint, the most wanted first. */ want: [number, number][]; /** How many of the hand's pieces had come when this was written. */ got: number };
 export interface GroundDone { cx: number; cy: number; img: ImageBitmap }
 
 interface Piece { img: CanvasImageSource; used: number; born: number }
@@ -527,9 +527,10 @@ export class GroundSheet {
   private readonly rows: number;
   private readonly soft: HTMLCanvasElement;
   private frame = 0;
-  private hands: Worker[] = [];
-  /** What has been asked for and has not come back. */
-  private readonly asked = new Set<number>();
+  /** Who paints, and how many pieces each has sent back. */
+  private hands: { hand: Worker; got: number }[] = [];
+  /** The view the hands' lists were written for. */
+  private listed = '';
   /** Whether the last frame had a piece in view that is not painted yet: the screen should be drawn again. */
   wanting = false;
   /** How many pieces are kept just now. */
@@ -547,15 +548,16 @@ export class GroundSheet {
       const land: Land = { w: map.w, h: map.h, ground: map.ground, biome: map.biome, roads: map.roads };
       for (let i = 0; i < ((navigator.hardwareConcurrency || 2) > 4 ? 2 : 1); i++) {
         const hand = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' });
+        const h = { hand, got: 0 };
         hand.onmessage = (e: MessageEvent<GroundDone>) => {
           const k = e.data.cy * this.cols + e.data.cx;
-          this.asked.delete(k);
+          h.got++;
           this.pieces.set(k, { img: e.data.img, used: this.frame, born: performance.now() });
         };
         // A worker that cannot run leaves the painting to the page.
         hand.onerror = () => { this.stop(); };
         hand.postMessage({ land } satisfies GroundJob);
-        this.hands.push(hand);
+        this.hands.push(h);
       }
     } catch {
       this.stop();
@@ -564,22 +566,14 @@ export class GroundSheet {
 
   /** Lets the worker go. What has been painted stays. */
   stop(): void {
-    for (const h of this.hands) h.terminate();
+    for (const h of this.hands) h.hand.terminate();
     this.hands = [];
-    this.asked.clear();
   }
 
+  /** Paints a piece here and now, where there is nobody to hand it to. */
   private piece(cx: number, cy: number, now: number): void {
-    const k = cy * this.cols + cx;
-    if (this.hands.length > 0) {
-      // No more than a few at a time are asked for, so that what is wanted now is never behind what was wanted then.
-      if (this.asked.has(k) || this.asked.size >= this.hands.length * 2) return;
-      this.hands[this.asked.size % this.hands.length]!.postMessage({ cx, cy } satisfies GroundJob);
-      this.asked.add(k);
-      return;
-    }
     const c = paintGround(this.map, cx * CHUNK, cy * CHUNK, Math.min(CHUNK, this.map.w - cx * CHUNK), Math.min(CHUNK, this.map.h - cy * CHUNK));
-    this.pieces.set(k, { img: c as CanvasImageSource, used: this.frame, born: now });
+    this.pieces.set(cy * this.cols + cx, { img: c as CanvasImageSource, used: this.frame, born: now });
   }
 
   /**
@@ -624,19 +618,25 @@ export class GroundSheet {
     // What is in view first, from the middle of the screen out; then the ring about it, so that sliding the map
     // finds it ready.
     want.sort((a, b) => a[2] - b[2]);
-    if (this.hands.length > 0) for (const [cx, cy] of want) this.piece(cx, cy, now);
-    else if (want.length > 0) this.piece(want[0]![0], want[0]![1], now);
-    if (want.length === 0) {
-      ring: for (let cy = Math.max(0, r0 - 1); cy <= Math.min(this.rows - 1, r1 + 1); cy++) for (let cx = Math.max(0, c0 - 1); cx <= Math.min(this.cols - 1, c1 + 1); cx++) {
-        const had = this.pieces.get(cy * this.cols + cx);
-        if (had) had.used = this.frame;
-        else if (this.hands.length > 0) this.piece(cx, cy, now);
-        else if (this.frame % 6 === 0) {
-          this.piece(cx, cy, now);
-          break ring;
-        }
-      }
+    const ring: [number, number][] = [];
+    for (let cy = Math.max(0, r0 - 1); cy <= Math.min(this.rows - 1, r1 + 1); cy++) for (let cx = Math.max(0, c0 - 1); cx <= Math.min(this.cols - 1, c1 + 1); cx++) {
+      if (cx >= c0 && cx <= c1 && cy >= r0 && cy <= r1) continue;
+      const had = this.pieces.get(cy * this.cols + cx);
+      if (had) had.used = this.frame;
+      else ring.push([cx, cy]);
     }
+    if (this.hands.length > 0) {
+      // A hand is given its whole list when the view moves, and paints down it whatever the page is doing. (Handed
+      // out two at a time, as they came back, the ground came two pieces a frame: a screen that draws slowly reads
+      // its post once a frame, and had its ground last of all.)
+      const view = `${c0},${c1},${r0},${r1}`;
+      if (view !== this.listed) {
+        this.listed = view;
+        const all = [...want.map(([cx, cy]): [number, number] => [cx, cy]), ...ring], n = this.hands.length;
+        this.hands.forEach((h, i) => h.hand.postMessage({ want: all.filter(([cx, cy]) => (cx + cy) % n === i), got: h.got } satisfies GroundJob));
+      }
+    } else if (want.length > 0) this.piece(want[0]![0], want[0]![1], now);
+    else if (ring.length > 0 && this.frame % 6 === 0) this.piece(ring[0]![0], ring[0]![1], now);
     // Room for what is in view, the ring round it, and a few more.
     const room = Math.max(48, (c1 - c0 + 3) * (r1 - r0 + 3) + 10);
     while (this.pieces.size > room) {
