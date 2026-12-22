@@ -1,0 +1,23 @@
+name: Probe
+on:
+  push:
+    branches: [probe-ground]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: |
+          nproc
+          (npm run preview > /dev/null 2>&1 &)
+          sleep 3
+          TAG=chromium node lab/probe.mjs
+          TAG=chrome CHROME=$(which google-chrome) node lab/probe.mjs || true
+          CI=true npx playwright install webkit --with-deps > /dev/null
+          CI=true npx playwright test -g 'a huge country: the ground|the whole map can be looked over|a morning with no clock'
