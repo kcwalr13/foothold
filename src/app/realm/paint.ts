@@ -24,6 +24,16 @@ function canvasOf(w: number, h: number): Sheet {
   return c;
 }
 const pencil = (c: Sheet, read = false): Ctx => c.getContext('2d', read ? { willReadFrequently: true } : undefined) as unknown as Ctx;
+/**
+ * The canvases one hand paints every piece on: the roads', the rough of the land, and the piece itself.
+ * A worker must keep a desk. Every canvas it makes, and every one it makes a new size, may stop to ask the page for
+ * the graphics chip, and the page answers between two frames: with three new ones to a piece, a page that was busy
+ * drawing had each piece three frames late, however fast it was painted (Dec 21, found on GitHub's machine).
+ */
+export interface Desk { road: Sheet; low: Sheet; piece: Sheet }
+export function desk(tw = CHUNK, th = CHUNK): Desk {
+  return { road: canvasOf((tw + 2) * FINE, (th + 2) * FINE), low: canvasOf(tw * FINE, th * FINE), piece: canvasOf(tw * PX, th * PX) };
+}
 /** What of a map its ground is painted from: all that the worker is sent. */
 export type Land = Pick<RealmMap, 'w' | 'h' | 'ground' | 'biome' | 'roads'>;
 
@@ -73,9 +83,10 @@ const SHALLOW: RGB = [104, 178, 186], DEEP: RGB = [24, 78, 118];
  * Paints a piece of the map's ground: `tw` by `th` tiles from tile (`tx0`, `ty0`). A country can be far too big
  * for one sheet, so the screen paints it a piece at a time as it comes into view. Everything goes by where on
  * the map a point is and by dice of each tile's own, so a piece is the same picture whichever pieces are painted
- * round it and in whatever order, and the joins do not show.
+ * round it and in whatever order, and the joins do not show. It is painted in the top left corner of the desk's
+ * sheet (`tw` by `th` tiles of it), over whatever was there.
  */
-export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h): Sheet {
+export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h, on: Desk = desk(tw, th)): Sheet {
   const { w, h, ground, biome } = map, C = cloud();
   const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? GR.Mountain : ground[ty * w + tx]!);
   const bio = (tx: number, ty: number): number => biome[Math.max(0, Math.min(h - 1, ty)) * w + Math.max(0, Math.min(w - 1, tx))]!;
@@ -113,7 +124,9 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h)
   const RM = 1, RW = (tw + RM * 2) * FINE, RH = (th + RM * 2) * FINE;
   let road: Uint8ClampedArray | null = null;
   if (near.length > 0) {
-    const rc = canvasOf(RW, RH), r2 = pencil(rc, true);
+    const r2 = pencil(on.road, true);
+    r2.setTransform(1, 0, 0, 1, 0, 0);
+    r2.clearRect(0, 0, RW, RH);
     r2.scale(FINE, FINE);
     r2.translate(RM - tx0, RM - ty0);
     r2.lineCap = r2.lineJoin = 'round';
@@ -134,7 +147,6 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h)
       }
     }
     road = r2.getImageData(0, 0, RW, RH).data;
-    rc.width = 0;
   }
   const roadAt = (x: number, y: number): number => {
     const i = Math.floor((x - tx0 + RM) * FINE), j = Math.floor((y - ty0 + RM) * FINE);
@@ -157,7 +169,7 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h)
   };
 
   const W = tw * FINE, H = th * FINE;
-  const low = canvasOf(W, H), lx = pencil(low, true), id = lx.createImageData(W, H), px = id.data;
+  const lx = pencil(on.low, true), id = lx.createImageData(W, H), px = id.data;
   // The lie of the land, long swells and short ones, worked out once with a margin and then read a little to
   // either side of a point for the slope there.
   const G = 5, GW = W + G * 2, GH = H + G * 2, long = new Float32Array(GW * GH), short = new Float32Array(GW * GH);
@@ -254,13 +266,18 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h)
     px[o + 2] = b * (light * 0.88 + 0.12);
     px[o + 3] = 255;
   }
+  // (A piece at the map's far edge is narrower than its sheet: its last points are laid once more beyond it, or
+  // what the piece before left there would show along the edge when it is stretched.)
+  if (W < on.low.width) lx.putImageData(id, 1, 0);
+  if (H < on.low.height) lx.putImageData(id, 0, 1);
+  if (W < on.low.width && H < on.low.height) lx.putImageData(id, 1, 1);
   lx.putImageData(id, 0, 0);
 
-  const c = canvasOf(tw * PX, th * PX), x = pencil(c);
+  const c = on.piece, x = pencil(c), pw = tw * PX, ph = th * PX;
+  x.setTransform(1, 0, 0, 1, 0, 0);
   x.imageSmoothingEnabled = true;
   x.imageSmoothingQuality = 'high';
-  x.drawImage(low as CanvasImageSource, 0, 0, c.width, c.height);
-  low.width = 0;
+  x.drawImage(on.low as CanvasImageSource, 0, 0, W, H, 0, 0, pw, ph);
   x.translate(-tx0 * PX, -ty0 * PX);
 
   // The dice: thrown again from the start for every tile of every coat.
@@ -456,7 +473,7 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h)
   // The tooth of the paint over it all: fine specks, laid as a pattern from the map's own corner, so it runs on
   // from one piece to the next.
   x.fillStyle = x.createPattern(grain() as CanvasImageSource, 'repeat')!;
-  x.fillRect(tx0 * PX, ty0 * PX, c.width, c.height);
+  x.fillRect(tx0 * PX, ty0 * PX, pw, ph);
   // And the piece is finished now, as a picture: one pixel read back makes the browser do all of the above once.
   // (A browser without a graphics chip may otherwise keep a piece as the list of its several thousand strokes
   // and make every one of them again each time the piece is put on the screen: the touch tests ran at half
@@ -529,6 +546,8 @@ export class GroundSheet {
   private frame = 0;
   /** Who paints, and how many pieces each has sent back. */
   private hands: { hand: Worker; got: number }[] = [];
+  /** The page's own desk, for when it paints the ground itself: only the finished piece is a new sheet each time. */
+  private own: Desk | null = null;
   /** The view the hands' lists were written for. */
   private listed = '';
   /** Whether the last frame had a piece in view that is not painted yet: the screen should be drawn again. */
@@ -572,7 +591,8 @@ export class GroundSheet {
 
   /** Paints a piece here and now, where there is nobody to hand it to. */
   private piece(cx: number, cy: number, now: number): void {
-    const c = paintGround(this.map, cx * CHUNK, cy * CHUNK, Math.min(CHUNK, this.map.w - cx * CHUNK), Math.min(CHUNK, this.map.h - cy * CHUNK));
+    const tw = Math.min(CHUNK, this.map.w - cx * CHUNK), th = Math.min(CHUNK, this.map.h - cy * CHUNK);
+    const c = paintGround(this.map, cx * CHUNK, cy * CHUNK, tw, th, { ...(this.own ??= desk()), piece: canvasOf(tw * PX, th * PX) });
     this.pieces.set(cy * this.cols + cx, { img: c as CanvasImageSource, used: this.frame, born: now });
   }
 
