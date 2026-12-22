@@ -26,9 +26,14 @@ interface Anim {
   tx: number;
   ty: number;
   moving: boolean;
-  /** Its health when last looked at, and when it was last hurt. */
+  /** How surely it is walking (0 to 1), and how far it has gone the way it is not facing. */
+  go: number;
+  lean: number;
+  turned: number;
+  /** Its health when last looked at, when it was last hurt, and when a wound last lit it. */
   hp: number;
   hurt: number;
+  lit: number;
 }
 
 /** A speck of something thrown up: a spark, an ember, a clod. Places and speeds in tiles, `z` its height off the ground. */
@@ -88,9 +93,16 @@ export class BattleShow {
   private readonly props: Prop[];
   private specks: Speck[] = [];
   private lights: [number, number, number, string, number][] = [];
-  /** How hard the ground is shaking, in tiles, and until when the sky is white. */
+  /** How hard the ground is shaking, in tiles, and when it last began to. */
   private quake = 0;
-  private white = -1e9;
+  private quaked = -1e9;
+  /** How many blades and breaths are in the air: the more, the fainter each is, or a big battle is a strobe. */
+  private busy = 0;
+  private drawnAt = 0;
+  /** The frame's own time. (What `performance.now()` says is later by as long as the frame has taken, and a spark born after the moment it is drawn in is drawn too big.) */
+  private clock = 0;
+  /** Everybody, in the order they were last drawn. */
+  rows: Entity[] = [];
   private readonly anims = new Map<number, Anim>();
   private fx: Fx[] = [];
   private raf = 0;
@@ -114,6 +126,35 @@ export class BattleShow {
     this.frameCam(1);
     // It opens wide and closes in on the two hosts.
     if (!STILL) this.cam.z *= 0.74;
+    this.warm();
+  }
+
+  /**
+   * Paints everybody in every pose before the first frame. A pose painted when it was first wanted was nothing at
+   * all for a frame or two, and a rank that set off together blinked out together (Kyle, Dec 22: "Combat visuals
+   * sometimes blink or flash, especially when there are a lot of units").
+   */
+  private warm(): void {
+    this.toys.begin(this.cam.z);
+    this.toys.eager = true;
+    const seen = new Set<string>();
+    for (const e of this.g.ents) {
+      if (e.owner < 0 || def(e.kind).building) continue;
+      const k = `${e.kind}:${e.owner}:${e.lead > 0 ? e.spec : 0}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      for (const pose of [0, 1, 2]) this.figure(e, pose);
+    }
+    for (const p of this.props) this.toys.get(p.key, this.cam.z, p.half, p.paint, INK, p.light);
+    this.toys.eager = false;
+  }
+
+  /** The picture of a soldier or a hero in a pose. A hero rides as its class does: the field knows it by what it is known for. */
+  private figure(e: Entity, pose: number): Sprite {
+    const team = this.team(e.owner), own = this.report.setup.seats[e.owner]!.owner;
+    return e.lead > 0 && e.spec > 0
+      ? this.sprite(`h${e.spec - 1}o${own}p${pose}`, HERO_HALF, (p) => paintHero(p, e.spec - 1, team, pose))
+      : this.sprite(`c${e.kind}o${own}p${pose}`, creatureHalf(e.kind), (p) => paintCreature(p, e.kind, team, pose));
   }
 
   resize(): void {
@@ -156,15 +197,28 @@ export class BattleShow {
 
   /** Throws specks up from a place: `n` of them, `v` tiles a second, `up` of it upward. */
   private spray(xs: number, ys: number, zs: number, n: number, v: number, up: number, rgb: string, lit: boolean, size: number, life: number, fall = 9): void {
-    if (STILL || this.specks.length > 420) return;
-    const now = performance.now();
+    if (STILL || this.specks.length > 260) return;
+    const now = this.clock;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, q = v * (0.3 + Math.random() * 0.7);
       this.specks.push({ x: xs / TILE, y: ys / TILE, z: zs, vx: Math.cos(a) * q, vy: Math.sin(a) * q * 0.6, vz: up * (0.4 + Math.random() * 0.6), born: now, life: life * (0.6 + Math.random() * 0.6), size: size * (0.6 + Math.random() * 0.8), rgb, lit, fall });
     }
   }
+  /** (Not again within half a second: a hundred heavy blows are one long tremble, and the whole field moved with it.) */
   private shake(k: number): void {
-    if (!STILL) this.quake = Math.min(0.4, Math.max(this.quake, k));
+    const now = this.clock;
+    if (STILL || (now - this.quaked < 520 && k <= 0.25)) return;
+    this.quaked = now;
+    this.quake = Math.min(0.3, Math.max(this.quake, k));
+  }
+
+  /** Turns a soldier toward what it strikes: not for something straight above or below it, and not twice in a blink. */
+  private aim(a: Anim, x1: number, x2: number, now: number): void {
+    const to = x2 > x1 ? 1 : -1;
+    if (Math.abs(x2 - x1) < TILE * 0.35 || to === a.face || now - a.turned < 420) return;
+    a.face = to;
+    a.turned = now;
+    a.lean = 0;
   }
 
   private tick(now: number): void {
@@ -177,13 +231,13 @@ export class BattleShow {
           a.struck = now;
           a.tx = ev.x2;
           a.ty = ev.y2;
-          if (ev.x2 !== ev.x1) a.face = ev.x2 > ev.x1 ? 1 : -1;
+          this.aim(a, ev.x1, ev.x2, now);
         }
         const far = !d.melee && d.range > TILE * 2;
         // (A Troll's rock is a stone thrown low and not far; a Lich throws a cold light.)
         const t: Fx['t'] = ev.kind === K.Catapult || ev.kind === K.Mortar || ev.kind === K.Troll ? 'stone' : ev.kind === K.Dragon || ev.kind === K.Wyrm ? 'fire' : ev.kind === K.Spitter ? 'spit' : ev.kind === K.Lich ? 'orb'
           : ev.kind === K.Tank || ev.kind === K.Jugger ? 'shell' : far ? 'arrow' : 'slash';
-        this.fx.push({ t, x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life: t === 'stone' ? (ev.kind === K.Troll ? 380 : 620) : t === 'arrow' ? 230 : t === 'spit' ? 260 : t === 'orb' ? 300 : t === 'shell' ? 200 : t === 'fire' ? 320 : 170, kind: ev.kind, owner: ev.owner, face: 1 });
+        this.fx.push({ t, x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life: t === 'stone' ? (ev.kind === K.Troll ? 380 : 620) : t === 'arrow' ? 230 : t === 'spit' ? 260 : t === 'orb' ? 300 : t === 'shell' ? 200 : t === 'fire' ? 460 : 210, kind: ev.kind, owner: ev.owner, face: 1 });
         // Where a stone comes down, the dust goes up.
         if (t === 'stone') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + (ev.kind === K.Troll ? 380 : 620), life: 420, kind: ev.kind, owner: ev.owner, face: 1 });
         if (t === 'orb') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + 300, life: 300, kind: ev.kind, owner: ev.owner, face: 1 });
@@ -191,8 +245,8 @@ export class BattleShow {
         if (t === 'shell') this.fx.push({ t: 'dust', x1: ev.x2, y1: ev.y2, x2: ev.x2, y2: ev.y2, born: now + 200, life: 320, kind: ev.kind, owner: ev.owner, face: 1 });
         // A gun speaks: a flash and its smoke. A blow lands: sparks off steel.
         if (t === 'shell' || [K.Trooper, K.Lancer, K.Captain, K.Gunship].includes(ev.kind as never)) this.fx.push({ t: 'flash', x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life: 420, kind: ev.kind, owner: ev.owner, face: 1 });
-        if (t === 'slash') this.spray(ev.x2, ev.y2, 0.45, 3, 2.2, 2.6, '255,226,150', true, 0.045, 300);
-        if (d.radius > TILE * 0.55 && d.melee) { this.shake(0.05); this.spray(ev.x2, ev.y2, 0.05, 5, 1.6, 2.4, '150,126,92', false, 0.09, 480); }
+        if (t === 'slash' && this.busy < 14) this.spray(ev.x2, ev.y2, 0.45, 3, 2.2, 2.6, '255,226,150', true, 0.045, 300);
+        if (d.radius > TILE * 0.55 && d.melee) { this.spray(ev.x2, ev.y2, 0.05, 5, 1.6, 2.4, '150,126,92', false, 0.09, 480); }
         const s = SOUND[ev.kind];
         if (s) this.hear(s[0], ev.x1, s[1]);
       } else if (ev.t === 'spell') {
@@ -203,7 +257,7 @@ export class BattleShow {
           a.struck = now;
           a.tx = ev.x2;
           a.ty = ev.y2;
-          if (ev.x2 !== ev.x1) a.face = ev.x2 > ev.x1 ? 1 : -1;
+          this.aim(a, ev.x1, ev.x2, now);
         }
         const life = (ev.delay * 100) / (1.15 * this.speed);
         if (ev.strike === 1) this.fx.push({ t: 'fireball', x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, born: now, life, kind: 0, owner: ev.owner, face: 1 });
@@ -213,7 +267,7 @@ export class BattleShow {
         this.shake(ev.strike === 1 ? 0.3 : 0.24);
         this.fx.push({ t: 'scorch', x1: ev.x, y1: ev.y, x2: ev.x + Math.max(ev.r, TILE * 0.7), y2: ev.y, born: now, life: 9000, kind: 0, owner: ev.owner, face: 1 });
         if (ev.strike === 1) { this.spray(ev.x, ev.y, 0.3, 46, 5, 6.5, '255,170,60', true, 0.07, 900, 8); this.spray(ev.x, ev.y, 0.1, 16, 3, 5, '92,72,52', false, 0.12, 800); }
-        else { this.white = now; this.spray(ev.x, ev.y, 0.3, 30, 6, 5, '170,215,255', true, 0.06, 520); }
+        else { this.spray(ev.x, ev.y, 0.3, 30, 6, 5, '170,215,255', true, 0.06, 520); }
         if (ev.strike === 1) this.fx.push({ t: 'burst', x1: ev.x, y1: ev.y, x2: ev.x + ev.r, y2: ev.y, born: now, life: 560, kind: 0, owner: ev.owner, face: 1 });
         else this.fx.push({ t: 'bolt', x1: ev.x, y1: ev.y, x2: ev.x, y2: ev.y, born: now, life: 420, kind: 0, owner: ev.owner, face: 1 });
         this.hear(ev.strike === 1 ? 'boom' : 'crash', ev.x, ev.strike === 1 ? 1 : 1.5);
@@ -252,6 +306,8 @@ export class BattleShow {
   private draw(now: number, frac: number): void {
     const g = this.g, x = this.x, d = this.dpr, z = this.cam.z, W = this.view.w, H = this.view.h;
     this.toys.begin(z);
+    const dt = Math.min(100, now - (this.drawnAt || now));
+    this.drawnAt = now;
     const st: Stage = { x, toys: this.toys, z, now, fired: new Map(), pen: this.pen };
     const qx = this.quake * Math.sin(now / 17) * z, qy = this.quake * Math.cos(now / 13) * z * 0.7;
     this.quake *= 0.9;
@@ -268,6 +324,7 @@ export class BattleShow {
 
     // The fallen and the scorched, under everyone's feet, fading.
     this.fx = this.fx.filter((f) => now - f.born < f.life);
+    this.busy = this.fx.reduce((n, f) => n + (f.t === 'slash' || f.t === 'fire' ? 1 : 0), 0);
     for (const f of this.fx) {
       if (f.t !== 'scorch') continue;
       const k = (now - f.born) / f.life, r = ((f.x2 - f.x1) / TILE) * z * 1.15;
@@ -288,7 +345,31 @@ export class BattleShow {
     }
 
     // Everyone, and the trees and rocks about them, from the back of the field to the front.
-    const list = g.ents.filter((e) => e.hp > 0 && e.owner >= 0).sort((a, b) => a.y - b.y);
+    // In a press everybody is pushed about a little on every tick. Drawn just as they stand, two that lean on one
+    // another change places back and forth and turn left and right many times a second, which is the flicker of a
+    // big battle. So one is drawn before another until it stands a quarter of a tile behind it, keeps its face until
+    // it has walked nearly half a tile the other way, and is walking or standing only once it has been for a moment.
+    const calm = 1 - Math.exp(-dt / 130);
+    const list = g.ents.filter((e) => e.hp > 0 && e.owner >= 0);
+    for (const e of list) {
+      let a = this.anims.get(e.id);
+      if (!a) this.anims.set(e.id, (a = { walked: 0, face: e.owner === 0 ? 1 : -1, struck: -1e9, tx: 0, ty: 0, moving: false, go: 0, lean: 0, turned: -1e9, hp: e.hp, hurt: -1e9, lit: -1e9 }));
+      const dx = (e.x - e.px) / TILE, moved = Math.hypot(dx, (e.y - e.py) / TILE);
+      a.go += ((moved > 0.06 ? 1 : 0) - a.go) * calm;
+      a.moving = a.moving ? a.go > 0.12 : a.go > 0.8;
+      a.lean = Math.sign(dx) === a.face ? 0 : a.lean + (Math.abs(dx) * dt) / (100 / (1.15 * this.speed));
+      if (a.lean > 0.4 && now - a.turned > 420) { a.face = -a.face; a.turned = now; a.lean = 0; }
+    }
+    const was = new Map(this.rows.map((e, i) => [e.id, i]));
+    list.sort((a, b) => (was.has(a.id) && was.has(b.id) ? was.get(a.id)! - was.get(b.id)! : a.y - b.y || a.id - b.id));
+    for (let moved = true, pass = 0; moved && pass < 12; pass++) {
+      moved = false;
+      for (let i = 1; i < list.length; i++) if (list[i - 1]!.y > list[i]!.y + TILE * 0.24) {
+        [list[i - 1], list[i]] = [list[i]!, list[i - 1]!];
+        moved = true;
+      }
+    }
+    this.rows = list;
     let pi = 0;
     const scenery = (to: number) => {
       while (pi < this.props.length && this.props[pi]!.y <= to) {
@@ -312,25 +393,23 @@ export class BattleShow {
         over.push(() => this.bar(e, sx(ex), sy(ey - 2.0), 0.9, 1));
         continue;
       }
-      let a = this.anims.get(e.id);
-      if (!a) this.anims.set(e.id, (a = { walked: 0, face: e.owner === 0 ? 1 : -1, struck: -1e9, tx: 0, ty: 0, moving: false, hp: e.hp, hurt: -1e9 }));
-      if (e.hp < a.hp) a.hurt = now;
+      const a = this.anims.get(e.id)!;
+      if (e.hp < a.hp) {
+        a.hurt = now;
+        // A wound lights a soldier up once and not again for a while; one of several behind a figure not at all.
+        if (now - a.lit > 900 && (a.hp - e.hp) * 12 > this.fullOf(e)) a.lit = now;
+      }
       a.hp = e.hp;
       const moved = Math.hypot(e.x - e.px, e.y - e.py) / TILE;
-      a.moving = moved > 0.01;
-      if (a.moving && Math.abs(e.x - e.px) > 6) a.face = e.x > e.px ? 1 : -1;
       const pose = a.moving ? 1 + (Math.floor((a.walked + moved * frac) * 3.4) % 2) : 0;
       // A blow carries the striker toward what it strikes, leaning into it; a shot rocks it back; a wound knocks it.
-      const hit = kick(now - a.struck, dd.melee ? 230 : 260), hurt = Math.max(0, 1 - (now - a.hurt) / 170);
+      const hit = kick(now - a.struck, dd.melee ? 230 : 260), hurt = Math.sin(Math.PI * Math.max(0, Math.min(1, (now - a.lit) / 260)));
       const lx = Math.sign(a.tx - e.x) * hit * (dd.melee ? 0.3 : -0.06) - a.face * hurt * 0.05, tilt = a.face * hit * (dd.melee ? 0.2 : -0.07);
       const lift = dd.air ? 0.95 + Math.sin(now / 300 + e.id) * 0.1 : 0;
       const big = (e.lead > 0 ? 1.2 : 1.1) * (a.moving || STILL ? 1 : 1 + Math.sin(now / 480 + e.id * 1.7) * 0.008);
       const px = sx(ex + lx), py = sy(ey + 0.35);
       const wing = dd.air ? 1 + (Math.floor(now / 160 + e.id) % 2) : pose;
-      // A hero rides as its class does: the field knows it by what it is known for.
-      const sp = e.lead > 0 && e.spec > 0
-        ? this.sprite(`h${e.spec - 1}o${own}p${wing}`, HERO_HALF, (p) => paintHero(p, e.spec - 1, team, wing))
-        : this.sprite(`c${e.kind}o${own}p${wing}`, creatureHalf(e.kind), (p) => paintCreature(p, e.kind, team, wing));
+      const sp = this.figure(e, wing);
       // A pool of shade underfoot, in a breath of its side's colour, so that a press of figures can be told apart.
       x.setTransform(d, 0, 0, d, 0, 0);
       const r = (dd.radius / TILE + 0.16) * z * (e.lead > 0 ? 1.7 : 1.35);
@@ -352,7 +431,7 @@ export class BattleShow {
       this.put(sp, px, up, a.face, big, tilt);
       if (hurt > 0) {
         x.globalCompositeOperation = 'lighter';
-        x.globalAlpha = hurt * 0.3;
+        x.globalAlpha = hurt * 0.2;
         this.toys.put(x, sp, z);
         x.globalAlpha = 1;
         x.globalCompositeOperation = 'source-over';
@@ -398,8 +477,6 @@ export class BattleShow {
     x.globalAlpha = 1;
     this.drawSpecks(now, sx, sy, z, true);
     x.globalCompositeOperation = 'source-over';
-    const w = (now - this.white) / 240;
-    if (w < 1 && !STILL) { x.globalAlpha = 0.34 * (1 - w); x.fillStyle = '#e4f0ff'; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
     for (const f of over) f();
     this.drawWords(now, sx, sy, z);
   }
@@ -423,6 +500,7 @@ export class BattleShow {
     x.setTransform(d, 0, 0, d, 0, 0);
     x.lineCap = 'round';
     x.lineJoin = 'round';
+    const dim = Math.min(1, 9 / Math.max(1, this.busy));
     for (const f of this.fx) {
       if (now < f.born) continue;
       const k = Math.min(1, (now - f.born) / f.life);
@@ -473,14 +551,14 @@ export class BattleShow {
         for (let i = 0; i < 11; i++) {
           const q = Math.min(1, k * 1.5 * (0.4 + i * 0.075)), px = ax + (bx - ax) * q + Math.sin(now / 38 + i * 2) * q * 0.2 * z, py = ay - 0.7 * z * (1 - q) + (by - ay) * q + Math.cos(now / 44 + i) * q * 0.1 * z, r = (0.16 + q * 0.5) * z;
           x.globalAlpha = (1 - k) * 0.35 * q; x.drawImage(puff('70,52,44'), px - r, py - r * 1.4, r * 2, r * 2); x.globalAlpha = 1;
-          this.glow(px, py, 0.28 + q * 0.62, i % 3 === 0 ? '255,236,170' : i % 3 === 1 ? '255,160,50' : '255,84,24', (1 - k * 0.7) * 0.75);
+          this.glow(px, py, 0.28 + q * 0.62, i % 3 === 0 ? '255,236,170' : i % 3 === 1 ? '255,160,50' : '255,84,24', Math.min(1, k * 5) * Math.min(1, (1 - k) * 2.2) * 0.55 * dim);
         }
       } else if (f.t === 'slash') {
         // The arc of a blade: a crescent of light.
         const r = 0.44 * z, dir = bx >= ax ? 1 : -1, from = -1.5 + k * 1.5;
         x.save(); x.translate(bx - dir * 0.12 * z, by - 0.18 * z); x.scale(dir, 0.8);
         x.globalCompositeOperation = 'lighter';
-        for (const [w, c] of [[0.2, 'rgba(255,200,110,0.35)'], [0.09, 'rgba(255,246,220,0.9)']] as const) { x.globalAlpha = (1 - k) ** 1.3; x.strokeStyle = c; x.lineWidth = w * z * (1 - k * 0.5); x.beginPath(); x.arc(0, 0, r, from, from + 1.7); x.stroke(); }
+        for (const [w, c] of [[0.2, 'rgba(255,200,110,0.35)'], [0.09, 'rgba(255,246,220,0.9)']] as const) { x.globalAlpha = (1 - k) ** 1.3 * Math.min(1, k * 6) * (0.35 + 0.65 * dim); x.strokeStyle = c; x.lineWidth = w * z * (1 - k * 0.5); x.beginPath(); x.arc(0, 0, r, from, from + 1.7); x.stroke(); }
         x.restore(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
       } else if (f.t === 'fireball') {
         for (let i = 8; i >= 0; i--) {
@@ -597,7 +675,7 @@ export class BattleShow {
     for (const e of this.g.ents) this.fullOf(e);
     const frame = (now: number) => {
       const dt = Math.min(100, now - (this.last || now));
-      this.last = now;
+      this.last = this.clock = now;
       const tickMs = 100 / (1.15 * this.speed);
       if (this.g.tick < this.report.ticks) {
         this.acc += dt;

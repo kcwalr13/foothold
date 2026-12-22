@@ -1,13 +1,14 @@
 // The Realm on a phone: what is selected, where the camera is, and how a day that the rules have already
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
 import { signal } from '@preact/signals';
+import { def } from '../../sim/data';
 import type { Faction } from '../../sim/types';
 import { sfx } from '../sound';
 import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { country } from '../../realm/gen';
-import { createRealm, heroAt, heroesAt, inOwnTown, sightOf, siteAt } from '../../realm/state';
+import { createRealm, heroAt, heroesAt, inOwnTown, sightOf, siteAt, worthOf } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
@@ -75,6 +76,17 @@ function remembered(key: string, otherwise: string): string {
   }
 }
 
+/**
+ * A fight that was never in doubt: won against wild things or a few defenders for a twentieth of the army at the
+ * most. The day goes past it with a line. A rival's hero or its town is always shown, however it goes.
+ */
+export function walkover(f: FightReport, k: 0 | 1): boolean {
+  const mine = f.setup.seats[k], foe = f.setup.seats[1 - k]!;
+  if (f.winner !== k || foe.owner >= 0) return false;
+  const had = worthOf(mine.army);
+  return (had - worthOf(f.after[k])) * 20 <= had;
+}
+
 export class RealmGame {
   g: Realm;
   readonly me = 0;
@@ -92,11 +104,15 @@ export class RealmGame {
   /** The hero whose sheet is open (who it is, what it is known for, what it has learnt), or -1. */
   readonly sheet = signal(-1);
   readonly report = signal<DayLog | null>(null);
+  /** Whether the picked hero's army and orders are open over the faces. Shut to begin with: the map comes first. */
+  readonly tray = signal(false);
+  /** Heroes with something to choose that you have put off: a star on the face is the way back to it. */
+  readonly later = signal<number[]>([]);
   /** The fight being watched, if one is. */
   readonly battle = signal<FightReport | null>(null);
   readonly speed = signal(1);
-  /** Whether battles are watched or go straight to their result: remembered. */
-  readonly watch = signal(remembered('foothold.realm.watch', '1') === '1');
+  /** Which battles are watched, remembered: 1 those that were ever in doubt, 2 every one, 0 none (each goes straight to its result). */
+  readonly watch = signal(Number(remembered('foothold.realm.watch', '1')) || 0);
   /** Looking only: no fog, no opponent, nothing to lose. */
   look = false;
   /** Works out the other side's orders for a morning without giving them: set by whoever starts the game. */
@@ -222,10 +238,10 @@ export class RealmGame {
     this.toast.value = { text, at: performance.now() };
   }
 
-  setWatch(on: boolean): void {
-    this.watch.value = on;
+  setWatch(which: number): void {
+    this.watch.value = which;
     try {
-      localStorage.setItem('foothold.realm.watch', on ? '1' : '0');
+      localStorage.setItem('foothold.realm.watch', String(which));
     } catch { /* private browsing: the choice lasts until the page closes */ }
   }
 
@@ -292,6 +308,8 @@ export class RealmGame {
   }
 
   tap(wx: number, wy: number): void {
+    // The map comes first: the tray is put away by the next tap on it.
+    this.tray.value = false;
     if (this.phase.value !== 'morning') return;
     const tx = Math.floor(wx), ty = Math.floor(wy);
     const { w, h } = this.g.map;
@@ -573,8 +591,15 @@ export class RealmGame {
         const f = e.fight, seats = f.setup.seats;
         // Wild things that fought are cut down to who is left of them.
         if (f.site >= 0) for (let k = 0; k < 2; k++) if (seats[k]!.owner === -1) this.guards[f.site] = f.winner === 1 - k ? [] : f.after[k]!.map((st) => ({ ...st }));
-        const k = seats[0].owner === this.me ? 0 : seats[1].owner === this.me ? 1 : -1;
-        if (k >= 0) {
+        const k = seats[0].owner === this.me ? 0 : seats[1].owner === this.me ? 1 : null;
+        if (k !== null && this.watch.value !== 2 && walkover(f, k)) {
+          // Kyle, Dec 22: "If you would enter battle against a trivial enemy, the battle scene is skipped."
+          const left = (a: readonly Stack[]) => a.reduce((n, st) => n + st.n, 0);
+          const lost = left(seats[k]!.army) - left(f.after[k]!), foe = [...seats[1 - k]!.army].sort((a, b) => worthOf([b]) - worthOf([a]))[0];
+          const h = this.g.heroes[seats[k]!.hero];
+          this.say(`${h ? this.name(h) : 'Your garrison'} swept the ${foe ? def(foe.kind).plural : 'enemy'} aside${lost > 0 ? `: ${lost} lost` : ' without loss'}`);
+          sfx.play('clang', 0.5);
+        } else if (k !== null) {
           this.battle.value = f;
           this.held = true;
         }
@@ -689,6 +714,12 @@ export class RealmGame {
   }
 
   /** What stands at a tile for the info card. */
+  /** Whether a tile is on the screen, clear of its edges. */
+  inView(x: number, y: number): boolean {
+    const { w, h } = this.view, z = this.cam.zoom;
+    return Math.abs(x + 0.5 - this.cam.x) * z < w / 2 - 40 && Math.abs(y + 0.5 - this.cam.y) * z < h / 2 - 40;
+  }
+
   siteInfo(id = this.info.value): Site | undefined {
     const s = this.g.sites[id];
     return s && !s.gone ? s : undefined;

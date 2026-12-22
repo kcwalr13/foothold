@@ -400,6 +400,8 @@ export class ToyBox {
   private frames = 0;
   /** A patient box paints nothing again while the zoom is moving: a pinch is all stretching, and the sharp pictures come when the fingers rest. (A battle's camera never rests, so its box is not.) */
   patient = false;
+  /** While this is set everything asked for is painted at once, however long it takes: for a scene about to open. */
+  eager = false;
 
   /** The size pieces are painted at just now, which moves only in steps (see `begin`). */
   get size(): number {
@@ -434,7 +436,7 @@ export class ToyBox {
     const had = this.cache.get(key);
     if (had && (had.at === at || this.spent >= REPAINT_MS || (this.patient && performance.now() - this.movedAt < STILL_MS))) return had;
     // (The first frame of all paints everything it shows: there is nothing on the screen yet to keep waiting.)
-    if (!had && this.spent >= FRESH_MS && this.frames > 1) return nothing();
+    if (!had && this.spent >= FRESH_MS && this.frames > 1 && !this.eager) return nothing();
 
     const t0 = performance.now();
     let u = at;

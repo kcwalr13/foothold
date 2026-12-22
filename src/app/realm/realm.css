@@ -44,10 +44,30 @@
 @keyframes sheen { 0%, 72% { transform: translateX(-80px); } 92%, 100% { transform: translateX(260px); } }
 .r-speed { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); height: 48px; border-radius: 12px; }
 
-.r-heroes { position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; max-height: calc(100% - 50px - env(safe-area-inset-bottom)); justify-content: flex-end; }
-.r-hero { display: flex; align-items: center; gap: 9px; min-height: 60px; min-width: 196px; max-width: 250px; padding: 3px 10px 3px 3px; text-align: left; border: 2px solid transparent; border-radius: 10px; background: var(--grain) padding-box, var(--walnut) padding-box, var(--bronze) border-box; box-shadow: var(--frame); color: var(--pale); }
-.r-hero.on { background: var(--grain) padding-box, linear-gradient(180deg, #5b3e26, #3a2516 55%, #2a190e) padding-box, linear-gradient(#fff3c8, #e0a845) border-box; box-shadow: var(--frame), 0 0 16px rgba(255, 200, 96, 0.42); }
-.r-hero.down { opacity: 0.8; filter: saturate(0.35); }
+.r-heroes { position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* A row of faces, and nothing else over the map until it is asked for (Kyle, Dec 22: three heroes "take up so much of the screen"). */
+.r-faces { display: flex; align-items: flex-end; gap: 5px; }
+.r-hero { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; width: 52px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: var(--walnut) padding-box, var(--bronze) border-box; box-shadow: var(--frame); overflow: hidden; }
+.r-hero .r-face { width: 48px; height: 44px; border-radius: 7px 7px 0 0; box-shadow: none; object-position: 50% 20%; }
+.r-hero .r-mp { min-width: 0; width: 44px; height: 5px; margin-top: 2px; }
+.r-hero.on { background: linear-gradient(180deg, #5b3e26, #2a190e) padding-box, linear-gradient(#fff6d2, #e6ac46) border-box; box-shadow: var(--frame), 0 0 0 1.5px #ffd977, 0 0 14px rgba(255, 200, 96, 0.6); }
+.r-hero.down .r-face { opacity: 0.7; filter: saturate(0.2); }
+.r-back { font: 700 10.5px/8px var(--text); color: var(--soft); white-space: nowrap; }
+.r-lvl { position: absolute; left: 1px; bottom: 9px; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px; background: linear-gradient(#4c3220, #1d110a); box-shadow: 0 0 0 1.5px #d3a047, 0 1px 3px #000; color: #ffeabb; font: 800 12px/18px var(--text); text-align: center; pointer-events: none; }
+.r-star { position: absolute; right: -5px; bottom: 9px; width: 22px; height: 22px; background: var(--i-star) center / contain no-repeat; filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 6px rgba(255, 200, 80, 0.95)); pointer-events: none; animation: beat 1.8s ease-in-out infinite; }
+.r-traybtn { width: 46px; height: 46px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+.r-traybtn img { width: 30px; height: 30px; }
+.r-traybtn .r-lesson { left: auto; right: -4px; top: -5px; }
+/* Who is picked and what it leads, said over the faces while the tray is shut: words, not a button. */
+.r-picked { display: inline-flex; align-items: center; gap: 9px; padding: 2px 12px 2px 8px; border-radius: 7px; background: linear-gradient(90deg, rgba(12, 7, 5, 0.82) 70%, transparent); color: #ffeabb; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.r-picked b { font: 700 13px/1.2 var(--name); white-space: nowrap; }
+.r-picked .r-army { flex-wrap: nowrap; gap: 6px; }
+.r-picked .r-stack { font-size: 13px; }
+.r-picked .r-stack img { width: 19px; height: 19px; }
+.r-plate { display: flex; align-items: center; gap: 8px; width: 250px; min-height: 54px; padding: 5px 8px 6px 11px; text-align: left; border: 2px solid transparent; border-radius: 10px; background: var(--grain) padding-box, var(--walnut) padding-box, var(--gilt) border-box; box-shadow: var(--frame); color: var(--pale); }
+.r-plate .r-who { flex: 1; }
+.r-plate .r-army { flex-wrap: nowrap; gap: 6px; }
+.r-more-mark { font: 700 26px/1 var(--text); color: #e2b45c; }
 .r-face { width: 50px; height: 50px; border-radius: 7px; box-shadow: 0 0 0 1.5px #c8973e, 0 0 0 3px #120a05, inset 0 0 8px #000; object-fit: cover; flex-shrink: 0; }
 .r-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .r-who > b { font: 700 14px/1.1 var(--name); white-space: nowrap; color: #ffeabb; }
@@ -60,25 +80,7 @@
 .r-army { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .r-army.empty { font-size: 13.5px; font-weight: 500; color: var(--soft); }
 /* A hero's card keeps its army to one line, and the cards and the orders over them keep under the top bar. */
-.r-hero .r-army { flex-wrap: nowrap; gap: 6px; }
 .r-more b { color: var(--soft); }
-.r-hero.small { min-height: 48px; padding: 2px 10px 2px 3px; }
-.r-hero.small .r-face { width: 40px; height: 40px; }
-.r-hero.small .r-who { gap: 2px; }
-.r-hero.small .r-stack img { width: 20px; height: 20px; }
-.r-hero.small .r-stack { font-size: 12.5px; }
-.r-hero.small .r-mana { display: none; }
-.r-hero.small .r-mp { height: 4px; }
-.r-hero.small .r-who > b { font-size: 12.5px; }
-.r-hwrap.small .r-facebtn { width: 44px; height: 44px; margin-top: -22px; left: 2px; }
-/* The short screens (an iPhone on its side is 340 high, many an Android 360): three cards and two rows of orders, closed up. */
-@media (max-height: 380px) {
-  .r-heroes.many, .r-heroes.many .r-chips { gap: 4px; }
-  .r-heroes.many .r-hero { min-height: 56px; }
-  .r-heroes.many .r-hero.small { min-height: 44px; padding-top: 0; padding-bottom: 0; }
-  .r-heroes.many .r-hero.small .r-face { width: 36px; height: 36px; }
-  .r-heroes.many .r-hero .r-carried { display: none; }
-}
 .r-stack { display: inline-flex; align-items: center; gap: 1px; font-size: 14px; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; color: #fff1cd; }
 .r-stack img { width: 25px; height: 25px; object-fit: contain; }
 
@@ -90,7 +92,9 @@
 .r-town, .r-fight, .r-sheet, .r-small { position: relative; }
 .r-town::before, .r-dusk::before, .r-fight::before, .r-sheet::before, .r-small::before { content: ''; position: absolute; inset: 2px; border: 1px solid rgba(232, 186, 96, 0.26); border-radius: 7px; pointer-events: none; }
 .r-town::after, .r-dusk::after, .r-fight::after, .r-sheet::after, .r-small::after { content: ''; position: absolute; inset: -5px; pointer-events: none; background: var(--boss) 0 0 / 13px 13px no-repeat, var(--boss) 100% 0 / 13px 13px no-repeat, var(--boss) 0 100% / 13px 13px no-repeat, var(--boss) 100% 100% / 13px 13px no-repeat; }
-.r-site { position: absolute; left: calc(266px + env(safe-area-inset-left)); right: calc(224px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 3px; font-size: 14px; font-weight: 500; line-height: 1.2; pointer-events: none; padding: 7px 12px; animation: rise 200ms ease-out; }
+.r-site { position: absolute; left: calc(268px + env(safe-area-inset-left)); right: calc(224px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 3px; font-size: 14px; font-weight: 500; line-height: 1.2; pointer-events: none; padding: 7px 12px; animation: rise 200ms ease-out; }
+/* With the tray shut a place's card stands over the faces, and the middle of the map is left alone. */
+.r-hud.shut .r-site { left: calc(8px + env(safe-area-inset-left)); right: auto; width: min(340px, calc(100% - 240px - env(safe-area-inset-left) - env(safe-area-inset-right))); bottom: calc(96px + env(safe-area-inset-bottom)); }
 .r-site .r-title { font-size: 16px; }
 .r-guard { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 /* Hiring at a dwelling, on the sheet of the hero that stands there. */
@@ -109,8 +113,6 @@
 
 /* What is said over the map: a line of light across a band of dark, as a film's words are. */
 .r-toast { position: absolute; left: 50%; transform: translateX(-50%); top: 46px; max-width: 74vw; padding: 8px 58px; background: linear-gradient(90deg, transparent, #d8a548 50%, transparent) top / 100% 1.5px no-repeat, linear-gradient(90deg, transparent, #d8a548 50%, transparent) bottom / 100% 1.5px no-repeat, linear-gradient(90deg, transparent, rgba(12, 7, 5, 0.86) 20%, rgba(12, 7, 5, 0.86) 80%, transparent); color: #fff0cb; font-weight: 700; font-size: 15px; text-shadow: 0 1px 3px #000; text-align: center; pointer-events: none; animation: fade 260ms ease-out; }
-/* With three heroes the orders over their cards reach the top of the screen: what is said there moves over. */
-.r-toast.aside { left: calc(266px + env(safe-area-inset-left)); transform: none; max-width: calc(100% - 390px - env(safe-area-inset-left) - env(safe-area-inset-right)); padding: 8px 30px; }
 .r-tip { max-width: min(600px, 66vw); line-height: 1.25; font-weight: 500; }
 
 /* The day's name, as it begins. */
@@ -132,7 +134,9 @@
 .r-veil > .r-card { animation: pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
 .r-sheet { width: min(340px, 86vw); display: flex; flex-direction: column; gap: 9px; text-align: center; padding: 14px 16px; }
 
-.r-pick { position: absolute; left: calc(268px + env(safe-area-inset-left)); top: 54px; width: min(520px, calc(100% - 276px - env(safe-area-inset-left) - env(safe-area-inset-right))); display: flex; flex-direction: column; gap: 8px; animation: rise 260ms ease-out; }
+.r-pick { position: absolute; left: 0; right: 0; margin: 0 auto; top: 54px; width: min(500px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); display: flex; flex-direction: column; gap: 8px; animation: rise 260ms ease-out; }
+.r-pickhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.r-pickhead .r-x { min-height: 44px; min-width: 44px; margin: -4px -7px -4px 0; }
 .r-two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .r-two .r-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; padding: 6px 9px; text-align: center; }
 .r-two .r-btn b { font: 700 15px/1.1 var(--name); color: #ffe5a4; }
@@ -256,14 +260,10 @@
 .r-homechip { background: linear-gradient(180deg, #2f4a80, #1c2d54 55%, #142040) padding-box, linear-gradient(#d3e4ff, #4a6fb5) border-box; color: #dfeaff; }
 .r-homechip[aria-pressed='true'] { background: linear-gradient(180deg, #5b8ce8, #2f59b4) padding-box, linear-gradient(#ffffff, #9fc0ff) border-box; color: #fff; box-shadow: 0 0 0 1px #0c0603, 0 0 18px rgba(110, 165, 255, 0.7); }
 /* A spell can be learnt where this hero stands: a blue mark on the corner of its face. */
-.r-lesson { position: absolute; left: 41px; top: 0; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a8ceff, #3f78d6 55%, #1c3c80); box-shadow: 0 0 0 1.5px #ffe9b0, 0 0 10px rgba(90, 150, 255, 0.95); pointer-events: none; animation: beat 1.8s ease-in-out infinite; }
+.r-lesson { position: absolute; right: -4px; top: -5px; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a8ceff, #3f78d6 55%, #1c3c80); box-shadow: 0 0 0 1.5px #ffe9b0, 0 0 10px rgba(90, 150, 255, 0.95); pointer-events: none; animation: beat 1.8s ease-in-out infinite; }
 .r-lesson::after { content: ''; position: absolute; inset: 3px; background: #fff; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-.r-hwrap.small .r-lesson { left: 32px; top: -2px; }
 
-/* A hero's card has a second way in: its face opens the hero's own sheet. */
 .r-hwrap { position: relative; display: flex; }
-.r-facebtn { position: absolute; left: 3px; top: 50%; width: 54px; height: 54px; margin-top: -27px; border-radius: 8px; background: transparent; border: 0; box-shadow: none; }
-.r-facebtn:active { background: rgba(255, 236, 180, 0.3); transform: none; }
 .r-herosheet { width: min(590px, 94vw); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; font-weight: 500; line-height: 1.25; touch-action: pan-y; padding: 10px 13px; }
 .r-hhead { display: flex; align-items: center; gap: 14px; }
 .r-bigface { width: 104px; height: 104px; margin: 3px; border-radius: 9px; box-shadow: 0 0 0 2px #e0ac4c, 0 0 0 4px #120a05, 0 0 0 5px #7a5620, 0 6px 18px rgba(0, 0, 0, 0.6); object-fit: cover; flex-shrink: 0; }

@@ -61,6 +61,16 @@ watch the ways into its home, and parties beside its main army) is gate 4's, wit
 style / UX pass? Make everything more polished, detailed, and looking like a real AAA game."): every picture,
 the ground, the fog, battles, the panels, the title. It changed no rule: `src/sim`, `src/realm` and `src/ai`
 are what they were. "The look" below is what it made and how to keep to it.
+**Kyle's notes of Dec 22**, having played that build ("Overall looks much better!"), are four. Three are built:
+"Combat visuals sometimes blink or flash, especially when there are a lot of units" ("The look", a battle);
+"If you would enter battle against a trivial enemy, the battle scene is skipped" (`walkover` in `game.ts`); and
+"Navigating the overworld is still very clunky when you have 3 heroes recruited, since they take up so much of
+the screen" (the row of faces, "In the app" below). The fourth is the next milestone's worth of work: **"I'd like
+to make combat turn based so that battlefield strategy, spells, etc become important."** Asked, he chose the
+classic Heroes style (a stack for each kind on hexes, turns by speed, a spell a round), 3 to 5 minutes for a
+battle that matters, and all four of spells, ground, creature abilities and sieges. The design is the doc's fourth
+tab, "Battles by turns": five builds, the first a practice battle from the menu. **It waits for his OK: build
+nothing of it before that.** It goes before the better creatures, which would otherwise be balanced twice.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -327,17 +337,19 @@ stack up waiting for him.
   - a hero rides the map and the battlefield as its class does (`paintHero`: plumed helm and sword, hood and
     bow, cowl and staff; the Saurians' three on great raptors; the field knows which by `e.spec`), and has a
     face of its own (`paintPortrait` in `portraits.ts`: `HUMANS`, `SCALES` and `DWARVES`, six of each people,
-    yours and the rival's). `portrait(kind, who, owner)` is the picture for a panel. A hero's
-    card has two ways in: the card picks the hero, and its face (`.r-facebtn`, a button of its own laid over
-    the picture) opens the hero's sheet (`HeroSheet`, `RealmGame.sheet`): name, title and class, what it is
+    yours and the rival's). `portrait(kind, who, owner)` is the picture for a panel. **Your heroes are a
+    row of faces in the corner** (Dec 22; `HeroFace`, `.r-faces`): a face, its level, its march; a tap picks the
+    hero and goes to it, and a tap on the hero already picked and in sight opens its sheet. The picked one's name and army are words over the row (`.r-picked`), and the scroll beside
+    it opens the **tray** (`RealmGame.tray`): the plate (`HeroPlate`: name, army, what it carries, march, mana) and
+    its orders. A tap on the map puts the tray away. The plate too opens the hero's sheet (`HeroSheet`, `RealmGame.sheet`): name, title and class, what it is
     known for, what it carries, how far to the next level, what it has learnt. What it carries is a line for
     each artifact (`Item`: its picture, `paintArtifact` by `key` and `artifactIcon`, its name, what it does)
     with whatever can be done with it this morning beside it: To another hero, Leave in town or here, and
-    Take for what lies where it stands. A hero's card shows small pictures of what it carries; a barrow's card
+    Take for what lies where it stands. A hero's plate shows small pictures of what it carries; a barrow's card
     says what lies in it before anyone fights for it; a town's sheet says when something is kept there. The
     sheet is the home of magic too: a mana bar under the experience, a line for each spell it knows
     (`SpellLine`, `paintSpell`, `spellIcon`) with Cast, Make ready or Ready, and Forget, and "Taught here"
-    with Learn for what `teachesAt` offers. A hero's card has a blue mana bar once it knows a spell; a
+    with Learn for what `teachesAt` offers. A hero's plate has a blue mana bar once it knows a spell; a
     shrine's card says its spell; a fight's card says what the picked hero will cast, and its result who cast
     what. While a day plays the fog lifts by what each hero saw that morning (`sights`), since a Hawk's Eye
     is gone from the realm by dusk;
@@ -357,10 +369,17 @@ stack up waiting for him.
     each with its own forecast, `nights`, and `spare`, what is left of today when the road has been walked);
   - a tap names a road (`go`), and while that road was named this morning (`fresh`) and either leaves some of
     the day unused or already has more stops than one, the next tap goes on from its end (`then`). Any other
-    road is an old order, and a tap puts a new one in its place. The chips over the hero cards (`.r-chips`,
+    road is an old order, and a tap puts a new one in its place. The chips in the tray (`.r-chips`,
     two across, each 44 px) are the picked hero's standing orders: its stance, who it travels with
-    (`nextCompany`), Undo last stop or Call off the road, and "…and back here". The bar on a hero's card
-    shows in gold how much of today's march its road will use;
+    (`nextCompany`), Undo last stop or Call off the road, and "…and back here"; undoing has a button of its own in
+    the row while the tray is shut. The bar under a hero's face shows in gold how much of today's march its road
+    will use;
+  - a skill or a chest to choose from can wait (`Picks`, `RealmGame.later`): a gold star on the hero's face keeps
+    it, and a tap on the face brings it back;
+  - **an easy fight goes past without its scene** (`walkover`: won against wild things, or a garrison that is
+    nobody's, for a twentieth of the army's worth at the most), with a line at the top and one at dusk; a rival's
+    hero or town is always shown. The menu's "Battles" is one of three (`watch`: 1 all but the easy ones, 2 every
+    one, 0 none). The touch tests ask for every one, but for the test of this;
   - heroes that stand together are drawn side by side (`RealmGame.beside`, which the tap uses too), and the
     town sheet lists every hero of yours in town: recruits go to the one chosen, the picked hero to begin with;
   - `shown` has an entry for every hero from the moment it is hired (`bump`): a hero hired with another in
@@ -684,13 +703,12 @@ this is what was added.
     Saurians went ahead of the Dwarves (83 to 61): six of the Castle's seventeen are the rules, eleven the
     habits, no one of them the cause (each switched off alone gave 55 to 58). No price was touched: the
     balance pass is with the better creatures;
-  - **three heroes on a phone**: with more than two, the cards of heroes that are not picked are small
-    (`HeroCard`'s `small`: 48 px, 44 on screens up to 380 high), every card keeps its army to one line
-    (`Army`'s `max`: three kinds and "+69"), the skill to learn stands beside the column (`.r-pick`), and
-    what is said at the top of the screen moves over (`.r-toast.aside`). An iPhone on its side is 340 high:
-    it is the shortest screen the tests know, and the one that did not fit first;
+  - **three heroes on a phone**: answered with small cards that day and again the next with a row of faces ("In
+    the app", above), since three cards of any size still "take up so much of the screen". An iPhone on its side
+    is 340 high: it is the shortest screen the tests know;
   - **The Way Home was in the game and Kyle, with every building built, had not found it.** So a hero's
-    face carries a blue mark when there is a spell to learn where it stands and it has room (`.r-lesson`),
+    face carries a blue mark when there is a spell to learn where it stands and it has room (`.r-lesson`; the
+    scroll beside the faces carries one when the picked hero could cast The Way Home),
     and a hero that knows the spell, has the mana and is not standing in its only town has it among its
     orders (`.r-homechip`): two taps on the chip to one town, since it cannot be taken back (the second
     within four seconds), and the hero's sheet when there are several ("To Aldermere", "To Kingsbridge").
@@ -813,7 +831,13 @@ with the rest, fetched from nowhere). To keep to it:
   bridge, a hero or a name**: those are for finding out. The small map tints its unseen country by the same rule.
 - **A battle** (`battleview.ts`) is fought in a clearing of the country it was met in (`clearing`: looks only).
   Sparks, embers and dust are `spray`; `shake` for what is heavy. A soldier's bar shows while it is being hurt and
-  fades; a hero's stays. **Nothing in it feeds back into the fight**: `Math.random` is allowed there and nowhere
+  fades; a hero's stays. **Nothing in it may flicker** (Dec 22; measured frame by frame, seven seconds of a battle
+  of hundreds: soldiers turned left and right and back 748 times and changed places front and back 632). So: every
+  pose is painted before the first frame (`warm`; a picture not painted yet is nothing at all for a frame); one
+  figure is drawn before another until it stands a quarter of a tile behind it; a face turns only for a real walk
+  the other way or a target well to that side, and not twice in 420 ms; walking and standing are eased; a wound
+  lights a soldier once in a while and never the whole screen; the more blades in the air the fainter each
+  (`busy`); and everything goes by the frame's own time (`clock`), never `performance.now()`. **Nothing in it feeds back into the fight**: `Math.random` is allowed there and nowhere
   the rules can see.
 - **Panels** (`style.css` has the colours and the buttons, `realm.css` the panels): dark plates with a gilt edge;
   one gold button to a screen, the one it is about (`.r-go`, `.r-next`, `.r-build`, `.begin`); light text on dark,
@@ -892,7 +916,7 @@ people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=kni
 other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
 `npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
-twenty seconds and the touch tests about seventeen minutes (96 runs; over the ten-minute limit of a command
+twenty seconds and the touch tests about twenty minutes (99 runs; over the ten-minute limit of a command
 in the foreground, so run them in the background to a log and poll it). Look at the screen, too: start the dev
 server and take screenshots with a short Playwright script (the look is half of what the Realm is; `lab/screens.mjs` and `lab/gallery.mjs` do it). Results go
 into `docs/BALANCE.md` and the end of the design doc's tab for the milestone (now the Deep Realm's). Then confirm the deploy landed (the built

@@ -11,6 +11,26 @@ async function build(town: Locator, place: RegExp) {
   await town.getByRole('button', { name: place }).tap();
   await town.getByRole('button', { name: /^Build the / }).tap();
 }
+// The battles these tests look at are mostly won easily, and an easy one goes past without its scene: here every one is shown.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('foothold.realm.watch')) localStorage.setItem('foothold.realm.watch', '2'); });
+});
+/** Picks a hero by its face and opens the tray over the faces, where its army and its orders are. */
+async function orders(p: Page, name: string) {
+  const face = p.locator('.r-faces').getByRole('button', { name: new RegExp(`^${name}, level `) });
+  if ((await face.getAttribute('aria-pressed')) !== 'true') await face.tap();
+  const open = p.getByRole('button', { name: `${name}'s army and orders` });
+  if (await open.count()) await open.tap();
+  await expect(p.getByRole('button', { name: `About ${name}` })).toBeVisible();
+}
+/** Opens a hero's own sheet: a tap on its face picks it and goes to it, and the next one opens the sheet. */
+async function about(p: Page, name: string) {
+  const face = p.locator('.r-faces').getByRole('button', { name: new RegExp(`^${name}, level `) }), sheet = p.getByRole('dialog', { name });
+  await face.tap();
+  await p.waitForTimeout(60);
+  if ((await sheet.count()) === 0) await face.tap();
+  await expect(sheet).toBeVisible();
+}
 async function realm(p: Page, query = 'realm=1&seed=7') {
   await p.goto(`./?nosw&${query}`);
   await p.waitForFunction(() => !!(window as Any).__realm);
@@ -35,6 +55,8 @@ const ask = <T>(p: Page, fn: string): Promise<T> => p.evaluate((f) => new Functi
  * them lay over the mine the first tests tap.)
  */
 async function tapTile(p: Page, tx: number, ty: number) {
+  // (A finger cannot reach what lies under the tray either: it is put away first.)
+  await ask(p, '(m) => { m.tray.value = false; }');
   const where = `(m) => ({ x: m.view.w / 2 + (${tx} + 0.5 - m.cam.x) * m.cam.zoom, y: m.view.h / 2 + (${ty} + 0.5 - m.cam.y) * m.cam.zoom, w: m.view.w, h: m.view.h })`;
   let at = await ask<{ x: number; y: number; w: number; h: number }>(p, where);
   if (at.y < 64 || at.y > at.h - 8 || at.x < 8 || at.x > at.w - 8) {
@@ -155,14 +177,18 @@ test('the Realm: a road has stops and may run into the fog, and a hero walks its
   // A stop can be taken off again, and the way back added.
   await p.getByRole('button', { name: 'Take the last stop off this hero\'s road' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].then.length')).toBe(0);
+  await p.getByRole('button', { name: "Sir Aldric's army and orders" }).tap();
   await p.getByRole('button', { name: /^And then back to where/ }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 8, y: 19, fog: false }]);
+  await expect(p.getByRole('button', { name: "Put Sir Aldric's orders away" })).toBeVisible();
   await p.getByRole('button', { name: 'Take the last stop off this hero\'s road' }).tap();
   // Country nobody has seen can be named too: the hero makes for it and finds its way.
   // (A town sees twelve tiles and a hero nine, since Dec 21: the fog begins further off than it did.)
   expect(await ask(p, '(m) => m.g.sides[0].seen[19 * m.g.map.w + 23]')).toBe(0);
   await tapTile(p, 23, 19);
   expect(await ask(p, '(m) => m.g.heroes[0].then')).toEqual([{ x: 23, y: 19, fog: true }]);
+  // A tap on the map puts the tray away: the map comes first.
+  await expect(p.locator('.r-chips')).toHaveCount(0);
   await p.screenshot({ path: info.outputPath('realm-road.png') });
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   await dusk(p);
@@ -193,7 +219,7 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   // The second hero was hired with the first still in town: both stand there, side by side.
   await expect(p.locator('.r-hero')).toHaveCount(2);
   // A hero's face opens its own sheet: who it is, what it is known for, what it has learnt.
-  await p.getByRole('button', { name: 'About Maren' }).tap();
+  await about(p, 'Maren');
   const sheet = p.getByRole('dialog', { name: 'Maren' });
   await expect(sheet).toContainText('Ranger of the Greywood');
   await expect(sheet).toContainText('Archers under this banner shoot a tile further');
@@ -203,7 +229,7 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
   await expect(sheet).toHaveCount(0);
   expect(await ask(p, '(m) => [m.g.heroes[2].x, m.g.heroes[2].y, m.beside(0) !== m.beside(2)]')).toEqual([8, 19, true]);
-  await p.getByRole('button', { name: /^Maren, level 1/ }).tap();
+  await orders(p, 'Maren');
   await noSmallButtons(p);
   await p.getByRole('button', { name: /^Maren travels alone/ }).tap();
   expect(await ask(p, '(m) => m.g.heroes[2].with')).toBe(0);
@@ -256,9 +282,10 @@ test('the Realm: an old grave holds an artifact for the hero who gets to it, and
   expect(await ask(p, `(m) => [m.g.heroes[0].items.length, m.g.sites[${b.id}].gone, m.gone[${b.id}], m.g.heroes[0].x, m.g.heroes[0].y]`)).toEqual([1, true, true, b.x, b.y]);
   await expect(p.locator('.r-dusk')).toContainText('Sir Aldric found the');
   await p.getByRole('button', { name: 'Next morning' }).tap();
-  // Its card shows what it carries, and its sheet says what that is. On the road there is nothing to do with it.
-  await expect(p.locator('.r-hero .r-carried img')).toHaveCount(1);
-  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  // The tray shows what it carries, and its sheet says what that is. On the road there is nothing to do with it.
+  await orders(p, 'Sir Aldric');
+  await expect(p.locator('.r-plate .r-carried img')).toHaveCount(1);
+  await about(p, 'Sir Aldric');
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
   await expect(sheet).toContainText('Carries 1 of 4');
   await expect(sheet.locator('.r-item')).toHaveCount(1);
@@ -268,7 +295,7 @@ test('the Realm: an old grave holds an artifact for the hero who gets to it, and
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
   // Home again (by fiat: the walk is another test's business), it can be left in the town's keeping and taken up.
   await ask(p, '(m) => { const h = m.g.heroes[0]; h.x = 8; h.y = 19; m.syncShown(); m.bump(); }');
-  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  await about(p, 'Sir Aldric');
   await noSmallButtons(p);
   await sheet.getByRole('button', { name: `Leave the ${what} in Aldermere` }).tap();
   await expect(sheet).toContainText('Carries 0 of 4');
@@ -295,7 +322,7 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   await expect(town).toContainText("The Mages' Tower teaches");
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   // A hero in town learns what the tower teaches from its own sheet.
-  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  await about(p, 'Sir Aldric');
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
   await expect(sheet).toContainText('12 of 12 mana');
   await expect(sheet).toContainText('Taught here');
@@ -318,7 +345,8 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-spells.png') });
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
-  await expect(p.locator('.r-hero .r-mana')).toHaveCount(1);
+  await orders(p, 'Sir Aldric');
+  await expect(p.locator('.r-plate .r-mana')).toHaveCount(1);
   // A shrine's card says what it teaches; a fight's card says what will be cast, and the fight pays for it.
   const at = await ask<{ sx: number; sy: number; bx: number; by: number }>(p, `(m) => {
     const s = m.g.sites.find((q) => q.name === 'the Wayside Shrine'), b = m.g.sites.find((q) => q.name === 'Alder Barrow');
@@ -349,7 +377,7 @@ test('the Realm: a spell that strikes is cast in the battle you watch, and the f
     m.cam.x = 7; m.cam.y = 17; m.cam.zoom = 30; m.clamp(); m.bump();
     return { x: b.x, y: b.y };
   }`);
-  await p.getByRole('button', { name: 'About Sir Aldric' }).tap();
+  await about(p, 'Sir Aldric');
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
   await expect(sheet).toContainText('Fireball');
   await expect(sheet.getByRole('button', { name: /^Fireball is ready/ })).toHaveAttribute('aria-pressed', 'true');
@@ -527,23 +555,37 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
     m.give({ t: 'go', p: 0, hero: 0, x: town.x + 4, y: town.y + 1 });
     m.bump();
   }`);
+  // (Dec 22) Three heroes are three faces in a corner: with the tray shut they and what stands by them leave the
+  // map nine tenths of its screen.
   await expect(p.locator('.r-hero')).toHaveCount(3);
-  await expect(p.locator('.r-hero.small')).toHaveCount(2);
   await expect(p.getByRole('button', { name: /^Call off/ })).toBeVisible();
+  await expect(p.locator('.r-chips')).toHaveCount(0);
+  const view = p.viewportSize()!, shut = (await p.locator('.r-heroes').boundingBox())!;
+  expect(shut.width * shut.height).toBeLessThan(view.width * view.height * 0.1);
+  expect(shut.height).toBeLessThan(90);
   // The town's tower teaches what they do not know, and each has room: every face says so.
   await expect(p.getByRole('img', { name: /can learn a spell here/ })).toHaveCount(3);
-  // The orders over the cards are all on the screen, under the counts along the top, and nothing is cut off.
-  const box = await p.locator('.r-chips').boundingBox(), top = await p.locator('.r-top').boundingBox(), cards = await p.locator('.r-heroes').boundingBox();
-  expect(box!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 6);
-  expect(cards!.y + cards!.height).toBeLessThanOrEqual(p.viewportSize()!.height);
-  // A card keeps its army to one line: three kinds and a count of the rest.
-  await expect(p.locator('.r-hero').first().locator('.r-stack')).toHaveCount(4);
-  await expect(p.locator('.r-hero').first().locator('.r-more')).toHaveText('+69');
-  // The skill to learn stands beside the cards, not under them.
-  const pick = await p.getByRole('dialog', { name: 'A new skill' }).boundingBox();
-  expect(pick!.x).toBeGreaterThanOrEqual(box!.x + box!.width);
+  // The skill to learn can wait: a star on the face keeps it, and a tap on the face brings it back.
+  const pick = p.getByRole('dialog', { name: 'A new skill' });
+  await expect(pick).toContainText('Sir Aldric');
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-three-heroes.png') });
+  for (let i = 0; i < 3; i++) await p.getByRole('button', { name: /^Later: / }).tap();
+  await expect(pick).toHaveCount(0);
+  await expect(p.getByRole('img', { name: /has something to choose/ })).toHaveCount(3);
+  await p.locator('.r-faces').getByRole('button', { name: /^Sir Aldric, level/ }).tap();
+  await expect(pick).toContainText('Sir Aldric');
+  // The tray: the army to one line (three kinds and a count of the rest), and the orders, all under the counts
+  // along the top and nothing cut off.
+  await orders(p, 'Sir Aldric');
+  const box = (await p.locator('.r-chips').boundingBox())!, top = (await p.locator('.r-top').boundingBox())!, cards = (await p.locator('.r-heroes').boundingBox())!;
+  expect(cards.y).toBeGreaterThanOrEqual(top.y + top.height);
+  expect(cards.y + cards.height).toBeLessThanOrEqual(view.height);
+  await expect(p.locator('.r-plate .r-stack')).toHaveCount(4);
+  await expect(p.locator('.r-plate .r-more')).toHaveText('+69');
+  expect(box.width).toBeLessThan(260);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-tray.png') });
   // A hero past level twelve goes on learning: thirteen skills for the first of them, and so on.
   expect(await ask(p, `(m) => { for (const q of m.g.heroes) if (q.owner === 0) for (let i = 0; i < 20; i++) m.give({ t: 'skill', p: 0, hero: q.id, pick: i % 2 }); return m.g.heroes[0].skills.reduce((a, b) => a + b, 0); }`)).toBe(13);
   await expect(p.getByRole('dialog', { name: 'A new skill' })).toHaveCount(0);
@@ -567,16 +609,14 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
   await expect(p.getByRole('button', { name: 'Call off the hunt' })).toBeVisible();
   // Out of its town, a hero that knows The Way Home has it among its orders: one tap asks, and only a second
   // on the same chip is the order. With it there are five, three across, and still two rows under the top bar.
+  await p.getByRole('button', { name: "Sir Aldric's army and orders" }).tap();
   const home = p.locator('.r-homechip');
   await expect(home).toHaveText('The Way Home');
   await home.tap();
   await expect(home).toHaveText('Tap again to go');
   expect(await ask(p, '(m) => [m.g.heroes[0].x, m.g.heroes[0].mana >= 10]')).toEqual([11, true]);
-  // What is said at the top of the screen stands beside the orders, not under them.
-  const said = await p.locator('.r-toast').boundingBox();
-  if (said) expect(said.x).toBeGreaterThanOrEqual(box!.x + box!.width);
   const five = await p.locator('.r-chips').boundingBox();
-  expect(five!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 6);
+  expect(five!.y).toBeGreaterThanOrEqual(top.y + top.height);
   expect(five!.height).toBeLessThan(100);
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-hunt.png') });
@@ -599,6 +639,31 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
   await p.getByRole('button', { name: 'Go on' }).tap();
 });
 
+test('an easy fight goes past without its scene, and one that was ever in doubt is shown', async ({ page: p }) => {
+  await realm(p);
+  const set = (n: number) => ask<{ x: number; y: number }>(p, `(m) => {
+    m.setWatch(1);
+    const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    h.army = [{ kind: 60, n: ${n} }, { kind: 61, n: ${n} }]; h.x = 8; h.y = 19;
+    m.sel.value = 0; m.bump(); m.give({ t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+    return { x: b.x, y: b.y };
+  }`);
+  await set(90);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.phase.value !== 'day' || (window as Any).__realm.battle.value, null, { timeout: 30000 });
+  // Ninety Swordsmen and ninety Archers against a few Goblins: no scene, a line at the top, a line at dusk.
+  expect(await ask(p, '(m) => [m.battle.value, m.phase.value]')).toEqual([null, 'dusk']);
+  await expect(p.locator('.r-dusk')).toContainText('A fight at Alder Barrow: won');
+  expect(await ask(p, '(m) => m.toast.value.text.length > 0')).toBe(true);
+  // The menu says which battles are shown, and every one can be.
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  await p.getByRole('button', { name: 'Menu' }).tap();
+  await p.getByRole('button', { name: 'Battles: shown, but for the easy ones' }).tap();
+  await expect(p.getByRole('button', { name: 'Battles: every one shown' })).toBeVisible();
+  await noSmallButtons(p);
+});
+
 test('the Way Home: with two towns, a hero is told which, and goes at once', async ({ page: p }) => {
   await realm(p, 'realm=1&seed=7&country=L');
   const towns = await ask<{ id: number; name: string; x: number; y: number }[]>(p, `(m) => {
@@ -613,6 +678,7 @@ test('the Way Home: with two towns, a hero is told which, and goes at once', asy
   }`);
   expect(towns.length).toBe(2);
   // The chip among its orders does not guess which town: it opens the hero's sheet, which asks.
+  await orders(p, 'Sir Aldric');
   await p.getByRole('button', { name: /^The Way Home: say which town/ }).tap();
   const sheet = p.getByRole('dialog', { name: /Sir Aldric/ });
   await expect(sheet.getByRole('button', { name: `Cast The Way Home to ${towns[0]!.name}` })).toBeEnabled();
@@ -697,7 +763,7 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await expect(town).toContainText('Hornbacks');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   // Its hero is a Hunt-lord, and its sheet says what that means.
-  await p.getByRole('button', { name: 'About Ssarak' }).tap();
+  await about(p, 'Ssarak');
   const sheet = p.getByRole('dialog', { name: 'Ssarak' });
   await expect(sheet).toContainText('Hunt-lord');
   await expect(sheet).toContainText('bite an eighth harder');
@@ -789,7 +855,7 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
   expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
   await expect(town).toContainText('Handgunners');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
-  await p.getByRole('button', { name: 'About Dorrin Hammerfell' }).tap();
+  await about(p, 'Dorrin Hammerfell');
   const sheet = p.getByRole('dialog', { name: 'Dorrin Hammerfell' });
   await expect(sheet).toContainText('Thane');
   await expect(sheet).toContainText('hit an eighth harder');
