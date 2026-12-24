@@ -69,8 +69,15 @@ the screen" (the row of faces, "In the app" below). The fourth is the next miles
 to make combat turn based so that battlefield strategy, spells, etc become important."** Asked, he chose the
 classic Heroes style (a stack for each kind on hexes, turns by speed, a spell a round), 3 to 5 minutes for a
 battle that matters, and all four of spells, ground, creature abilities and sieges. The design is the doc's fourth
-tab, "Battles by turns": five builds, the first a practice battle from the menu. **It waits for his OK: build
-nothing of it before that.** It goes before the better creatures, which would otherwise be balanced twice.
+tab, "Battles by turns": five builds, the first a practice battle from the menu.
+**Then, Dec 23: "The combat is good for now and doesn't need luck. Do another pass on making the visuals and UX
+really good."** So battles have no dice (his, and settled), and before any battle by turns came **the second
+visuals and UX pass** ("The look" and "In the app" below say what it made: a town is a painted valley you stand
+in, creatures have cards, the ground is repainted, the small map is a page of an atlas, and levels, chests, dusk,
+weeks and endings are occasions). Like the first it changed no rule: `src/sim`, `src/realm` and `src/ai` are what
+they were. "Good for now" can be read two ways (the design is approved, or leave battles be for a while): **he has
+been asked which; build nothing of the battles by turns until he says.** When they are built they go before the
+better creatures, which would otherwise be balanced twice.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -326,7 +333,8 @@ stack up waiting for him.
   came up. It waits for gate 4's sharper rival.
 - **In the app** (`src/app/realm`): `game.ts` (`RealmGame`: selection, camera, and the playback of a day the
   rules have already played), `draw.ts` (the map), `paint.ts` (the ground, painted once), `art.ts` (every
-  picture), `battleview.ts` (a battle, watched), `Realm.tsx` (the panels), `save.ts`, `realm.css`. To keep it so:
+  picture), `battleview.ts` (a battle, watched), `Realm.tsx` (the panels), `Town.tsx`, `Creature.tsx`, `Occasions.tsx`,
+  `Guide.tsx`, `bits.tsx` (the small pictures and lines they share), `save.ts`, `realm.css`. To keep it so:
   - while a day plays back the realm is already at the next morning, so the screen draws from its own picture of
     it (`shown`, `owners`, `gone`, `guards`, `was`, and its own `seen`/`vis`), changed an event at a time
     (`happen`); in the morning that picture is the realm (`syncPlaces` on every `bump`);
@@ -380,8 +388,34 @@ stack up waiting for him.
     nobody's, for a twentieth of the army's worth at the most), with a line at the top and one at dusk; a rival's
     hero or town is always shown. The menu's "Battles" is one of three (`watch`: 1 all but the easy ones, 2 every
     one, 0 none). The touch tests ask for every one, but for the test of this;
-  - heroes that stand together are drawn side by side (`RealmGame.beside`, which the tap uses too), and the
-    town sheet lists every hero of yours in town: recruits go to the one chosen, the picked hero to begin with;
+  - heroes that stand together are drawn side by side (`RealmGame.beside`, which the tap uses too), and a
+    town knows every hero of yours in it: recruits go to the one chosen, the picked hero to begin with;
+  - **a town is a place you stand in** (Dec 23; `Town.tsx` the panels, `townview.ts` the scene, `townscape.ts` the
+    painters). It opens on the valley itself, nothing over it but its name, its counts and a dock at the side.
+    Every place it has built is a button as big as it is painted (`.tv-spot`; its `spot(b)` is at least 48 high),
+    and its card (`PlaceCard`) does what the place is for: recruit, trade, hire, see its spells, raise its next
+    level. A plot where something can be built this morning has a hammer in a ring on it, and nothing where nothing
+    can. Whoever waits to be recruited stands in the yard of its dwelling, heroes in town stand in the street (a tap
+    is their sheet), and what is built goes up as you watch (`TownView.set` sees a level rise: `raise`). The dock:
+    Build (the tree), Recruit (everyone who waits, "Recruit all" for all that can be paid for, the garrison, what
+    is kept, heroes for hire), the Market once it stands; one of them is open at a time, on the left, and the
+    valley moves over (`inset`) so that what was tapped stands beside its card. The touch tests open the two with
+    `side(town, 'Build')` and `side(town, 'Recruit')`;
+  - **a creature can be looked at** (`Creature.tsx`, `RealmGame.creature`): its picture is a button wherever there is
+    room for one (`Army` with `onLook`, `.r-look`, guards on a place's card). The card says what it is made of and
+    whom it beats and falls to, **which is read from battles the game fought** (`lore.ts`, made by `npx tsx
+    lab/_lore.ts > src/app/realm/lore.ts` in twenty seconds: every kind against every other, gold for gold, at two
+    sizes, said only where both agree). `lore.test.ts` samples it: **make the table again whenever a unit's numbers
+    or a price change**;
+  - **an occasion** is in `Occasions.tsx`: `Picks` (a skill or a chest), `Dusk`, `Dawn` (as a week begins, who has
+    come), `Ending`. What happens during a day is said where it happens (`RealmGame.spark`, `drawSparks`), counts
+    run to what they have become (`Count`), a hero with the day before it and no orders dozes on its face (`idle`),
+    and the camera glides (`glideTo`; `land()` ends it at once, for the tests). `buzz` is the phone's motor, off
+    with the sound;
+  - **a tap on the map ends with the map** (`touchend` is prevented in `attachRealmInput`): after a touch a phone
+    sends a click to whatever lies under the finger by then, and a card opened by that very tap had its button
+    pressed by nobody (found by the touch tests, Dec 23);
+  - "How to play" is a book (`Guide.tsx`: chapters down the side, one open). A new rule goes into its chapter;
   - `shown` has an entry for every hero from the moment it is hired (`bump`): a hero hired with another in
     town used not to be drawn until the day began;
   - the first mornings of a first realm carry one line of advice (`tip` in `Hud`, until `foothold.realm.known`
@@ -652,9 +686,9 @@ this is what was added.
     Field, an Order, a Chapel, the walls' third level, the hall's fourth. It leaves out what a town can
     never have (`never`: the other of a pair in a town it took, the hall's fourth where another town has
     it): without that it waited for ever. It pays a town's own prices (`creatureIn`);
-  - **on the screen** (`TownTree` in `Realm.tsx`): the tree takes the place of the list of buildings, three
-    columns and seven rows (`TREE_AT`, `BRANCHES`, `NODE`: laid out by numbers, so the lines need no
-    measuring), in a column 420 px wide beside the recruits. A place is a button with its next level's
+  - **on the screen** (`TownTree` in `Town.tsx`; since Dec 23 it is what the town's Build button opens, "In the
+    app"): three columns and seven rows (`TREE_AT`, `BRANCHES`, `NODE`: laid out by numbers, so the lines need no
+    measuring), in a panel 442 px wide. A place is a button with its next level's
     name, pips for its levels, and its gold and what else it is made of, or what it needs; a pair is two
     halves of one cell. **A tap builds nothing**: it picks the place, and the bar under the tree
     (`.r-treebar`) says what it is, what it costs and what stands in its way, and has the button that
@@ -799,7 +833,7 @@ this is what was added.
   what each ruler has as `g`, `t`, `i` and `c`); `lab/_wild.ts` sets
   the wild things against the peoples' creatures and each row of `GUARDS` against a led host.
 
-## The look (Dec 21, 2026: the art pass)
+## The look (Dec 21, 2026: the art pass; Dec 23: the second)
 
 A painted miniature world in cinematic light, under panels of walnut and leather in gilt frames. All of it is
 still made in code; the only files are three typefaces (Cinzel for names and headings, Cinzel Decorative for the
@@ -820,6 +854,23 @@ with the rest, fetched from nowhere). To keep to it:
   `paintCreature`, `paintHero`; artifacts and spells), `icons.ts` (`icon('anvil')`: what the panels are dressed
   with), `portraits.ts`, `palette.ts`, `noise.ts` (looks only). **`REACH` in `art.ts` is how far each creature's
   picture reaches, measured from the paint**: measure it again when a creature is repainted, or it is cut off.
+- **A town's valley** (`townscape.ts`, `townview.ts`). `CASTLE`, `SAURIAN` and `DWARF` are lists of painters by a
+  place's number (`TB`), each standing on (0, 0) and building from the same parts (`framed`, `gable`, `delve`,
+  `hut`, `stall`, `menhir`...), with `Marks` for what moves on it (flags, smoke, fires, windows, glows). `PLOT` says
+  where each place stands and how big a tile is there, the same for every people; `reachOf` how far its picture
+  reaches (measure it again if one grows, or its roof is cut off). `AIR` is the light each people lives in. The land
+  and what stands are painted once onto sheets (`compose`: the back, the front, the near grass, the sky), only the
+  living things are drawn each frame, and beyond either end the land is drawn again turned round. A new people needs
+  nineteen painters, a rampart and an `AIR`; a new building a plot. `node lab/gallery.mjs out.png castle 82` (or
+  `saurian`, `dwarf`) lays a people's places out on a sheet.
+- **The ground** (`paint.ts`) is colours worked out at 22 points to a tile and then **turf at full size**: a square
+  of blades, ripples, dry stalks or grit for each country and for roads (`turfOf`), laid through a mask of where that
+  country is. About twice the work of before to a piece; the masks are kept to the part of a piece that has any.
+  `fieldsOf` tills a few plots about each town, and `paintBrush` (in `scenery.ts`) puts bushes, ferns, stumps and
+  mushrooms on open ground, never beside a place. A morning's light is nearly white (`HOURS`): it was amber, and
+  since every order is given in the morning the whole map was seen through it, and snow was grey.
+- **The small map** (`smallmap.tsx`) is a page of an atlas: parchment, washes of colour as far as you have seen,
+  ranges and woods in ink, rivers and roads with their corners walked off, towns as little keeps.
 - **Portraits** are the one thing not lit by the box: each is painted whole onto a square, airbrushed
   (`soft`: a blurred shape is a shadow cast from off the canvas; canvas filters are not in every Safari), hair
   strand by strand. `Face` is what makes one person not another. A new class needs its case, a new hero its line.

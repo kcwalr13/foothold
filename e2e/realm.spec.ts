@@ -2,12 +2,19 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { type Any, noSmallButtons } from './helpers';
 
+/** Opens the tree or the recruits at the side of a town (it opens on the town itself, with neither), if they are not open already. */
+async function side(town: Locator, which: 'Build' | 'Recruit') {
+  const tab = town.getByRole('button', { name: which, exact: true });
+  if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.tap();
+  await expect(tab).toHaveAttribute('aria-pressed', 'true');
+}
 /** Opens the Realm from a link and waits for its map. */
 /**
  * Builds a place from a town's tree: a tap on it says what it is and what it costs, and the bar under the tree
  * builds it. (Nothing is built by the first tap: one of a pair can never be undone.)
  */
 async function build(town: Locator, place: RegExp) {
+  await side(town, 'Build');
   await town.getByRole('button', { name: place }).tap();
   await town.getByRole('button', { name: /^Build the / }).tap();
 }
@@ -56,7 +63,7 @@ const ask = <T>(p: Page, fn: string): Promise<T> => p.evaluate((f) => new Functi
  */
 async function tapTile(p: Page, tx: number, ty: number) {
   // (A finger cannot reach what lies under the tray either: it is put away first.)
-  await ask(p, '(m) => { m.tray.value = false; }');
+  await ask(p, '(m) => { m.tray.value = false; m.land(); }');
   const where = `(m) => ({ x: m.view.w / 2 + (${tx} + 0.5 - m.cam.x) * m.cam.zoom, y: m.view.h / 2 + (${ty} + 0.5 - m.cam.y) * m.cam.zoom, w: m.view.w, h: m.view.h })`;
   let at = await ask<{ x: number; y: number; w: number; h: number }>(p, where);
   if (at.y < 64 || at.y > at.h - 8 || at.x < 8 || at.x > at.w - 8) {
@@ -211,6 +218,7 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   // The Tavern offers both heroes still to be had, each with its face and what it is known for.
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
   const tavern = p.getByRole('dialog', { name: 'Aldermere' });
+  await side(tavern, 'Recruit');
   await expect(tavern.getByRole('button', { name: 'Hire Brother Osric, Healer of Aldermere: 1200 gold' })).toContainText('one in five of the fallen');
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-tavern.png') });
@@ -237,6 +245,7 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   // In town, recruits go to whichever hero you choose: the picked one, to begin with.
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
   const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await side(town, 'Recruit');
   await expect(town.getByRole('button', { name: 'Maren', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await noSmallButtons(p);
   const before = await ask<number>(p, '(m) => m.g.heroes[2].army.reduce((n, s) => n + s.n, 0)');
@@ -311,6 +320,7 @@ test('the Realm: an old grave holds an artifact for the hero who gets to it, and
   // The town's own sheet says when something is kept there.
   await ask(p, "(m) => { m.give({ t: 'drop', p: 0, hero: 0, slot: 0 }); }");
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  await side(p.getByRole('dialog', { name: 'Aldermere' }), 'Recruit');
   await expect(p.getByRole('dialog', { name: 'Aldermere' })).toContainText('Kept here');
 });
 
@@ -319,6 +329,7 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.g.sides[0].crystal = 9; m.give({ t: 'build', p: 0, town: 0, b: 10 }); }");
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
   const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await side(town, 'Recruit');
   await expect(town).toContainText("The Mages' Tower teaches");
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   // A hero in town learns what the tower teaches from its own sheet.
@@ -423,6 +434,8 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-town.png') });
   // A week's swordsmen are waiting; all of them join the hero standing in town.
+  await side(town, 'Recruit');
+  await noSmallButtons(p);
   await town.getByRole('button', { name: 'Recruit 8 Swordsmen' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 61).n')).toBe(16);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 8 * 70);
@@ -431,6 +444,7 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
   await town.getByRole('button', { name: /^Tavern: One building a day/ }).tap();
   await expect(town.getByRole('button', { name: /^Build the Tavern/ })).toBeDisabled();
+  await side(town, 'Recruit');
   await expect(town).toContainText('Archers');
   // Recruits can be told to stay home.
   await town.getByRole('button', { name: 'Stay in town' }).tap();
@@ -440,6 +454,72 @@ test('the Realm: the town builds one thing a morning and recruits into the hero 
   expect(await ask(p, '(m) => m.g.towns[0].garrison.length')).toBe(0);
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   await expect(town).toHaveCount(0);
+});
+
+test('a town is a place you stand in: what it has built can be tapped, what it can build has a stake in the ground, and a creature can be looked at', async ({ page: p }, info) => {
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await realm(p);
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  // It opens on the town itself: its two first places, and stakes where something could go up this morning.
+  await expect(town.locator('.tv-panel')).toHaveCount(0);
+  await expect(town.locator('.tv-spot.up')).toHaveCount(2);
+  expect(await town.locator('.tv-spot.plot').count()).toBeGreaterThan(3);
+  await noSmallButtons(p);
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: info.outputPath('town-scene.png') });
+  /** Taps a place where it stands: the scene is slid along until it does, as a finger would. */
+  const tapPlace = async (name: string) => {
+    const spot = town.getByRole('button', { name, exact: true });
+    await p.evaluate(([b]) => { const v = (window as Any).__town, el = [...document.querySelectorAll('.tv-spot')].find((q) => q.getAttribute('aria-label') === b) as HTMLElement; v.drag(v.w / 2 - (el.offsetLeft + el.offsetWidth / 2) + v.pan); v.flick = 0; }, [name]);
+    await spot.tap();
+  };
+  // The barracks: who waits there, taken into the hero in town at a tap, without opening any list.
+  await tapPlace('See the Barracks');
+  const card = town.locator('.r-place');
+  await expect(card).toContainText('8 waiting');
+  await noSmallButtons(p);
+  // Its picture is the creature's own card: what it is made of, and whom it beats by the game's own battles.
+  await card.getByRole('button', { name: 'About Swordsmen' }).tap();
+  const lore = p.getByRole('dialog', { name: 'Swordsmen' });
+  await expect(lore).toContainText('Health');
+  await expect(lore).toContainText('Beats, gold for gold');
+  await expect(lore.getByRole('button', { name: 'About Pikemen' })).toBeVisible();
+  await noSmallButtons(p);
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: info.outputPath('creature-card.png') });
+  await lore.getByRole('button', { name: 'Put this away' }).tap();
+  await card.getByRole('button', { name: 'Recruit 8 Swordsmen' }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 61).n')).toBe(16);
+  await card.getByRole('button', { name: 'Put this away' }).tap();
+  // A stake in the ground is a place that could be raised: its card says what it is and what it costs, and raises it.
+  await tapPlace('Where the Archery Range would stand');
+  await expect(card).toContainText('Not built yet');
+  expect(await ask(p, '(m) => m.g.towns[0].built[2] ?? 0')).toBe(0);
+  await card.getByRole('button', { name: 'Raise the Archery Range: 700 gold, 5 timber' }).tap();
+  expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
+  await expect(town.getByRole('button', { name: 'See the Archery Range' })).toBeVisible();
+  // One building a morning: the other stakes come up.
+  await expect(town.locator('.tv-spot.plot')).toHaveCount(0);
+  await p.waitForFunction(() => (window as Any).__town.rises.length === 0);
+  await p.screenshot({ path: info.outputPath('town-raised.png') });
+  // Everyone who waits and can be paid for, at one tap. (Two dwellings' worth: the swordsmen are put back by the test.)
+  await ask(p, '(m) => { m.g.towns[0].pool[0] = 5; m.g.sides[0].gold = 5000; m.bump(); }');
+  await side(town, 'Recruit');
+  await town.getByRole('button', { name: /^Recruit everyone you can pay for: 11 for 830 gold/ }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.towns[0].pool[0], m.g.towns[0].pool[1]]')).toEqual([5000 - 830, 0, 0]);
+  await side(town, 'Recruit');
+  // The hero in town stands in its street: a tap on it is its sheet, and from there back to the town.
+  await town.getByRole('button', { name: 'Recruit', exact: true }).tap();
+  await tapPlace('Sir Aldric is in town: about Sir Aldric');
+  await expect(p.getByRole('dialog', { name: 'Sir Aldric' })).toBeVisible();
+  await p.getByRole('dialog', { name: 'Sir Aldric' }).getByRole('button', { name: 'Back to the town' }).tap();
+  await expect(town).toBeVisible();
+  await town.getByRole('button', { name: 'Back to the map' }).tap();
+  await expect(town).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('timber and iron: the top bar counts four things, a building says what it is short of, and the Market trades one for another', async ({ page: p }, info) => {
@@ -455,6 +535,7 @@ test('timber and iron: the top bar counts four things, a building says what it i
   // A building is priced in what it is made of, and says what is lacking.
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
   const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await side(town, 'Build');
   await expect(town.getByRole('button', { name: /^Archery Range: build for 700 gold, 5 timber$/ })).toBeEnabled();
   await expect(town.getByRole('button', { name: /^Pike Yard: build for 1100 gold, 5 timber, 2 iron$/ })).toBeEnabled();
   await ask(p, '(m) => { m.g.sides[0].timber = 0; m.bump(); }');
@@ -489,6 +570,7 @@ test("a town is a tree: a tap says what a place is, the bar builds it, and one o
   await ask(p, "(m) => { const g = m.g, t = g.towns[0]; Object.assign(g.sides[0], { gold: 60000, timber: 400, iron: 400, crystal: 400 }); t.built[8] = 1; t.built[9] = 1; m.bump(); }");
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
   const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await side(town, 'Build');
   // Every place a town can have is on the tree, the pairs as two halves of one cell, and nothing is too small to tap.
   await expect(town.locator('.r-node:not(.r-pair)')).toHaveCount(13);
   await expect(town.locator('.r-half')).toHaveCount(6);
@@ -693,6 +775,10 @@ test('the menu leads to the Realm, and a realm is kept every morning and picked 
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'How to play' }).tap();
   await expect(p.locator('.how')).toContainText('No clock runs');
+  // It is a book: a chapter is opened by its name, and only one lies open.
+  await p.getByRole('button', { name: 'Roads', exact: true }).tap();
+  await expect(p.locator('.how')).toContainText('six stops');
+  await expect(p.locator('.how')).not.toContainText('No clock runs');
   await noSmallButtons(p);
   await p.getByRole('button', { name: 'Back' }).tap();
   await p.getByRole('button', { name: 'A new realm' }).tap();
@@ -751,15 +837,18 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   // The town is theirs: its name, its list, its creatures.
   await p.getByRole('button', { name: 'Open Sunstone Hollow' }).tap();
   const town = p.getByRole('dialog', { name: 'Sunstone Hollow' });
+  await side(town, 'Build');
   await expect(town).toContainText('Raptor Run');
   await expect(town).toContainText("Hunters' Fire");
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('saurian-town.png') });
+  await side(town, 'Recruit');
   await town.getByRole('button', { name: 'Recruit one Raptor' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 11).n')).toBe(13);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 28);
   await build(town, /^Hornback Pen: build for 1100 gold/);
   expect(await ask(p, '(m) => m.g.towns[0].built[3]')).toBe(1);
+  await side(town, 'Recruit');
   await expect(town).toContainText('Hornbacks');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   // Its hero is a Hunt-lord, and its sheet says what that means.
@@ -844,15 +933,18 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
   await p.screenshot({ path: info.outputPath('dwarf-morning.png') });
   await p.getByRole('button', { name: 'Open Anvilgate' }).tap();
   const town = p.getByRole('dialog', { name: 'Anvilgate' });
+  await side(town, 'Build');
   await expect(town).toContainText('Axe Hall');
   await expect(town).toContainText('Mead Hall');
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dwarf-town.png') });
+  await side(town, 'Recruit');
   await town.getByRole('button', { name: 'Recruit one Axeman' }).tap();
   expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 52).n')).toBe(11);
   expect(await ask(p, '(m) => m.g.sides[0].gold')).toBe(1500 - 55);
   await build(town, /^Gunsmith: build for 700 gold/);
   expect(await ask(p, '(m) => m.g.towns[0].built[2]')).toBe(1);
+  await side(town, 'Recruit');
   await expect(town).toContainText('Handgunners');
   await town.getByRole('button', { name: 'Back to the map' }).tap();
   await about(p, 'Dorrin Hammerfell');
@@ -1158,6 +1250,7 @@ test('a town that is nobody\'s: its card says whose it was and who holds it; tak
   await ask(p, `(m) => { m.town.value = m.g.sites.find((s) => s.x === ${at.x} && s.y === ${at.y}).id; }`);
   const sheet = p.getByRole('dialog', { name: at.name });
   await expect(sheet).toContainText('Raptor Run');
+  await side(sheet, 'Recruit');
   await expect(sheet).toContainText('Hornbacks');
   await p.screenshot({ path: info.outputPath('hold-sheet.png') });
   await noSmallButtons(p);

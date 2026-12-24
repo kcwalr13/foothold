@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { def } from '../../sim/data';
 import { ARTIFACTS, RES, SPELLS, TB, TIER_NAMES, classOf, howMany, type Purse } from '../../realm/data';
-import type { Stack } from '../../realm/types';
-import { ToyBox } from '../toys';
+import { ST, type Site, type Stack } from '../../realm/types';
+import { ToyBox, type Pen } from '../toys';
 import { STILL } from './sky';
 import { noMarks, paintPlace, paintRampart } from './townscape';
-import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
+import { paintBarrow, paintChest, paintDen, paintDwelling, paintLair, paintLookout, paintMine, paintSawmill, paintShrine, paintTown, paintWell } from './places';
+import { INK, bannerOf, townLook, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
 
 /** A number that runs to what it has become, so that you see it change and which way. */
 export function Count({ n }: { n: number }) {
@@ -86,6 +87,23 @@ export function placeIcon(look: number, b: number, lvl: number, owner: number): 
       p.x.translate(wall ? -1.5 : 0, up); const s = b === TB.tower ? 0.86 : b === TB.hall ? 0.92 : 1; p.x.scale(s, s);
       if (wall) paintRampart(p, noMarks(), look, lvl, 4.3, bannerOf(owner)); else paintPlace(p, noMarks(), look, b, lvl, bannerOf(owner));
     }, INK, 'cut', 2.2).toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
+/** A place on the map, for its card: as it stands out there, whoever holds it. */
+export function siteIcon(s: Site, biome: number, people: string, walls: number, owner: number): string {
+  const snow = biome === 1, key = `site:${s.kind}:${s.tier}:${biome}:${s.kind === ST.Town ? `${people}:${walls}:${owner}` : ''}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    // The painter, how far its picture reaches, and how far down it is set so that it stands in the middle.
+    const [paint, half, down]: [(p: Pen) => void, number, number] = s.kind === ST.Town ? [(p) => paintTown(p, bannerOf(owner), walls, townLook(people), 2), 2.3, 1.15]
+      : s.kind === ST.Sawmill ? [(p) => paintSawmill(p, snow), 1.05, 0.44] : s.kind === ST.Chest ? [(p) => paintChest(p, s.tier), 0.62, 0.26] : s.kind === ST.Lookout ? [paintLookout, 1.15, 0.9]
+      : s.kind === ST.Den || s.kind === ST.Camp ? [paintDen, 0.88, 0.36] : s.kind === ST.Lair ? [(p) => paintLair(p, s.tier), 1.3, 0.5] : s.kind === ST.Barrow ? [(p) => paintBarrow(p, s.tier, biome, false), 1.12, 0.4]
+      : s.kind === ST.Shrine ? [paintShrine, 0.8, 0.56] : s.kind === ST.Dwelling ? [paintDwelling, 1.12, 0.42] : s.kind === ST.Well ? [paintWell, 0.8, 0.52]
+      : [(p) => paintMine(p, s.kind === ST.Crystal, snow, s.kind === ST.IronMine), 1.05, 0.44];
+    url = box.picture(180, half, (p) => { p.x.translate(0, down); paint(p); }, INK, 'cut', 2.2).toDataURL();
     ICONS.set(key, url);
   }
   return url;

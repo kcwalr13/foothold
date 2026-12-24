@@ -127,7 +127,7 @@ export class TownView {
   spot(b: number): { x: number; y: number; w: number; h: number } {
     const [px, py, u] = PLOT_OF(b), h = this.h, off = (this.width - WIDE * h) / 2;
     const tall = b === TB.hall ? 2.1 : b === TB.tower ? 2.1 : b === TB.lair ? 1.3 : 1.05, across = b === TB.hall ? 1.9 : b === TB.tower ? 1.1 : b === TB.lair ? 2.2 : 2.3;
-    if (b === TB.walls) return { x: off + 1.76 * h, y: py * h - 0.125 * h, w: 0.24 * h, h: 0.125 * h };
+    if (b === TB.walls) { const tall0 = Math.max(48, 0.13 * h); return { x: off + 1.76 * h, y: py * h - tall0, w: 0.24 * h, h: tall0 }; }
     return { x: off + px * h - (across * u * h) / 2, y: (py - tall * u) * h, w: across * u * h, h: tall * u * h + 0.02 * h };
   }
 

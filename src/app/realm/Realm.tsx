@@ -13,7 +13,7 @@ import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { dress, icon } from './icons';
 import { dawnOrders, realmBot } from '../../ai/realm';
-import { Army, Count, Item, SpellLine, artifactIcon, portrait } from './bits';
+import { Army, Count, Item, SpellLine, artifactIcon, portrait, siteIcon } from './bits';
 import { RealmGame, type PathView, type Stop } from './game';
 import { CreatureCard } from './Creature';
 import { Dawn, Dusk, Ending, Picks, SKILL_ICON, choosing } from './Occasions';
@@ -86,12 +86,17 @@ function attachRealmInput(canvas: HTMLCanvasElement, m: RealmGame): () => void {
     const r = canvas.getBoundingClientRect();
     m.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
   };
+  // A tap on the map ends with the map. After a touch a phone sends a click to whatever lies under the finger by
+  // then, and that may be a card this very tap has opened: its guards' button would be pressed by nobody.
+  const mine = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+  canvas.addEventListener('touchend', mine, { passive: false });
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', wheel, { passive: false });
   return () => {
+    canvas.removeEventListener('touchend', mine);
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
@@ -178,8 +183,13 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   const inSight = m.g.sides[m.me]!.vis[s.y * m.g.map.w + s.x] === 1;
   return (
     <div class="r-card r-site" role="status">
-      <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
-      <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
+      <div class="r-shead">
+        <img src={siteIcon(s, m.g.map.biome[s.y * m.g.map.w + s.x] ?? 0, m.g.towns.find((q) => q.site === s.id)?.people ?? 'knight', Math.min(3, m.g.towns.find((q) => q.site === s.id)?.built[TB.walls] ?? 0), s.owner)} alt="" />
+        <span>
+          <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
+          <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
+        </span>
+      </div>
       {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words onLook={(k) => { m.creature.value = k; }} /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
@@ -301,7 +311,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
               : <span class="r-xp" aria-label={`${h.xp} of ${need} experience to level ${h.lvl + 1}`}><i style={{ width: `${Math.min(100, Math.round((h.xp * 100) / need))}%` }} /><small>{h.xp} of {need} to level {h.lvl + 1}</small></span>}
             <span class="r-xp r-manabar" aria-label={`${h.mana} of ${manaOf(h)} mana`}><i style={{ width: `${Math.min(100, Math.round((h.mana * 100) / manaOf(h)))}%` }} /><small>{h.mana} of {manaOf(h)} mana</small></span>
           </div>
-          <button class="r-btn r-x" aria-label="Back to the map" onClick={close}>✕</button>
+          <button class="r-btn r-x" aria-label={m.town.value >= 0 ? 'Back to the town' : 'Back to the map'} onClick={close}>✕</button>
         </div>
         {hires && (() => {
           // A dwelling it stands on: who is for hire, and buttons to hire one or all it can pay for.
