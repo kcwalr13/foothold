@@ -349,3 +349,40 @@ button.r-hire { display: flex; align-items: center; gap: 11px; min-height: 64px;
 .r-smallside p b { color: #ffeabb; }
 .r-smallside .r-dim { color: var(--soft); font-size: 13px; }
 .r-smallside .r-grow { flex: 1; }
+
+/* ---------- a creature's card ---------- */
+.cc-veil { z-index: 14; }
+.cc { display: flex; gap: 14px; width: min(690px, 96vw); max-height: 95vh; padding: 10px 12px 10px 10px; }
+/* It stands in a light of its own, on a patch of ground. */
+.cc-stage { position: relative; width: 232px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: radial-gradient(ellipse 72% 13% at 50% 84%, rgba(8, 6, 4, 0.75), transparent 72%), radial-gradient(ellipse 90% 26% at 50% 88%, #6d7a3c, #3c4a24 62%, transparent 72%), radial-gradient(circle at 46% 40%, #f6d694 0, #b98a4e 26%, #5a4030 56%, #20140e 92%); box-shadow: 0 0 0 1.5px #c8973e, 0 0 0 3px #120a05, inset 0 0 34px rgba(0, 0, 0, 0.7); display: flex; align-items: flex-end; justify-content: center; }
+.cc-stage img { width: 228px; height: 228px; object-fit: contain; margin-bottom: 9%; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.5)); animation: stand 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes stand { from { opacity: 0; transform: translateY(16px); } }
+.cc-body { flex: 1; min-width: 0; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 7px; font-size: 14.5px; font-weight: 500; line-height: 1.22; }
+.cc-body p { margin: 0; color: #eadcb9; }
+.cc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cc-head { margin-bottom: -14px; }
+.cc-head span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.cc-head .r-title { font-size: 23px; }
+.cc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; }
+.cc-stats span { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; align-items: baseline; }
+.cc-stats i { font: 700 11.5px var(--name); color: #d9b469; }
+.cc-stats b { font: 700 13.5px var(--text); color: #fff1cd; }
+.cc-stats i { order: 1; } .cc-stats b { order: 2; text-align: right; }
+.cc-stats em { order: 3; grid-column: 1 / -1; height: 7px; border-radius: 4px; background: #0d0704; box-shadow: 0 0 0 1px rgba(201, 151, 62, 0.45); overflow: hidden; }
+.cc-stats u { display: block; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #c8f08e, #69ad3c 45%, #3f7a22); }
+.cc-stats .harm u { background: linear-gradient(180deg, #ffb39a, #d8513a 45%, #8e2417); }
+.cc-stats .reach u { background: linear-gradient(180deg, #bfe4ff, #3f84d8 50%, #1f4b94); }
+.cc-stats .pace u { background: linear-gradient(180deg, #ffe9a4, #e0a838 50%, #96601a); }
+.cc-marks { display: flex; flex-wrap: wrap; gap: 5px; }
+.cc-marks i { padding: 2px 9px 3px; border-radius: 9px; font: 700 12.5px/1.15 var(--text); color: #ffe9b8; background: rgba(232, 186, 96, 0.14); box-shadow: inset 0 0 0 1px rgba(232, 186, 96, 0.4); }
+.cc-vs { display: flex; flex-direction: column; gap: 3px; padding-top: 5px; border-top: 1px solid rgba(232, 186, 96, 0.2); }
+.cc-vs.good .r-lbl { color: var(--good); }
+.cc-vs.bad .r-lbl { color: var(--bad); }
+.cc-row { display: flex; gap: 5px; }
+.cc-foe { width: 62px; height: 58px; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0; padding: 0 1px 3px; border-radius: 8px; background: var(--well) padding-box, linear-gradient(#80602f, #4a3417) border-box; box-shadow: none; }
+.cc-foe img { width: 38px; height: 38px; object-fit: contain; }
+.cc-foe small { font: 700 10.5px/1 var(--text); color: #e9d6ac; white-space: nowrap; }
+@media (max-height: 375px) { .cc-foe { height: 53px; } .cc-foe img { width: 34px; height: 34px; } .cc-body { gap: 5px; } .cc-stage img { width: 212px; height: 212px; } }
+/* Guards named on a place's card can be looked at too: the card lets taps through, these do not. */
+.r-site .r-stackbtn { pointer-events: auto; padding: 0 10px 0 4px; gap: 4px; }
+.r-site .r-stackbtn b { font: 700 14px var(--text); }

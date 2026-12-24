@@ -27,6 +27,18 @@ export function creatureIcon(kind: number, owner: number): string {
   return url;
 }
 
+/** The same creature, large: for its own card. */
+export function creatureLarge(kind: number, owner: number): string {
+  const key = `large:${kind}:${owner}`;
+  let url = ICONS.get(key);
+  if (!url) {
+    const [half, along, down] = creatureFrame(kind);
+    url = box.picture(460, half, (p) => { p.x.translate(along, down); paintCreature(p, kind, bannerOf(owner), 0); }, INK, 'top', 4).toDataURL();
+    ICONS.set(key, url);
+  }
+  return url;
+}
+
 /** A hero's portrait for a panel: its class's dress, its side's colours, its own face. */
 export function portrait(kind: number, who: number, owner: number): string {
   const cls = classOf(kind, who).spec - 1, key = `face:${cls}:${owner}`;
@@ -111,8 +123,8 @@ export function Army({ army, owner, words, max, onLook }: { army: readonly Stack
   return (
     <span class="r-army" aria-label={max !== undefined ? army.map((s) => `${s.n} ${s.n === 1 ? def(s.kind).name : def(s.kind).plural}`).join(', ') : undefined}>
       {onLook ? shown.map((s) => (
-        <button class="r-stack r-stackbtn" key={s.kind} aria-label={`About ${def(s.kind).plural}: ${s.n} here`} onClick={() => onLook(s.kind)}>
-          <img src={creatureIcon(s.kind, owner)} alt="" /><b>{s.n}</b>
+        <button class="r-stack r-stackbtn" key={s.kind} aria-label={words ? `About ${def(s.kind).plural}` : `About ${def(s.kind).plural}: ${s.n} here`} onClick={() => onLook(s.kind)}>
+          <img src={creatureIcon(s.kind, owner)} alt="" /><b>{words ? (s.n === 1 ? `one ${def(s.kind).name}` : `${howMany(s.n)} ${def(s.kind).plural}`) : s.n}</b>
         </button>
       )) : shown.map((s) => (
         <span class="r-stack" key={s.kind} title={def(s.kind).plural}>

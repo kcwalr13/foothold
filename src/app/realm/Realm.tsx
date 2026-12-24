@@ -16,6 +16,7 @@ import { dress, icon } from './icons';
 import { dawnOrders, realmBot } from '../../ai/realm';
 import { Army, Item, SpellLine, artifactIcon, listed, portrait } from './bits';
 import { RealmGame, type PathView, type Stop } from './game';
+import { CreatureCard } from './Creature';
 import { TownSheet } from './Town';
 import { SmallMap } from './smallmap';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
@@ -179,10 +180,10 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
     <div class="r-card r-site" role="status">
       <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
       <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
-      {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
+      {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words onLook={(k) => { m.creature.value = k; }} /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
       {s.kind === ST.Barrow && s.items.map((id, i) => <Item key={i} id={id} />)}
       {s.kind === ST.Shrine && s.spell >= 0 && <SpellLine id={s.spell} />}
-      {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words /></span>}
+      {s.guards.length > 0 && <span class="r-guard">Guarded by <Army army={s.guards} owner={-1} words onLook={(k) => { m.creature.value = k; }} /></span>}
       {band && <span class="r-band">{band}.</span>}
       {stop?.fight && <FightLines m={m} f={stop.fight} foe={s.owner} />}
       {pv && stop && <span class="r-eta">{eta(pv, stop)}</span>}
@@ -380,7 +381,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
         </div>
         <div class="r-home">
           <span class="r-lbl">{h.down ? `Back on day ${h.down}` : 'Leads'}</span>
-          {!h.down && <Army army={h.army} owner={h.owner} />}
+          {!h.down && <Army army={h.army} owner={h.owner} onLook={(k) => { m.creature.value = k; }} />}
         </div>
       </div>
     </div>
@@ -681,6 +682,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       {m.battle.value && (m.watch.value > 0 ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
       {m.sheet.value >= 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
+      {m.creature.value >= 0 && <CreatureCard m={m} kind={m.creature.value} rev={rev} />}
       <div class="r-heroes">
         {tray && picked && <HeroPlate m={m} h={picked} rev={rev} />}
         {!tray && phase === 'morning' && picked && !picked.down && <span class="r-picked"><b>{m.name(picked)}</b><Army army={picked.army} owner={m.me} max={3} /></span>}
