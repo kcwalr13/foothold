@@ -70,6 +70,9 @@ export class Sky {
     x.globalCompositeOperation = 'source-over';
   }
 
+  /** How much of a cloud's shadow falls just now: half as much on snow, which is never dark. Eased as the screen goes from one country to the next. */
+  private depth = 0.86;
+
   /** The shadows of clouds, sliding over everything that stands. */
   shade(x: Ctx, ox: number, oy: number, z: number, vw: number, vh: number, d: number, now: number, sun: number): void {
     this.pattern ??= x.createPattern(clouds(), 'repeat');
@@ -78,7 +81,9 @@ export class Sky {
     const k = (22 * z) / 128, t = STILL ? 0 : now / 1000;
     p.setTransform(new DOMMatrix([k, 0, 0, k * 0.8, ox + t * 0.34 * z, oy + t * 0.12 * z]));
     x.setTransform(d, 0, 0, d, 0, 0);
-    x.globalAlpha = sun > 0.86 ? Math.max(0, 1 - (sun - 0.86) * 9) : 1;
+    const { w, h, biome } = this.map, mid = biome[Math.max(0, Math.min(h - 1, Math.floor((vh / 2 - oy) / z))) * w + Math.max(0, Math.min(w - 1, Math.floor((vw / 2 - ox) / z)))];
+    this.depth += ((mid === BIO.Snow ? 0.4 : 0.86) - this.depth) * 0.06;
+    x.globalAlpha = this.depth * (sun > 0.86 ? Math.max(0, 1 - (sun - 0.86) * 9) : 1);
     x.fillStyle = p;
     x.fillRect(0, 0, vw, vh);
     x.globalAlpha = 1;

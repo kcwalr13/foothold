@@ -152,6 +152,35 @@ const HILLS: readonly { w: number; h: number; deep: number; flat: number; at: re
   { w: 5.2, h: 3.4, deep: 1.9, flat: 1.0, at: [[0.0, -0.25, 2.95, 2.0], [-0.95, -0.1, 1.95, 1.35], [1.0, -0.15, 2.1, 1.35]] },
 ];
 
+/**
+ * What grows and lies about on open ground, none of it higher than a boot: `v` picks a bush in berry, a fern, a
+ * stump with its axe-marks, a ring of mushrooms, a fallen log, or a heap of field stones. `look` is the country's.
+ */
+export function paintBrush(p: Pen, v: number, look: number): void {
+  const r = seeded(300 + v * 7 + look * 31), G = look === 1 ? ['#6f8794', '#a9bcc8', '#e8f0f5'] : look === 2 ? ['#7a4a26', '#b0752f', '#dfae52'] : ['#2f5a2c', '#4f8a3a', '#8fc052'];
+  if (v === 0) {
+    p.o(G[0]!, 0, -0.14, 0.27, 0.17); p.o(G[0]!, -0.14, -0.1, 0.17, 0.12); p.o(G[0]!, 0.16, -0.1, 0.17, 0.12);
+    for (let i = 0; i < 64; i++) { const a = r() * 6.283, d = Math.sqrt(r()), x = Math.cos(a) * d * 0.29, y = -0.15 + Math.sin(a) * d * 0.17, up = (-0.15 - y) * 3 - x + (r() - 0.5) * 0.5; p.o(G[up > 0.3 ? 2 : up > -0.12 ? 1 : 0]!, x, y, 0.042, 0.03, r() * 3); }
+    if (look !== 1) for (let i = 0; i < 8; i++) p.o(look === 2 ? '#8a5aa8' : i % 2 ? '#d8443a' : '#f0605a', (r() - 0.5) * 0.44, -0.06 - r() * 0.2, 0.02);
+  } else if (v === 1) {
+    for (let i = 0; i < 11; i++) { const a = -Math.PI * (0.06 + (i / 10) * 0.88), L = 0.3 + r() * 0.1, x = Math.cos(a) * L, y = Math.sin(a) * L * 0.86; p.l(G[0]!, 0.05, [0, 0, x * 0.55, y * 0.75, x, y * 0.82]); p.l(G[i % 2 ? 1 : 2]!, 0.026, [0, -0.01, x * 0.55, y * 0.77, x, y * 0.84]); for (let j = 2; j < 6; j++) { const k = j / 6; p.l(G[1]!, 0.018, [x * k - 0.03, y * k * 0.98, x * k, y * k * 0.96 - 0.03]); } }
+  } else if (v === 2) {
+    p.s(BARK_D, [-0.24, 0.03, -0.13, -0.05, -0.13, -0.2, 0.14, -0.2, 0.14, -0.05, 0.26, 0.03, 0.08, 0.0, -0.06, 0.02]); p.s(BARK, [-0.12, 0.0, -0.1, -0.19, 0.03, -0.19, 0.02, 0.0]);
+    p.o('#a87a48', 0, -0.2, 0.135, 0.06); p.o(look === 1 ? '#f2f6f9' : '#e0b878', -0.005, -0.205, 0.115, 0.047); if (look !== 1) { p.r('#b98a50', 0.012, 0, -0.205, 0.06); p.o('#a87a48', 0, -0.205, 0.018, 0.01); }
+    tufts(p, 21, 0.26, TUFT[look] ?? TUFT[0]!, 5);
+  } else if (v === 3) {
+    for (const [x, y, s] of [[-0.16, -0.01, 1], [0.02, 0.03, 1.25], [0.17, -0.02, 0.85], [0.1, -0.1, 0.7]] as const) { p.b('#e9dfc8', x, y - 0.06 * s, 0.05 * s, 0.12 * s, 0.02); const c = look === 2 ? '#c98a3a' : '#c8402f'; p.s(c, [x - 0.1 * s, y - 0.1 * s, x - 0.07 * s, y - 0.19 * s, x + 0.07 * s, y - 0.19 * s, x + 0.1 * s, y - 0.1 * s]); if (look !== 2) for (const q of [-0.04, 0.03]) p.o('#fff3e0', x + q * s, y - 0.145 * s, 0.013 * s); }
+    tufts(p, 23, 0.24, TUFT[look] ?? TUFT[0]!, 6);
+  } else if (v === 4) {
+    p.l(BARK_D, 0.17, [-0.3, -0.05, 0.28, -0.1]); p.l(BARK, 0.11, [-0.3, -0.08, 0.27, -0.13]); p.l(look === 1 ? '#f2f6f9' : BARK_L, 0.03, [-0.28, -0.115, 0.24, -0.165]); p.o('#a87a48', 0.3, -0.1, 0.05, 0.082); p.o('#e0b878', 0.305, -0.1, 0.034, 0.06); p.l(BARK_D, 0.045, [-0.06, -0.12, -0.14, -0.28]); if (look === 0) for (let i = 0; i < 9; i++) p.o('#6f9a3f', -0.24 + r() * 0.34, -0.12 - r() * 0.03, 0.032, 0.018);
+    tufts(p, 24, 0.32, TUFT[look] ?? TUFT[0]!, 7);
+  } else {
+    const c = look === 2 ? ['#8a6244', '#b98a62', '#e0b88c'] : ['#6f6a64', '#9a958c', '#cfcabf'];
+    for (const [x, y, q] of [[-0.13, 0.0, 0.1], [0.1, 0.01, 0.12], [0.0, -0.08, 0.1], [0.22, 0.02, 0.06], [-0.24, 0.02, 0.055]] as const) { p.o(c[0]!, x, y - q * 0.5, q, q * 0.74); p.o(c[1]!, x - q * 0.1, y - q * 0.58, q * 0.82, q * 0.56); p.o(look === 1 ? '#f4f8fb' : c[2]!, x - q * 0.24, y - q * 0.82, q * 0.44, q * 0.24); }
+    tufts(p, 25, 0.28, TUFT[look] ?? TUFT[0]!, 5);
+  }
+}
+
 /** Raises a mountain and looks at it: `v` its shape, `look` its country. Made once and kept. */
 function raise(v: number, look: number): HTMLCanvasElement {
   const key = v * 3 + look, had = PEAKS.get(key);

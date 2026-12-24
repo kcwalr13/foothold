@@ -1,11 +1,11 @@
 // The Realm's ground: meadow, snow and heath, water between its banks, roads and bridges, painted once onto pieces
 // the screen then slides about under everything that stands up. The land is worked out a point at a time (what
 // lies there, how it slopes to the light, how deep the water is), and the small things on it are drawn over that.
-import { BIO, GR, type RealmMap } from '../../realm/types';
+import { BIO, GR, ST, type RealmMap } from '../../realm/types';
 import { hashAt, seeded } from './noise';
 
 /** Piece pixels to a tile, and how many of those the land's colour is worked out at: the rest is smoothing. */
-export const PX = 64;
+export const PX = 80;
 const FINE = 22;
 
 /** Tiles to a side of a piece of ground. */
@@ -30,12 +30,33 @@ const pencil = (c: Sheet, read = false): Ctx => c.getContext('2d', read ? { will
  * the graphics chip, and the page answers between two frames: with three new ones to a piece, a page that was busy
  * drawing had each piece three frames late, however fast it was painted (Dec 21, found on GitHub's machine).
  */
-export interface Desk { road: Sheet; low: Sheet; piece: Sheet }
+export interface Desk { road: Sheet; low: Sheet; mask: Sheet; coat: Sheet; piece: Sheet }
 export function desk(tw = CHUNK, th = CHUNK): Desk {
-  return { road: canvasOf((tw + 2) * FINE, (th + 2) * FINE), low: canvasOf(tw * FINE, th * FINE), piece: canvasOf(tw * PX, th * PX) };
+  return { road: canvasOf((tw + 2) * FINE, (th + 2) * FINE), low: canvasOf(tw * FINE, th * FINE), mask: canvasOf(tw * FINE, th * FINE), coat: canvasOf(tw * PX, th * PX), piece: canvasOf(tw * PX, th * PX) };
 }
-/** What of a map its ground is painted from: all that the worker is sent. */
-export type Land = Pick<RealmMap, 'w' | 'h' | 'ground' | 'biome' | 'roads'>;
+/** What of a map its ground is painted from: all that the worker is sent. The fields are the towns' own (`fieldsOf`): a tile, and what grows on it. */
+export type Land = Pick<RealmMap, 'w' | 'h' | 'ground' | 'biome' | 'roads'> & { fields?: readonly (readonly [number, number, number])[] };
+
+/** The fields about a town: a few of them, each some tilled tiles that lie together on open meadow a short walk off, never on a road or beside another place. */
+export function fieldsOf(map: RealmMap): [number, number, number][] {
+  const out: [number, number, number][] = [], had = new Set<number>();
+  const free = (x: number, y: number): boolean => x > 0 && y > 0 && x < map.w - 1 && y < map.h - 1 && map.ground[y * map.w + x] === GR.Open && map.biome[y * map.w + x] === BIO.Meadow && !had.has(y * map.w + x) && !map.sites.some((s) => Math.abs(s.x - x) <= 1 && Math.abs(s.y - y) <= 1);
+  for (const t of map.sites) {
+    if (t.kind !== ST.Town) continue;
+    let made = 0;
+    for (let i = 0; i < 24 && made < 3; i++) {
+      const a = hashAt(t.x + i, t.y, 77) * 6.283, d = 2.9 + hashAt(t.x, t.y + i, 78) * 1.9, x = Math.round(t.x + Math.cos(a) * d * 1.2), y = Math.round(t.y + Math.sin(a) * d), [w, h] = [[3, 2], [2, 2], [3, 1]][i % 3]!;
+      const all: [number, number][] = [];
+      for (let dy = 0; dy < h!; dy++) for (let dx = 0; dx < w!; dx++) if (free(x + dx, y + dy)) all.push([x + dx, y + dy]);
+      if (all.length < w! * h!) continue;
+      for (const [q, r] of all) { had.add(r * map.w + q); out.push([q, r, made]); }
+      // (A lane of grass is kept round it.)
+      for (let dy = -1; dy <= h!; dy++) for (let dx = -1; dx <= w!; dx++) had.add((y + dy) * map.w + x + dx);
+      made++;
+    }
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- noise, on a sheet that comes round again
 
@@ -65,9 +86,9 @@ function cloud(): Float32Array {
 type RGB = readonly [number, number, number];
 /** The land of each country, from its hollows to its crowns. */
 const LAND: readonly (readonly [RGB, RGB, RGB, RGB])[] = [
-  [[66, 98, 50], [96, 128, 60], [131, 153, 76], [174, 180, 106]],
-  [[168, 190, 212], [206, 220, 233], [232, 240, 246], [252, 253, 254]],
-  [[146, 108, 52], [184, 146, 74], [210, 176, 100], [232, 206, 136]],
+  [[64, 100, 46], [92, 130, 54], [122, 154, 68], [158, 178, 92]],
+  [[206, 223, 243], [222, 234, 247], [237, 244, 251], [252, 254, 255]],
+  [[150, 116, 58], [178, 144, 74], [198, 166, 92], [216, 188, 116]],
 ];
 /** Under the trees, on broken ground, at the mountains' feet, and the shore. */
 const FLOOR: readonly RGB[] = [[52, 74, 38], [150, 170, 186], [126, 92, 46]];
@@ -178,6 +199,8 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
     long[j * GW + i] = smooth(X * 13, Y * 13);
     short[j * GW + i] = smooth(X * 44, Y * 44);
   }
+  // How much of each country's own turf lies at a point, and of trodden earth: the textures are laid through these.
+  const mask = [0, 1, 2, 3].map(() => new Uint8ClampedArray(W * H)), laid = [false, false, false, false];
   // (Everything a point needs is kept in these, outside the loop: thirty thousand points to a piece.)
   let r = 0, g = 0, b = 0, me = 1, sn = 0, he = 0;
   const over = (T: readonly RGB[], k: number): void => {
@@ -215,7 +238,8 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
     over(FLOOR, edge((hasWood ? read(woodS, wx, wy) : 0) + mid * 0.1 + fine * 0.05, 0.1, 0.52) * (0.72 + mid * 0.2));
     over(SCREE, edge((hasRough ? read(roughS, wx, wy) : 0) + mid * 0.2 + fine * 0.07, 0.2, 0.5) * 0.84);
     over(CRAG, edge(cr + mid * 0.16 + fine * 0.04, 0.1, 0.6) * 0.9);
-    let light = 1 + swell * (sn > 0.5 ? 0.5 : 0.95) + fine * 0.035 - edge(cr, 0.1, 0.9) * 0.14;
+    let bare = edge(cr, 0.16, 0.6), earth = 0;
+    let light = 1 + swell * (sn > 0.5 ? 0.22 : he > 0.5 ? 0.6 : 0.8) + fine * 0.035 - edge(cr, 0.1, 0.9) * 0.14;
     if (road) {
       // A road: grass gives way to trodden earth, paler where the feet go, two ruts where the wheels do, and a
       // lip of shade on the side away from the light.
@@ -224,6 +248,7 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
         const on = edge(t, 0.42, 0.62), verge = edge(t, 0.12, 0.45) * (1 - on), lip = on - edge(roadAt(X + w1 * 0.09, Y + w2 * 0.09 - 0.07) + mid * 0.07 + fine * 0.09, 0.42, 0.62);
         over(VERGE, verge * 0.55);
         over(EARTH, on);
+        earth = on;
         const crown = edge(rd, 0.62, 0.95), rut = 1 - edge(Math.abs(rd - 0.76), 0.03, 0.09);
         light += on * (crown * 0.13 - rut * 0.12 + mid * 0.1 + fine * 0.09) - Math.max(0, lip) * 0.3 + Math.max(0, -lip) * 0.12;
       }
@@ -234,6 +259,7 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
         // The shore, wet where the water has been; then the water, by how deep it is.
         over(SAND, edge(we, 0.2, 0.33) * (0.85 + fine * 0.1));
         light -= edge(we, 0.3, 0.42) * 0.2;
+        bare = Math.max(bare, edge(we, 0.18, 0.3));
         const north = read(wet, wx, wy - 0.24);
         if (we > 0.42) {
           const deep = edge(we + mid * 0.1, 0.45, 1.0);
@@ -260,6 +286,11 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
         }
       }
     }
+    const turf = 255 * (1 - bare) * (1 - earth), m0 = j * W + i;
+    if (me > 0) { mask[0]![m0] = turf * me; laid[0] = true; }
+    if (sn > 0) { mask[1]![m0] = turf * sn; laid[1] = true; }
+    if (he > 0) { mask[2]![m0] = turf * he; laid[2] = true; }
+    if (earth > 0) { mask[3]![m0] = 255 * earth; laid[3] = true; }
     const o = (j * W + i) * 4;
     px[o] = r * light;
     px[o + 1] = g * light;
@@ -278,6 +309,47 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
   x.imageSmoothingEnabled = true;
   x.imageSmoothingQuality = 'high';
   x.drawImage(on.low as CanvasImageSource, 0, 0, W, H, 0, 0, pw, ph);
+  // The turf: blades, ripples, dry stalks and trodden grit at the full size of the piece, each through its mask.
+  for (let k = 0; k < 4; k++) {
+    if (!laid[k]) continue;
+    // (Only the part of the piece that has any of it; and where all of that is whole turf, no mask is needed.)
+    const from = mask[k]!;
+    let l = W, t = H, e = -1, u = -1, whole = true;
+    for (let j = 0, i = 0; j < H; j++) for (let q = 0; q < W; q++, i++) {
+      const v = from[i]!;
+      if (v < 250) whole = false;
+      if (v < 6) continue;
+      if (q < l) l = q;
+      if (q > e) e = q;
+      if (j < t) t = j;
+      if (j > u) u = j;
+    }
+    if (e < 0) continue;
+    if (whole) {
+      x.save();
+      x.translate(-tx0 * PX, -ty0 * PX);
+      x.fillStyle = x.createPattern(turfOf(k) as CanvasImageSource, 'repeat')!;
+      x.fillRect(tx0 * PX, ty0 * PX, pw, ph);
+      x.restore();
+      continue;
+    }
+    l = Math.max(0, l - 1); t = Math.max(0, t - 1); e = Math.min(W, e + 2); u = Math.min(H, u + 2);
+    const mx = pencil(on.mask, true), md = mx.createImageData(e - l, u - t), cw = e - l, ch = u - t, q = PX / FINE;
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) md.data[(j * cw + i) * 4 + 3] = from[(j + t) * W + i + l]!;
+    mx.clearRect(0, 0, on.mask.width, on.mask.height);
+    mx.putImageData(md, 0, 0);
+    const cx = pencil(on.coat), L = Math.floor(l * q), T = Math.floor(t * q), cw2 = Math.min(pw - L, Math.ceil(cw * q)), ch2 = Math.min(ph - T, Math.ceil(ch * q));
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.globalCompositeOperation = 'source-over';
+    cx.clearRect(0, 0, cw2, ch2);
+    cx.imageSmoothingEnabled = true;
+    cx.drawImage(on.mask as CanvasImageSource, L / q - l, T / q - t, cw2 / q, ch2 / q, 0, 0, cw2, ch2);
+    cx.globalCompositeOperation = 'source-in';
+    cx.translate(-tx0 * PX - L, -ty0 * PX - T);
+    cx.fillStyle = cx.createPattern(turfOf(k) as CanvasImageSource, 'repeat')!;
+    cx.fillRect(tx0 * PX + L, ty0 * PX + T, cw2, ch2);
+    x.drawImage(on.coat as CanvasImageSource, 0, 0, cw2, ch2, L, T, cw2, ch2);
+  }
   x.translate(-tx0 * PX, -ty0 * PX);
 
   // The dice: thrown again from the start for every tile of every coat.
@@ -310,6 +382,38 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
   const jit = (k: number) => (rnd() - 0.5) * k;
   x.lineCap = 'round';
   x.lineJoin = 'round';
+
+  // The fields about a town: furrows with something growing in them, running on from tile to tile, and the grass
+  // of the lane leaning in over their edges.
+  const tilled = coats++, sown = (fx: number, fy: number, crop: number): boolean => map.fields?.some((q) => q[0] === fx && q[1] === fy && q[2] === crop) ?? false;
+  for (const [fx, fy, crop] of map.fields ?? []) {
+    if (fx < x0 || fx >= x1 || fy < y0 || fy >= y1) continue;
+    dice(fx, fy, tilled);
+    const L = sown(fx - 1, fy, crop) ? 0 : 0.1, R = sown(fx + 1, fy, crop) ? 0 : 0.1, T = sown(fx, fy - 1, crop) ? 0 : 0.12, B = sown(fx, fy + 1, crop) ? 0 : 0.1;
+    const l = (fx + L) * PX, t = (fy + T) * PX, e = (fx + 1 - R) * PX, u = (fy + 1 - B) * PX, rows = 6;
+    const [soil, dark, pale, sun] = crop === 0 ? ['#94702f', '#b48a34', '#dcbc55', '#f3dd8a'] : crop === 1 ? ['#6a5634', '#4c7a2e', '#7fae48', '#b4d472'] : ['#72563a', '#5b4229', '#8d6d49', '#a98a62'];
+    // Its edge is no line: soil spilt a little way into the grass.
+    x.fillStyle = 'rgba(74,54,28,0.5)';
+    for (let i = 0; i < 26; i++) { const k = rnd(), side = i % 4; if ((side === 0 && !T) || (side === 1 && !B) || (side === 2 && !L) || (side === 3 && !R)) continue; const cx = side < 2 ? l + k * (e - l) : side === 2 ? l : e, cy = side === 0 ? t : side === 1 ? u : t + k * (u - t); x.beginPath(); x.ellipse(cx, cy, 5 + rnd() * 6, 2.5 + rnd() * 3, 0, 0, 6.2832); x.fill(); }
+    x.fillStyle = soil!; x.globalAlpha = 0.86; x.fillRect(l, t, e - l, u - t); x.globalAlpha = 1;
+    for (let i = 0; i < rows; i++) {
+      const yy = (fy + (i + 0.72) / rows) * PX;
+      if (yy < t + 3 || yy > u - 1) continue;
+      x.strokeStyle = 'rgba(48,30,14,0.42)'; x.lineWidth = 3.4; x.beginPath(); x.moveTo(l, yy + 2.6); x.lineTo(e, yy + 2.6); x.stroke();
+      for (let k = 0; k < 22; k++) {
+        const cx = l + ((k + rnd()) / 22) * (e - l), up = crop === 0 ? 8 + rnd() * 5 : crop === 1 ? 3.5 + rnd() * 3 : 1.2, q = rnd();
+        x.strokeStyle = (q < 0.42 ? dark : q < 0.84 ? pale : sun)!; x.lineWidth = crop === 1 ? 4.2 : crop === 0 ? 2 : 3.2;
+        x.beginPath(); x.moveTo(cx, yy + 1); x.lineTo(cx + jit(3), yy - up); x.stroke();
+      }
+    }
+    // The grass of the lane, over the edge of it.
+    for (let i = 0; i < 90; i++) {
+      const side = i % 4, k = rnd(); if ((side === 0 && !T) || (side === 1 && !B) || (side === 2 && !L) || (side === 3 && !R)) continue;
+      const cx = side < 2 ? l + k * (e - l) : (side === 2 ? l - 3 : e + 1) + jit(7), cy = side === 0 ? t + 2 + jit(5) : side === 1 ? u + 5 + jit(5) : t + k * (u - t + 6), up = 5 + rnd() * 8;
+      x.strokeStyle = ['rgba(44,82,28,0.9)', 'rgba(112,152,58,0.9)', 'rgba(74,118,40,0.9)'][i % 3]!; x.lineWidth = 1.4 + rnd();
+      x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(cx, cy - up * 0.6, cx + jit(6), cy - up); x.stroke();
+    }
+  }
 
   // Stones that have worked up out of the roads.
   const grit = coats++;
@@ -387,10 +491,11 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
   const trodden = (cx: number, cy: number): boolean => road !== null && roadAt(cx, cy) > 0.42;
   each((tx, ty, g, b) => {
     if (g !== GR.Open && g !== GR.Forest && g !== GR.Rough) return;
-    const drift = smooth(tx * 9 + 60, ty * 9 + 14), many = g === GR.Forest ? 3 : 5;
+    const drift = smooth(tx * 9 + 60, ty * 9 + 14), many = g === GR.Forest ? 3 : drift < -0.1 ? 5 : 3, field = map.fields?.some((q) => q[0] === tx && q[1] === ty) ?? false;
+    if (field) return;
     for (let i = 0; i < many; i++) {
       if (rnd() > 0.62) continue;
-      const cx = (tx + rnd()) * PX, cy = (ty + rnd()) * PX, big = 0.6 + rnd() * 0.55;
+      const cx = (tx + rnd()) * PX, cy = (ty + rnd()) * PX, big = 0.5 + rnd() ** 2 * 0.95;
       if (trodden(cx / PX, cy / PX)) continue;
       if (b === BIO.Snow) {
         x.strokeStyle = rnd() < 0.5 ? 'rgba(120,150,190,0.32)' : 'rgba(255,255,255,0.75)';
@@ -482,6 +587,42 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
   return c;
 }
 
+/**
+ * The turf of each country, and trodden earth: a square that comes round again, painted a blade at a time in light
+ * and dark over nothing, to be laid through a mask over the land's own colours. 0 meadow, 1 snow, 2 heath, 3 earth.
+ */
+const TURF: Sheet[] = [];
+function turfOf(k: number): Sheet {
+  if (TURF[k]) return TURF[k];
+  const n = 560, c = canvasOf(n, n), x = pencil(c), r = seeded(900 + k * 13);
+  x.lineCap = 'round';
+  /** Drawn again over the far edge wherever it crosses one, so that the square joins itself. */
+  const round = (cx: number, cy: number, reach: number, fn: () => void) => {
+    for (const dx of cx < reach ? [0, n] : cx > n - reach ? [0, -n] : [0]) for (const dy of cy < reach ? [0, n] : cy > n - reach ? [0, -n] : [0]) { x.setTransform(1, 0, 0, 1, dx, dy); fn(); }
+  };
+  const stroke = (col: string, w: number, a: number, b: number, dx: number, dy: number, bend: number) => round(a, b, 16, () => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + dx * 0.4 + bend, b + dy * 0.6, a + dx, b + dy); x.stroke(); });
+  const spot = (col: string, a: number, b: number, rx: number, ry: number) => round(a, b, 20, () => { x.fillStyle = col; x.beginPath(); x.ellipse(a, b, rx, ry, 0, 0, 6.2832); x.fill(); });
+  if (k === 0 || k === 2) {
+    const DARK = k === 0 ? ['rgba(26,54,16,0.42)', 'rgba(38,70,24,0.36)', 'rgba(20,40,20,0.34)'] : ['rgba(92,58,20,0.4)', 'rgba(116,78,30,0.36)', 'rgba(74,50,26,0.32)'];
+    const PALE = k === 0 ? ['rgba(190,214,104,0.4)', 'rgba(150,190,78,0.42)', 'rgba(224,226,140,0.28)'] : ['rgba(244,216,138,0.42)', 'rgba(226,186,98,0.42)', 'rgba(255,238,184,0.3)'];
+    // Clumps first, darker; then blade over blade from the back to the front, as grass lies.
+    for (let i = 0; i < 90; i++) { const a = r() * n, b = r() * n, q = 8 + r() * 16; for (let j = 0; j < 5; j++) spot(k === 0 ? 'rgba(30,62,20,0.075)' : 'rgba(110,70,26,0.07)', a + (r() - 0.5) * q, b + (r() - 0.5) * q * 0.6, q * 0.8, q * 0.5); }
+    const all = Array.from({ length: k === 0 ? 7400 : 5600 }, () => [r() * n, r() * n] as const).sort((p, q) => p[1] - q[1]);
+    for (const [a, b] of all) { const L = 4.5 + r() * 6.5, lean = (r() - 0.42) * 5.5; stroke((r() < 0.52 ? DARK : PALE)[Math.floor(r() * 3)]!, 0.9 + r() * 0.8, a, b, lean, -L, (r() - 0.5) * 2); }
+    if (k === 2) { for (let i = 0; i < 260; i++) { const a = r() * n, b = r() * n, q = 1 + r() * 2.2; spot('rgba(70,44,20,0.4)', a + 0.8, b + 0.9, q, q * 0.7); spot('rgba(226,196,150,0.75)', a, b, q, q * 0.66); } }
+    else for (let i = 0; i < 210; i++) { const a = r() * n, b = r() * n, col = r() < 0.6 ? 'rgba(236,240,190,0.55)' : 'rgba(120,168,70,0.7)'; spot(col, a, b, 1.1 + r(), 0.8 + r() * 0.6); }
+  } else if (k === 1) {
+    // Snow: long low ripples the wind has left, blue in their lee, and crystals that catch the light.
+    for (let i = 0; i < 620; i++) { const a = r() * n, b = r() * n, L = 10 + r() * 30; round(a, b, 48, () => { x.strokeStyle = `rgba(122,152,196,${0.09 + r() * 0.12})`; x.lineWidth = 1.2 + r() * 1.6; x.beginPath(); x.moveTo(a - L / 2, b + 1.6); x.quadraticCurveTo(a, b - 2.4, a + L / 2, b + 2); x.stroke(); x.strokeStyle = 'rgba(255,255,255,0.5)'; x.lineWidth = 1.1; x.beginPath(); x.moveTo(a - L / 2, b); x.quadraticCurveTo(a, b - 4.2, a + L / 2, b + 0.4); x.stroke(); }); }
+    for (let i = 0; i < 1500; i++) spot(r() < 0.6 ? 'rgba(255,255,255,0.8)' : 'rgba(128,158,200,0.3)', r() * n, r() * n, 0.5 + r() * 0.8, 0.5 + r() * 0.6);
+  } else {
+    // Trodden earth: grit, small stones, the scratches of wheels and feet.
+    for (let i = 0; i < 900; i++) stroke(r() < 0.55 ? 'rgba(74,48,24,0.2)' : 'rgba(255,232,190,0.2)', 0.8 + r() * 1.2, r() * n, r() * n, (r() - 0.5) * 14, (r() - 0.5) * 10, 0);
+    for (let i = 0; i < 900; i++) { const a = r() * n, b = r() * n, q = 0.7 + r() * r() * 3; spot('rgba(58,38,20,0.45)', a + q * 0.35, b + q * 0.45, q, q * 0.72); spot(r() < 0.6 ? 'rgba(236,214,172,0.85)' : 'rgba(168,146,120,0.9)', a, b, q * 0.92, q * 0.66); }
+  }
+  return (TURF[k] = c);
+}
+
 /** A square of specks, a little darker or a little lighter than what they lie on. Made once. */
 let GRAIN: Sheet | null = null;
 function grain(): Sheet {
@@ -564,7 +705,7 @@ export class GroundSheet {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return;
     try {
       if (!new OffscreenCanvas(1, 1).getContext('2d')) return;
-      const land: Land = { w: map.w, h: map.h, ground: map.ground, biome: map.biome, roads: map.roads };
+      const land: Land = { w: map.w, h: map.h, ground: map.ground, biome: map.biome, roads: map.roads, fields: map.fields };
       for (let i = 0; i < ((navigator.hardwareConcurrency || 2) > 4 ? 2 : 1); i++) {
         const hand = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' });
         const h = { hand, got: 0 };
@@ -658,7 +799,7 @@ export class GroundSheet {
     } else if (want.length > 0) this.piece(want[0]![0], want[0]![1], now);
     else if (ring.length > 0 && this.frame % 6 === 0) this.piece(ring[0]![0], ring[0]![1], now);
     // Room for what is in view, the ring round it, and a few more.
-    const room = Math.max(48, (c1 - c0 + 3) * (r1 - r0 + 3) + 10);
+    const room = Math.max(34, (c1 - c0 + 3) * (r1 - r0 + 3) + 6);
     while (this.pieces.size > room) {
       let old = -1, age = this.frame;
       for (const [k, p] of this.pieces) if (p.used < age) [old, age] = [k, p.used];

@@ -408,4 +408,4 @@ export function paintSpell(p: Pen, key: string): void {
 }
 
 // ---------------------------------------------------------------- the country
-export { paintFir, paintPeak, paintRock, paintTree } from './scenery';
+export { paintBrush, paintFir, paintPeak, paintRock, paintTree } from './scenery';

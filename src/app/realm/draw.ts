@@ -7,11 +7,11 @@ import { K } from '../../sim/types';
 import { Pen, ToyBox, fire, home, puff, smoke, type Light, type Sprite, type Stage } from '../toys';
 import {
   DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, HERO_HALF, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine, paintSawmill, MILL_FLAG,
-  paintPeak, paintRock, paintSeat, paintTown, paintTree, townLook, townStage,
+  paintBrush, paintPeak, paintRock, paintSeat, paintTown, paintTree, townLook, townStage,
 } from './art';
 import type { RealmGame } from './game';
 import { FogSheet } from './fog';
-import { GroundSheet } from './paint';
+import { GroundSheet, fieldsOf } from './paint';
 import { flag, halo, pole } from './marks';
 import { Sky } from './sky';
 
@@ -33,6 +33,9 @@ export interface Prop {
 export function propsOf(map: RealmMap): Prop[] {
   const out: Prop[] = [];
   const { w, h, ground, biome } = map;
+  // Nothing grows where something stands, or is tilled.
+  const kept = new Set<number>(fieldsOf(map).map(([x, y]) => y * w + x));
+  for (const s of map.sites) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) kept.add((s.y + dy) * w + s.x + dx);
   for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
     const g = ground[ty * w + tx]!, b = biome[ty * w + tx]!;
     const r = (k: number) => speck(tx, ty, 100 + k) / 1000;
@@ -57,6 +60,15 @@ export function propsOf(map: RealmMap): Prop[] {
     } else if (g === GR.Rough && r(6) < 0.8) {
       const v = Math.floor(r(7) * 3), look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
       out.push({ x: tx + 0.3 + r(8) * 0.4, y: ty + 0.4 + r(9) * 0.4, key: `rock${v}${look}`, half: 0.7, light: 'cut', paint: (p) => paintRock(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.9 + r(5) * 0.4 });
+    } else if (g === GR.Open && !kept.has(ty * w + tx)) {
+      // Open ground is never bare: a bush, a stump, a ring of mushrooms, more of them by the woods than out in the middle.
+      let trees = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (ground[(ty + dy) * w + tx + dx] === GR.Forest) trees++;
+      const look = b === BIO.Snow ? 1 : b === BIO.Heath ? 2 : 0;
+      if (r(11) < (trees > 0 ? 0.3 : 0.075)) {
+        const pick = r(12), v = trees > 0 ? (pick < 0.34 ? 1 : pick < 0.54 ? 2 : pick < 0.72 && look !== 1 ? 3 : pick < 0.86 ? 4 : 0) : pick < 0.6 ? 0 : pick < 0.86 ? 5 : 1;
+        out.push({ x: tx + 0.2 + r(13) * 0.6, y: ty + 0.3 + r(14) * 0.6, key: `brush${v}${look}`, half: 0.62, light: 'top', paint: (p) => paintBrush(p, v, look), flip: r(4) < 0.5 ? 1 : -1, scale: 0.72 + r(5) * 0.4 });
+      }
     }
   }
   return out.sort((a, b) => a.y - b.y);
@@ -72,7 +84,7 @@ const TOWN_SCALE = 1.18;
 
 /** The light at an hour of the day, as a colour to multiply the picture by, and how dark the shadows are. */
 const HOURS: readonly (readonly [number, number, number, number])[] = [
-  [0, 255, 226, 196], [0.16, 255, 244, 226], [0.45, 255, 255, 255], [0.7, 255, 238, 205], [0.86, 252, 198, 150], [0.94, 214, 170, 172], [1, 150, 160, 208],
+  [0, 255, 244, 230], [0.16, 255, 250, 240], [0.45, 255, 255, 255], [0.7, 255, 238, 205], [0.86, 252, 198, 150], [0.94, 214, 170, 172], [1, 150, 160, 208],
 ];
 function lightAt(t: number): string {
   let i = 0;
@@ -119,7 +131,7 @@ export class RealmRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly m: RealmGame) {
     this.x = canvas.getContext('2d')!;
     this.pen = new Pen(this.x);
-    this.sheet = new GroundSheet(m.g.map);
+    this.sheet = new GroundSheet({ ...m.g.map, fields: fieldsOf(m.g.map) });
     this.toys.patient = true;
     this.props = propsOf(m.g.map);
     this.fog = new FogSheet(m.g.map);
