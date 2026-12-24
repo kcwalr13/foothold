@@ -1,6 +1,7 @@
 // The Realm's numbers: every balance figure of the slow game lives here, as src/sim/data.ts holds the battlefield's.
-import { SK, worth } from '../sim/data';
-import { K, type Faction, type Kind } from '../sim/types';
+import { K, worth, type Faction, type Kind } from '../kinds';
+import { SK } from './skills';
+import { HEX_SPELLS } from '../hex/data';
 import { GR, RES, ST, type Purse, type Res, type Stack } from './types';
 
 export const REALM = {
@@ -78,15 +79,16 @@ export const REALM = {
   /** How many artifacts a hero can carry. */
   carry: 4,
   /** Mana: what a hero of level 1 can hold, how much more a level, and what comes back every night. */
-  mana: 12,
-  manaLvl: 2,
-  manaNight: 3,
+  mana: 15,
+  manaLvl: 3,
+  manaNight: 4,
+  /** What a pick of Sorcery is worth: mana, and levels its battle spells are cast above its own. */
+  sorceryMana: 4,
+  sorceryLvl: 2,
   /** How many spells a hero can know. */
-  spells: 4,
+  spells: 8,
   /** Logistics: percent more movement a pick. */
   logistics: 10,
-  /** A battle is called off, with nobody the winner, after this many ticks. */
-  fightTicks: 1800,
   /**
    * The town tree (M8, gate 2, build 2). A Storehouse's timber and iron each morning; how near a Chapel a
    * fight must be won for some of the fallen to get up, and how many in a hundred; the level a hero hired at
@@ -271,7 +273,7 @@ const CASTLE: People = {
     { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
     // (New buildings go at the end: a town kept by an older build has no level for them, which is none.)
-    { key: 'tower', name: "Mages' Tower", says: 'Heroes in town learn its spells, three a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], timber: [5, 5], iron: [0, 0], needs: [], dwelling: -1 },
+    { key: 'tower', name: "Mages' Tower", says: 'Heroes in town learn its spells, a circle a level, and wake with their mana whole', gold: [800, 2500, 4500], crystal: [1, 4, 10], timber: [5, 5, 5], iron: [0, 0, 0], needs: [], needsAt: [[], [], [[TB.hall, 3]]], dwelling: -1 },
     { key: 'market', name: 'Market', says: 'Trade what you have for what you lack, at a loss', gold: [1000], crystal: [0], timber: [0], iron: [0], needs: [[TB.hall, 2]], dwelling: -1 },
     // The town tree (M8, gate 2, build 2). The last six are three pairs: a town takes one of each pair.
     { key: 'store', name: 'Storehouse', says: 'One timber and one iron every morning', gold: [1500], crystal: [0], timber: [15], iron: [0], needs: [[TB.market, 1]], dwelling: -1 },
@@ -319,7 +321,7 @@ const SAURIAN: People = {
     { key: 'walls', name: 'Thorn Wall', says: 'Watch posts stand with whoever defends the town, two a level; a bone ring keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Thorn Hedge', 'Thorn Wall', 'Bone Ring'], needs: [], dwelling: -1 },
     { key: 'tavern', name: "Hunters' Fire", says: 'A second and a third hero can be called here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Bone-carver', says: 'Claws and hide: every beast hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
-    { key: 'tower', name: "Shaman's Circle", says: 'Heroes in town learn its spells, three a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], timber: [5, 5], iron: [0, 0], needs: [], dwelling: -1 },
+    { key: 'tower', name: "Shaman's Circle", says: 'Heroes in town learn its spells, a circle a level, and wake with their mana whole', gold: [800, 2500, 4500], crystal: [1, 4, 10], timber: [5, 5, 5], iron: [0, 0, 0], needs: [], needsAt: [[], [], [[TB.hall, 3]]], dwelling: -1 },
     { key: 'market', name: 'Barter Ground', says: 'Trade what you have for what you lack, at a loss', gold: [1000], crystal: [0], timber: [0], iron: [0], needs: [[TB.hall, 2]], dwelling: -1 },
     // The town tree (M8, gate 2, build 2). The last six are three pairs: a town takes one of each pair.
     { key: 'store', name: 'Hoard Pit', says: 'One timber and one iron every morning', gold: [1500], crystal: [0], timber: [15], iron: [0], needs: [[TB.market, 1]], dwelling: -1 },
@@ -364,7 +366,7 @@ const DWARF: People = {
     { key: 'walls', name: 'Rampart', says: 'Gun towers stand with whoever defends the town, two a level; a bastion keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Earthwork', 'Rampart', 'Bastion'], needs: [], dwelling: -1 },
     { key: 'tavern', name: 'Mead Hall', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Armoury', says: 'Every soldier and engine hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
-    { key: 'tower', name: 'Rune Hall', says: 'Heroes in town learn its spells, three a level, and wake with their mana whole', gold: [800, 2500], crystal: [1, 4], timber: [5, 5], iron: [0, 0], needs: [], dwelling: -1 },
+    { key: 'tower', name: 'Rune Hall', says: 'Heroes in town learn its spells, a circle a level, and wake with their mana whole', gold: [800, 2500, 4500], crystal: [1, 4, 10], timber: [5, 5, 5], iron: [0, 0, 0], needs: [], needsAt: [[], [], [[TB.hall, 3]]], dwelling: -1 },
     { key: 'market', name: 'Exchange', says: 'Trade what you have for what you lack, at a loss', gold: [1000], crystal: [0], timber: [0], iron: [0], needs: [[TB.hall, 2]], dwelling: -1 },
     // The town tree (M8, gate 2, build 2). The last six are three pairs: a town takes one of each pair.
     { key: 'store', name: 'Stockhouse', says: 'One timber and one iron every morning', gold: [1500], crystal: [0], timber: [15], iron: [0], needs: [[TB.market, 1]], dwelling: -1 },
@@ -494,17 +496,15 @@ export const ARTIFACTS: readonly Artifact[] = [
   { key: 'horn', name: 'Horn of the Marches', says: 'It marches 20% further every day', tier: 1, skills: [[SK.logistics, 2]] },
   { key: 'banner', name: 'Banner of the Old Kingdom', says: 'Four volunteers join it every week', tier: 1, skills: [[SK.leadership, 2]] },
   { key: 'lantern', name: "Scholar's Lantern", says: 'It learns half as much again from every fight and chest', tier: 1, skills: [[SK.learning, 2]] },
-  { key: 'crown', name: 'Crown of the Old Kings', says: 'Its army hits 8% harder and takes 6% less, and it has 30% more health in battle', tier: 2, skills: [[SK.offence, 2], [SK.defence, 2], [SK.vitality, 1]] },
+  { key: 'crown', name: 'Crown of the Old Kings', says: 'Its army hits 8% harder and takes 6% less, and its battle spells are two levels stronger', tier: 2, skills: [[SK.offence, 2], [SK.defence, 2], [SK.sorcery, 1]] },
   { key: 'heart', name: 'Heart of the Mountain', says: 'One crystal every morning, and its army takes 6% less in battle', tier: 2, crystal: 1, skills: [[SK.defence, 2]] },
 ];
 export const TIER_NAMES: readonly string[] = ['A trinket', 'A treasure', 'A relic'];
 
 /**
  * A spell. Those of the road are cast in the morning and last the day: `march` is percent more of a day's
- * march, `sight` tiles further seen, `home` takes the hero to its side's town at once. Those of battle are made
- * ready, and a hero casts the one it has ready at the start of every fight it has the mana for: `skills` is
- * the skill picks the spell is worth for that fight ([skill, picks]), so the battlefield needs no rule for it
- * and a forecast counts it. `circle` is the level of Mages' Tower that teaches it.
+ * march, `sight` tiles further seen, `home` takes the hero to its side's town at once. Those of battle are cast
+ * on the field, one a round, by whoever commands there. `circle` is the level of Mages' Tower that teaches it.
  */
 export interface Spell {
   key: string;
@@ -516,20 +516,26 @@ export interface Spell {
   march?: number;
   sight?: number;
   home?: boolean;
-  skills?: readonly (readonly [number, number])[];
-  /** A battle spell that strikes: which of the battlefield's `STRIKES` the hero casts once the enemy is in reach. */
-  strike?: number;
 }
+/** A spell of battle as the battlefield has it (src/hex/data.ts): its name, words, cost and circle are written there. */
+const battle = (key: string): Spell => { const q = HEX_SPELLS[key]!; return { key, name: q.name, says: q.says, kind: 'battle', cost: q.cost, circle: q.circle }; };
 export const SPELLS: readonly Spell[] = [
   { key: 'tailwind', name: 'Tailwind', says: 'It marches a third further today', kind: 'road', cost: 5, circle: 1, march: 33 },
   { key: 'hawk', name: "Hawk's Eye", says: 'It sees four tiles further today', kind: 'road', cost: 3, circle: 1, sight: 4 },
-  { key: 'fury', name: 'Fury', says: 'In a fight its army hits 12% harder', kind: 'battle', cost: 5, circle: 1, skills: [[SK.offence, 3]] },
-  { key: 'stoneskin', name: 'Stoneskin', says: 'In a fight its army takes 9% less', kind: 'battle', cost: 5, circle: 1, skills: [[SK.defence, 3]] },
-  { key: 'mending', name: 'Mending', says: 'After a fight it wins, a quarter of its fallen get up again', kind: 'battle', cost: 6, circle: 2, skills: [[SK.firstAid, 2]] },
+  battle('fury'),
+  battle('stoneskin'),
+  battle('mending'),
   { key: 'home', name: 'The Way Home', says: 'It is in a town of yours at once, wherever it was, and so is any hero that travels with it', kind: 'road', cost: 10, circle: 2, home: true },
   // (New spells go at the end: a realm kept by an older build knows its spells by their place in this list.)
-  { key: 'fireball', name: 'Fireball', says: 'It hurls fire where the enemy stands thickest: 30 harm, and 4 more for each of its levels, to every soldier within a tile and a half', kind: 'battle', cost: 6, circle: 1, strike: 1 },
-  { key: 'bolt', name: 'Thunderbolt', says: 'It calls lightning down on the dearest soldier of the enemy: 150 harm, and 25 more for each of its levels', kind: 'battle', cost: 6, circle: 2, strike: 2 },
+  battle('fireball'),
+  battle('bolt'),
+  battle('chain'),
+  battle('haste'),
+  battle('mire'),
+  battle('daze'),
+  battle('thorns'),
+  battle('blink'),
+  battle('wild'),
 ];
 
 /** Wild things that stand guard, by table: what a place's `guard` picks. Each is a week-one strength; they grow. */
@@ -640,5 +646,5 @@ export const SKILL_SAYS: readonly string[] = [
   'After a fight it wins, an eighth of its fallen get up again',
   'It learns a quarter more from every fight and chest',
   'Chests and cleared dens give it 30% more gold',
-  'It has 30% more health in battle',
+  'Its battle spells are as strong as those of a hero two levels above it, and it holds four more mana',
 ];

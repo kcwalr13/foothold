@@ -1,9 +1,8 @@
+import { K, def } from '../kinds';
 import { describe, expect, it } from 'vitest';
 import { dawnOrders } from '../ai/realm';
 import { playRealm } from '../ai/selfplay';
 import { packMap, unpackMap, wake, type SavedRealm } from '../app/realm/save';
-import { def } from '../sim/data';
-import { K } from '../sim/types';
 import { ARTIFACTS, GUARDS } from './data';
 import { order, runDay } from './day';
 import { COUNTRIES, RING, country, countryId, mapOf } from './gen';

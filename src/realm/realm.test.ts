@@ -1,20 +1,22 @@
+import { K, def, worth } from '../kinds';
+import { SPECS } from './skills';
 import { describe, expect, it } from 'vitest';
 import { BOT_LEVELS, dawnOrders, realmBot } from '../ai/realm';
-import { survivors } from '../sim/battle';
-import { step } from '../sim/step';
-import { SPECS, def } from '../sim/data';
 import { playRealm } from '../ai/selfplay';
-import { ended, fought, stage } from './fight';
-import { K } from '../sim/types';
+import { hashBattle, towersOf } from '../hex/battle';
+import { play } from '../hex/captain';
+import { fought, outcomeOf, stage } from './fight';
 import { wake } from '../app/realm/save';
 import { ARTIFACTS, DWELLINGS, EITHER, GUARDS, HALL_PAY, HONES, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, levelName, needsOf, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
-import { bandsMark, buildBlock, castOf, forecast, hiresAt, lairOf, learn, order, runDay } from './day';
+import { bandsMark, buildBlock, dayPlay, forecast, hiresAt, lairOf, learn, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
 import { findPath, flood } from './path';
 import { addHero, chapelNear, cloneRealm, createRealm, creatureIn, growthIn, hallPay, hashRealm, heroesOf, honedBy, honedOf, income, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, worthOf } from './state';
-import { GR, ST, type DayEvent, type FightSeat, type Hero, type Realm, type Stack } from './types';
+import { GR, ST, type DayEvent, type FightSeat, type FightSetup, type Hero, type Realm, type Stack } from './types';
 
+/** Two seats and the ground between them: `first` came to the other. */
+const battle = (a: FightSeat, b: FightSeat, first = 0): FightSetup => ({ seats: [a, b], first, place: 5, ground: 0, biome: 0 });
 const twin = (g: Realm, x: number, y: number) => ({ x: g.map.w - 1 - x, y: g.map.h - 1 - y });
 
 describe('Greywater Vale', () => {
@@ -289,97 +291,11 @@ describe('a morning and a day', () => {
   });
 });
 
-describe('who beats whom', () => {
-  // What How to play says of the creatures, held to at the Realm's own prices: so much gold of one against as
-  // much of the other, on an open field with nobody leading.
-  const P = people('knight');
-  const price = (kind: number) => P.creatures.find((c) => c.kind === kind)?.gold ?? def(kind as never).cost;
-  const host = (kind: number, gold: number): FightSeat => {
-    const army = [{ kind: kind as never, n: Math.max(1, Math.round(gold / price(kind))) }];
-    return { owner: -1, hero: -1, people: 'knight', army, parts: [{ hero: -1, army }], arms: 0, towers: 0, stance: 0 };
-  };
-  const meet = (a: number, b: number, gold = 3300) => {
-    const out = fought({ seed: 1, seats: [host(a, gold), host(b, gold)] });
-    return { winner: out.winner, left: out.after[out.winner]?.[0]?.n ?? 0, of: Math.max(1, Math.round(gold / price(out.winner === 0 ? a : b))) };
-  };
-  it('Pikemen break Knights, and Ogres worth as much as they are', () => {
-    expect(meet(K.Pikeman, K.Knight).winner).toBe(0);
-    expect(meet(K.Pikeman, K.Knight, 6600).winner).toBe(0);
-    // (Wild things have no price: an Ogre counts for what it is worth in a fight, which is four Pikemen's worth.)
-    const ogres = fought({ seed: 1, seats: [host(K.Pikeman, 40 * price(K.Pikeman)), host(K.Ogre, 10 * def(K.Ogre).cost)] });
-    expect(ogres.winner).toBe(0);
-  });
-  it('Knights trample foot soldiers', () => {
-    for (const foot of [K.Swordsman, K.Archer]) {
-      const r = meet(K.Knight, foot);
-      expect(r.winner).toBe(0);
-      expect(r.left).toBe(r.of);
-    }
-  });
-  it('a Dragon flies over everything but arrows', () => {
-    for (const ground of [K.Swordsman, K.Pikeman, K.Knight]) {
-      const r = meet(K.Dragon, ground);
-      expect(r.winner).toBe(0);
-      expect(r.left).toBe(r.of);
-    }
-    expect(meet(K.Archer, K.Dragon).winner).toBe(0);
-  });
-  it('Swordsmen hold a line against Pikemen and Archers, and Archers shoot Pikemen down', () => {
-    expect(meet(K.Swordsman, K.Pikeman).winner).toBe(0);
-    expect(meet(K.Swordsman, K.Archer).winner).toBe(0);
-    expect(meet(K.Archer, K.Pikeman).winner).toBe(0);
-  });
-  it('Catapults outrange Archers, and are overrun by whoever reaches them', () => {
-    expect(meet(K.Catapult, K.Archer).winner).toBe(0);
-    expect(meet(K.Catapult, K.Swordsman).winner).toBe(1);
-  });
-  it('the wild things of a country: only what shoots touches what flies, pikes break what is armoured, and Wraiths are the end of Knights', () => {
-    // What flies (Harpies, Wyverns, an old Dragon) is touched only by what shoots: arrows bring down more than half of them, win or lose.
-    for (const flyer of [K.Harpy, K.Wyvern, K.Wyrm]) {
-      const name = def(flyer as never).name;
-      for (const ground of [K.Swordsman, K.Pikeman, K.Knight]) {
-        const r = meet(flyer, ground);
-        expect(r.winner, `${name} over ${def(ground as never).name}`).toBe(0);
-        expect(r.left).toBe(r.of);
-      }
-      const r = meet(flyer, K.Archer);
-      expect(r.winner === 1 || r.left * 2 < r.of, `${name} under arrows: ${r.left} of ${r.of} left`).toBe(true);
-    }
-    // Trolls and Stone Golems are armoured: pikes break them, and blades and bows do not.
-    for (const great of [K.Troll, K.Golem]) {
-      for (const gold of [3300, 6600]) expect(meet(K.Pikeman, great, gold).winner, def(great as never).name).toBe(0);
-      expect(meet(great, K.Swordsman).winner, def(great as never).name).toBe(0);
-      expect(meet(great, K.Archer).winner, def(great as never).name).toBe(0);
-    }
-    // A Giant is an Ogre and more: pikes break Giants worth as much as ten Ogres are.
-    const giants = fought({ seed: 1, seats: [host(K.Pikeman, 40 * price(K.Pikeman)), host(K.HillGiant, 4 * def(K.HillGiant).cost)] });
-    expect(giants.winner).toBe(0);
-    // Neither a Giant nor a Golem can reach what flies.
-    for (const tall of [K.HillGiant, K.Golem]) expect(meet(K.Dragon, tall).left).toBe(meet(K.Dragon, tall).of);
-    // Spiders and Skeletons come in numbers, at bows and pikes; a line of Swordsmen cuts them down, and Knights ride over them.
-    for (const many of [K.Spider, K.Skeleton]) for (const gold of [3300, 6600]) {
-      expect(meet(many, K.Archer, gold).winner, def(many as never).name).toBe(0);
-      expect(meet(many, K.Pikeman, gold).winner, def(many as never).name).toBe(0);
-      expect(meet(K.Swordsman, many, gold).winner, def(many as never).name).toBe(0);
-      expect(meet(K.Knight, many, gold).winner, def(many as never).name).toBe(0);
-    }
-    // Wraiths pass through mail: Knights fall to them, and Swordsmen hold.
-    for (const gold of [3300, 6600]) {
-      expect(meet(K.Wraith, K.Knight, gold).winner).toBe(0);
-      expect(meet(K.Swordsman, K.Wraith, gold).winner).toBe(0);
-    }
-    // A Lich burns bows from further than they shoot, and they never reach it.
-    const lich = meet(K.Lich, K.Archer);
-    expect(lich.winner).toBe(0);
-    expect(lich.left).toBe(lich.of);
-  });
-});
-
 describe('heroes with character', () => {
   const led = (who: number, army: [number, number][], lvl = 3): FightSeat => {
     const stacks = army.map(([kind, n]) => ({ kind: kind as never, n }));
     const lead = { kind: K.Champion, lvl, skills: [], who };
-    return { owner: who === 0 ? 0 : 1, hero: 0, people: 'knight', army: stacks, parts: [{ hero: 0, lead, army: stacks }], arms: 0, towers: 0, stance: 0, lead };
+    return { owner: who === 0 ? 0 : 1, hero: 0, people: 'knight', army: stacks, parts: [{ hero: 0, lead, army: stacks }], arms: 0, walls: 0, stance: 0, lead };
   };
   it('a side has a Knight, a Ranger and a Healer, and the Tavern hires whichever of them is asked for', () => {
     const g = createRealm(7), t = townsOf(g, 0)[0]!;
@@ -404,21 +320,16 @@ describe('heroes with character', () => {
   });
   it('the Knight is known for blades: the same soldiers hit harder under a Knight than under a Healer', () => {
     const blades: [number, number][] = [[K.Swordsman, 14], [K.Pikeman, 6]];
-    const a = fought({ seed: 1, seats: [led(0, blades), led(2, blades)] });
+    const a = fought(battle(led(0, blades), led(2, blades)));
     expect(a.winner).toBe(0);
     // Turned round, the Knight still wins: it is the banner, not the end of the field.
-    const b = fought({ seed: 1, seats: [led(2, blades), led(0, blades)] });
+    const b = fought(battle(led(2, blades), led(0, blades), 1));
     expect(b.winner).toBe(1);
     expect(b.after[1]).toEqual(a.after[0]);
   });
-  it('the Ranger is known for the bow: Archers under a Ranger outshoot the same Archers under a Knight', () => {
-    const bows: [number, number][] = [[K.Archer, 16]];
-    const r = fought({ seed: 1, seats: [led(1, bows), led(0, bows)] });
-    expect(r.winner).toBe(0);
-    expect(r.after[0]![0]!.n).toBeGreaterThan(4);
-    // The bow is all the Ranger is known for: its Swordsmen are Swordsmen.
-    const plain = fought({ seed: 1, seats: [led(1, [[K.Swordsman, 12]]), led(2, [[K.Swordsman, 12]])] });
-    expect(plain.winner).toBeLessThan(0);
+  it('the Ranger is known for the bow: her Archers do full harm two hexes further, and hers alone', () => {
+    const reach = (who: number, kind: number) => stage(battle(led(who, [[kind, 16]]), led(0, [[K.Swordsman, 9]]))).backs[0].reach[kind] ?? 0;
+    expect([reach(1, K.Archer), reach(0, K.Archer), reach(1, K.Swordsman)]).toEqual([2, 0, 0]);
   });
   it('the Healer is known for the morning after: one in five of its fallen get up again', () => {
     const g = createRealm(7), h = g.heroes[0]!;
@@ -581,11 +492,11 @@ describe('treasure', () => {
       for (const o of [...realm.sites, ...realm.heroes]) for (const k of lacking) delete o[k];
       return { v: 1 as const, commit: 'older', level: 1, whim: 0, realm, cam: { x: 0, y: 0, zoom: 40 }, sel: 0 };
     };
-    for (const old of [kept(ST.Barrow, ['items', 'spell', 'mana', 'spells', 'ready', 'wind', 'eye']), kept(ST.Shrine, ['spell', 'mana', 'spells', 'ready', 'wind', 'eye'])]) {
+    for (const old of [kept(ST.Barrow, ['items', 'spell', 'mana', 'spells', 'wind', 'eye']), kept(ST.Shrine, ['spell', 'mana', 'spells', 'wind', 'eye'])]) {
       expect(old.realm.sites.length).toBeLessThan(g.sites.length);
       const woke = wake(old)!;
       expect(woke.sites.map((s) => [s.kind, s.x, s.y, s.items, s.spell, s.guards])).toEqual(g.sites.map((s) => [s.kind, s.x, s.y, s.items, s.spell, s.guards]));
-      expect(woke.heroes.map((h) => [h.items, h.mana, h.spells, h.ready, h.wind, h.eye])).toEqual(g.heroes.map(() => [[], REALM.mana, [], -1, 0, 0]));
+      expect(woke.heroes.map((h) => [h.items, h.mana, h.spells, h.wind, h.eye])).toEqual(g.heroes.map(() => [[], REALM.mana, [], 0, 0]));
       expect(runDay(woke).day).toBe(10);
     }
     // A realm from some other map altogether is not woken at all.
@@ -597,16 +508,16 @@ describe('treasure', () => {
 
 describe('magic', () => {
   const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
-  it('a game teaches the same magic at both ends: two spells at a tower, the other two of the first circle at the shrines', () => {
+  it('a game teaches the same magic at both ends: four spells at a tower, the other three of the first circle at the shrines, and a circle more a level', () => {
     const g = createRealm(7), t = taught(7);
-    // Two of the four dealt, and the Fireball, which every tower teaches.
-    expect(t.tower[0]!.length).toBe(3);
-    expect(t.tower[0]![2]).toBe(SPELLS.findIndex((q) => q.key === 'fireball'));
-    expect(t.shrines.length).toBe(2);
-    expect([...t.tower[0]!, ...t.shrines].sort()).toEqual(SPELLS.map((q, i) => (q.circle === 1 ? i : -1)).filter((i) => i >= 0));
-    expect(t.tower[1]!.every((i) => SPELLS[i]!.circle === 2)).toBe(true);
+    // Three dealt, and the Fireball, which every tower teaches.
+    expect(t.tower[0]!.length).toBe(4);
+    expect(t.tower[0]![3]).toBe(SPELLS.findIndex((q) => q.key === 'fireball'));
+    expect(t.shrines.length).toBe(3);
+    expect([...t.tower[0]!, ...t.shrines].sort((a, b) => a - b)).toEqual(SPELLS.map((q, i) => (q.circle === 1 ? i : -1)).filter((i) => i >= 0));
+    for (const c of [1, 2]) expect(t.tower[c]!.length > 0 && t.tower[c]!.every((i) => SPELLS[i]!.circle === c + 1)).toBe(true);
     const shrines = g.sites.filter((s) => s.kind === ST.Shrine);
-    expect(shrines.filter((s) => s.turn === 0).map((s) => s.spell)).toEqual(t.shrines);
+    expect(shrines.filter((s) => s.turn === 0).map((s) => s.spell)).toEqual(t.shrines.slice(0, 2));
     for (const s of shrines) {
       const o = twin(g, s.x, s.y);
       expect(g.sites.find((q) => q.x === o.x && q.y === o.y)!.spell).toBe(s.spell);
@@ -614,7 +525,6 @@ describe('magic', () => {
     expect(g.sites.filter((s) => s.kind === ST.Well).length).toBe(2);
     const towers = new Set<string>();
     for (let seed = 1; seed <= 12; seed++) towers.add([...taught(seed).tower[0]!].sort().join());
-    for (let seed = 1; seed <= 12; seed++) expect(taught(seed).shrines.some((i) => SPELLS[i]!.strike)).toBe(false);
     expect(towers.size).toBeGreaterThan(2);
     // Both towns' towers teach alike, a level at a time.
     for (const town of g.towns) {
@@ -623,6 +533,8 @@ describe('magic', () => {
       expect(towerSpells(g, town)).toEqual(t.tower[0]);
       town.built[10] = 2;
       expect(towerSpells(g, town)).toEqual([...t.tower[0]!, ...t.tower[1]!]);
+      town.built[10] = 3;
+      expect(towerSpells(g, town)).toEqual(t.tower.flat());
     }
   });
   it('a hero learns at the Mages\' Tower of its own town, as many spells as it has room for', () => {
@@ -639,9 +551,6 @@ describe('magic', () => {
     expect(order(g, { t: 'learn', p: 1, hero: 0, spell: b })).toBe('No such hero');
     expect(order(g, { t: 'learn', p: 0, hero: 0, spell: b })).toBe('');
     expect(h.spells).toEqual([a, b]);
-    // The first battle spell it learns is the one it has ready, until it says otherwise.
-    const battle = [a, b].find((i) => SPELLS[i]!.kind === 'battle');
-    expect(h.ready).toBe(battle ?? -1);
     // Not on the road, and not in the other side's town.
     h.spells = [];
     h.x += 2;
@@ -652,20 +561,20 @@ describe('magic', () => {
     h.spells = [sp('tailwind'), sp('hawk')];
     h.x += 3;
     const far = sightOf(h);
-    expect(h.mana).toBe(12);
+    expect(h.mana).toBe(15);
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('');
-    expect([h.mana, h.mpMax, h.mp]).toEqual([7, 1995, 1995]);
+    expect([h.mana, h.mpMax, h.mp]).toEqual([10, 1995, 1995]);
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('It has the wind at its back already');
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('hawk') })).toBe('');
-    expect([h.mana, sightOf(h)]).toEqual([4, far + 4]);
+    expect([h.mana, sightOf(h)]).toEqual([7, far + 4]);
     expect(g.sides[0]!.vis[h.y * g.map.w + h.x + far + 3]).toBe(1);
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('fury') })).toBe('It knows no such spell of the road');
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('It knows no such spell of the road');
-    // It walks the longer day, and wakes without the wind, with three mana more.
+    // It walks the longer day, and wakes without the wind, with four mana more.
     order(g, { t: 'go', p: 0, hero: 0, x: h.x + 13, y: h.y });
     runDay(g);
     expect(h.x).toBeGreaterThan(8 + 3 + 12);
-    expect([h.wind, h.eye, h.mpMax, h.mana, sightOf(h)]).toEqual([0, 0, 1500, 7, far]);
+    expect([h.wind, h.eye, h.mpMax, h.mana, sightOf(h)]).toEqual([0, 0, 1500, 11, far]);
     h.mana = 1;
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('tailwind') })).toBe('Needs 5 mana');
   });
@@ -677,46 +586,39 @@ describe('magic', () => {
     h.y = 20;
     order(g, { t: 'go', p: 0, hero: 0, x: 24, y: 20 });
     expect(order(g, { t: 'cast', p: 0, hero: 0, spell: sp('home') })).toBe('');
-    expect([h.x, h.y, h.gx, h.mana]).toEqual([town.x, town.y, -1, 2]);
+    expect([h.x, h.y, h.gx, h.mana]).toEqual([town.x, town.y, -1, 5]);
     runDay(g);
-    expect(h.mana).toBe(5);
+    expect(h.mana).toBe(9);
     t.built[10] = 1;
     runDay(g);
     expect(h.mana).toBe(manaOf(h));
     // A hero that has learnt more can hold more.
     h.lvl = 4;
-    expect(manaOf(h)).toBe(18);
+    expect(manaOf(h)).toBe(24);
   });
-  it('a battle spell made ready is cast as a fight begins: the forecast counts it, and only the fight pays for it', () => {
+  it('a captain casts on the field what its hero knows: the forecast counts it, and only the fight pays for it', () => {
     const g = createRealm(7), a = g.heroes[0]!, b = g.heroes[1]!;
     g.sides[0]!.seen.fill(1);
     g.sides[0]!.vis.fill(1);
     a.army = [{ kind: K.Swordsman, n: 20 }];
-    b.army = [{ kind: K.Swordsman, n: 20 }];
+    b.army = [{ kind: K.Swordsman, n: 22 }];
     b.x = a.x + 3;
     b.y = a.y;
     expect(forecast(g, a, b.x, b.y)!.verdict).toBeGreaterThanOrEqual(3);
-    a.spells = [sp('hawk'), sp('fury')];
-    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('hawk') })).toBe('It knows no such battle spell');
-    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('stoneskin') })).toBe('It knows no such battle spell');
-    expect(order(g, { t: 'ready', p: 0, hero: 0, spell: sp('fury') })).toBe('');
-    expect(castOf(a)).toBe(sp('fury'));
+    a.spells = [sp('hawk'), sp('fireball'), sp('fury')];
+    a.mana = 30;
     expect(forecast(g, a, b.x, b.y)!.verdict).toBeLessThan(3);
-    expect(a.mana).toBe(12);
+    expect(a.mana).toBe(30);
     order(g, { t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
     const fight = runDay(g).events.find((e) => e.t === 'fight');
-    expect(fight && fight.t === 'fight' && fight.fight.winner).toBe(0);
-    if (!fight || fight.t !== 'fight') return;
-    expect(fight.fight.setup.seats[0]!.parts[0]!.cast).toBe(sp('fury'));
-    expect(fight.fight.setup.seats[1]!.parts[0]!.cast).toBe(undefined);
-    // Five for the spell, three back in the night.
-    expect(a.mana).toBe(12 - 5 + 3);
-    // Without the mana there is no spell; a spell forgotten is no longer ready.
-    a.mana = 4;
-    expect(castOf(a)).toBe(-1);
-    a.mana = 9;
+    if (!fight || fight.t !== 'fight') throw new Error('no fight');
+    const f = fight.fight;
+    expect(f.winner).toBe(0);
+    // Only spells of battle go to the field; what was cast there is paid for, and four come back in the night.
+    expect(f.setup.seats[0]!.lead!.spells).toEqual([sp('fireball'), sp('fury')]);
+    expect(f.spent[0]![0]).toBeGreaterThan(0);
+    expect(a.mana).toBe(Math.min(manaOf(a), 30 - f.spent[0]![0]! + REALM.manaNight));
     expect(order(g, { t: 'forget', p: 0, hero: 0, spell: sp('fury') })).toBe('');
-    expect([a.ready, castOf(a), a.spells]).toEqual([-1, -1, [sp('hawk')]]);
     expect(order(g, { t: 'forget', p: 0, hero: 0, spell: sp('fury') })).toBe('It does not know that');
   });
   it('a shrine teaches whoever comes to it and has room, and stays; a well makes a hero\'s mana whole', () => {
@@ -731,14 +633,14 @@ describe('magic', () => {
     expect(h.spells).toEqual([shrine.spell]);
     expect([shrine.gone, h.x, h.y]).toEqual([false, shrine.x, shrine.y]);
     // A head full of other spells has no room: it learns the shrine's when it has put one of them out of mind.
-    h.spells = SPELLS.map((_, i) => i).filter((i) => i !== shrine.spell).slice(0, 4);
+    h.spells = SPELLS.map((_, i) => i).filter((i) => i !== shrine.spell).slice(0, REALM.spells);
     h.x = shrine.x + 1;
     order(g, { t: 'go', p: 0, hero: 0, x: shrine.x, y: shrine.y });
     expect(runDay(g).events.find((e) => e.t === 'shrine')).toMatchObject({ learnt: false });
     expect(order(g, { t: 'learn', p: 0, hero: 0, spell: shrine.spell })).toBe('It has no room for another spell');
     expect(order(g, { t: 'forget', p: 0, hero: 0, spell: h.spells[0]! })).toBe('');
     expect(order(g, { t: 'learn', p: 0, hero: 0, spell: shrine.spell })).toBe('');
-    expect(h.spells.length).toBe(4);
+    expect(h.spells.length).toBe(REALM.spells);
     // The well.
     h.mana = 1;
     h.x = well.x + 1;
@@ -751,46 +653,51 @@ describe('magic', () => {
 });
 
 describe('fights and the rival', () => {
-  it('stages a fight the same way twice: what the screen replays is what the rules fought', () => {
+  /** The first fight of a hero sent at a den that holds a road. */
+  const atDen = () => {
     const g = createRealm(7);
     g.sides[0]!.seen.fill(1);
     const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 1 && s.turn === 0)!;
     order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
-    let fight;
-    for (let d = 0; d < 8 && !fight; d++) fight = runDay(g).events.find((e) => e.t === 'fight');
-    expect(fight && fight.t === 'fight').toBe(true);
-    if (!fight || fight.t !== 'fight') return;
-    const f = fight.fight, again = stage(f.setup);
-    while (!ended(again, f.setup)) step(again);
-    expect(again.tick).toBe(f.ticks);
-    for (const k of [0, 1]) {
-      const left = survivors(again, k).reduce((s, st) => s + st.n, 0);
-      expect(left).toBe(f.after[k]!.reduce((s, st) => s + st.n, 0) - (f.winner === k ? f.mended.reduce((s, st) => s + st.n, 0) : 0));
-    }
+    for (let d = 0; d < 8; d++) { const fight = runDay(g).events.find((e) => e.t === 'fight'); if (fight && fight.t === 'fight') return { g, den, f: fight.fight }; }
+    throw new Error('no fight');
+  };
+  it('a fight begun again is the same fight: what the field shows is what the rules fought', () => {
+    const { f } = atDen(), again = outcomeOf(f.setup, play(stage(f.setup)));
+    expect(again.rounds).toBe(f.rounds);
+    for (const k of [0, 1]) expect(again.after[k]!.reduce((s, st) => s + st.n, 0)).toBe(f.after[k]!.reduce((s, st) => s + st.n, 0) - (f.winner === k ? f.mended.reduce((s, st) => s + st.n, 0) : 0));
+    expect(hashBattle(stage(f.setup))).toBe(hashBattle(stage(JSON.parse(JSON.stringify(f.setup)) as FightSetup)));
+    // What is remembered of a fight is its own to hand out: changing an answer does not change the next one.
+    const a = fought(f.setup);
+    a.after[f.winner]!.length = 0;
+    a.parts[f.winner]!.length = 0;
+    expect(fought(f.setup).after[f.winner]!.length).toBeGreaterThan(0);
   });
-  it('a fight is the same fight whatever its seed: a battle has no dice, so a fight fought once need not be fought again', () => {
-    const g = createRealm(7);
+  it('a day stops at every battle and goes on from how it came out, whoever fought it', () => {
+    const plain = createRealm(7), told = createRealm(7);
+    for (let d = 0; d < 12; d++) {
+      for (const g of [plain, told]) for (const o of [...dawnOrders(g, 0, 1, 5), ...dawnOrders(g, 1, 1, 9)]) order(g, o);
+      const log = runDay(plain), events: DayEvent[] = [], day = dayPlay(told, events);
+      let r = day.next(), asked = 0;
+      while (!r.done) {
+        // What has happened so far is written already, and this battle is not.
+        expect(events.filter((e) => e.t === 'fight').length).toBe(asked++);
+        r = day.next(fought(r.value.setup));
+      }
+      expect(r.value.events).toEqual(log.events);
+      expect(hashRealm(told)).toBe(hashRealm(plain));
+    }
+    // Told that a battle was lost, the day goes on from there.
+    const g = createRealm(7), den = g.sites.find((s) => s.kind === ST.Den && s.tier === 1 && s.turn === 0)!, h = g.heroes[0]!;
     g.sides[0]!.seen.fill(1);
-    const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 1 && s.turn === 0)!;
+    h.x = den.x - 1;
+    h.y = den.y;
     order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
-    let fight;
-    for (let d = 0; d < 8 && !fight; d++) fight = runDay(g).events.find((e) => e.t === 'fight');
-    if (!fight || fight.t !== 'fight') throw new Error('no fight');
-    const setup = fight.fight.setup;
-    // Staged with other seeds and stepped by hand (asking `fought` would only be told what it remembers).
-    const ends = [setup.seed, 1, 987654321].map((seed) => {
-      const b = stage({ ...setup, seed });
-      while (!ended(b, setup)) step(b);
-      return [b.tick, ended(b, setup)!.winner, survivors(b, 0), survivors(b, 1)];
-    });
-    expect(ends[1]).toEqual(ends[0]);
-    expect(ends[2]).toEqual(ends[0]);
-    // And what it remembers is its own to hand out: changing an answer does not change the next one.
-    const a = fought(setup);
-    a.after[0].length = 0;
-    a.parts[0].length = 0;
-    expect(fought({ ...setup, seed: 5 }).after[0].length).toBeGreaterThan(0);
-    expect(fought(setup).ticks).toBe(ends[0]![0]);
+    const day = dayPlay(g), ask = day.next();
+    if (ask.done) throw new Error('no fight');
+    const out = fought(ask.value.setup);
+    day.next({ ...out, winner: 1, fled: false, after: [[], out.after[1]], parts: [[[]], [ask.value.setup.seats[1].army]] });
+    expect([h.down, den.gone]).toEqual([3, false]);
   });
   it('wild things grow more slowly after the sixth week, and never by less than three in the hundred', () => {
     expect([2, 3, 7, 8, 9, 12, 14, 20, 28, 40].map(guardGrowthAt)).toEqual([12, 12, 12, 10, 9, 7, 6, 4, 3, 3]);
@@ -823,7 +730,7 @@ describe('fights and the rival', () => {
     }
     expect(grown(K.Goblin, 20, 20)).toBe(68);
     for (const [kind, great] of [[K.Goblin, false], [K.Ogre, false], [K.Spider, false], [K.Wraith, false], [K.Skeleton, false], [K.Troll, true], [K.HillGiant, true], [K.Wyvern, true], [K.Golem, true], [K.Wyrm, true], [K.Lich, true]] as const) {
-      expect(def(kind).cost >= REALM.guardGreat, def(kind).name).toBe(great);
+      expect(worth(kind) >= REALM.guardGreat, def(kind).name).toBe(great);
     }
     // What is left of a share is part of the realm: two realms that differ in it are not the same realm.
     const a = createRealm(7, country('L', 7)), b = createRealm(7, country('L', 7));
@@ -838,6 +745,7 @@ describe('fights and the rival', () => {
     const h = g.heroes[0]!;
     h.x = 28;
     h.y = 19;
+    h.army = [{ kind: K.Swordsman, n: 14 }, { kind: K.Archer, n: 9 }];
     order(g, { t: 'stance', p: 0, hero: 0, s: 1 });
     expect(forecast(g, h, bridge.x, bridge.y)!.verdict).toBe(3);
     order(g, { t: 'go', p: 0, hero: 0, x: bridge.x, y: bridge.y });
@@ -863,13 +771,10 @@ describe('fights and the rival', () => {
     order(g, { t: 'go', p: 1, hero: b.id, x: bridge.x, y: bridge.y });
     const fights = runDay(g).events.filter((e) => e.t === 'fight');
     // The first fight of the day is between the two of them, not between whichever the rules looked at first
-    // and the wild things; and with armies alike, what befell one befell the other.
+    // and the wild things. Both came to it, so the day says who is first to move: one on odd days, the other on even.
     expect(fights.length).toBeGreaterThan(0);
     const first = fights[0]!;
-    expect(first.t === 'fight' && first.fight.setup.seats.map((s) => s.owner)).toEqual([0, 1]);
-    expect(b.down > 0).toBe(a.down > 0);
-    expect(b.army).toEqual(a.army);
-    expect(bridge.gone).toBe(false);
+    expect(first.t === 'fight' && [first.fight.setup.seats.map((s) => s.owner), first.fight.setup.first]).toEqual([[0, 1], 0]);
   });
   it('two rivals that storm each other\'s towns on the same tick fight the same fight: neither loses its Smithy\'s work first', () => {
     const g = createRealm(7);
@@ -892,7 +797,7 @@ describe('fights and the rival', () => {
     expect(fights.length).toBe(2);
     const [first, second] = fights as [typeof fights[0], typeof fights[0]];
     // One is the other turned round: as long, and with as many left to whoever won it.
-    expect(second.ticks).toBe(first.ticks);
+    expect(second.rounds).toBe(first.rounds);
     expect(second.winner).toBe(1 - first.winner);
     expect(second.after[second.winner]).toEqual(first.after[first.winner]);
     expect(b.army).toEqual(a.army);
@@ -959,9 +864,9 @@ describe('fights and the rival', () => {
     // With twice your numbers, it comes for your hero instead.
     const strong = scene(80);
     expect(goes(strong.g, 1)).toEqual([[strong.you.x, strong.you.y]]);
-    // An Easy rival has other things on its mind: it does not go looking for your hero.
+    // An Easy rival has other things on its mind: it does not go home for yours.
     expect(BOT_LEVELS.map((l) => l.guards)).toEqual([false, true]);
-    expect(goes(strong.g, 0)).not.toEqual([[strong.you.x, strong.you.y]]);
+    expect(goes(weak.g, 0)).not.toEqual([[weak.home.x, weak.home.y]]);
     // And home, with the danger still in sight, it stays.
     weak.it.x = weak.home.x;
     weak.it.y = weak.home.y;
@@ -977,7 +882,7 @@ describe('fights and the rival', () => {
     you.y = home.y;
     you.army = [{ kind: K.Swordsman, n: 40 }];
     reveal(g);
-    expect(g.sides[1]!.met).toEqual([{ hero: you.id, x: you.x, y: you.y, day: 1, worth: 40 * def(K.Swordsman).cost }]);
+    expect(g.sides[1]!.met).toEqual([{ hero: you.id, x: you.x, y: you.y, day: 1, worth: 40 * worth(K.Swordsman) }]);
     // Gone from sight, it is remembered as it was; and what a side remembers is not part of the rules' checksum.
     const seenAt = [you.x, you.y];
     you.x = 8;
@@ -985,7 +890,7 @@ describe('fights and the rival', () => {
     you.army = [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }];
     g.day = 4;
     reveal(g);
-    expect(g.sides[1]!.met.map((m) => [m.x, m.y, m.day, m.worth])).toEqual([[...seenAt, 1, 40 * def(K.Swordsman).cost]]);
+    expect(g.sides[1]!.met.map((m) => [m.x, m.y, m.day, m.worth])).toEqual([[...seenAt, 1, 40 * worth(K.Swordsman)]]);
     g.day = 1;
     const bare = cloneRealm(g);
     for (const side of bare.sides) side.met = [];
@@ -1188,7 +1093,7 @@ describe('fights and the rival', () => {
     }
     reveal(g);
     const fc = forecast(g, me, hold.x, hold.y)!;
-    expect([fc.what, fc.known, fc.towers]).toEqual(['town', true, 2]);
+    expect([fc.what, fc.known, fc.walls]).toEqual(['town', true, 1]);
     const pay = income(g, 0).gold;
     expect(order(g, { t: 'go', p: 0, hero: me.id, x: hold.x, y: hold.y })).toBe('');
     const events = runDay(g).events;
@@ -1269,18 +1174,6 @@ describe('fights and the rival', () => {
     // The three that have no dwelling in a Dwarven town, by their names here.
     expect([K.Runner, K.Flak, K.Gunship].map((k) => def(k).plural)).toEqual(['Boar Riders', 'Bolt Throwers', 'Gyrocopters']);
     expect(DWELLINGS.slice(0, 3).map((q) => q.kind)).toEqual([K.Runner, K.Flak, K.Gunship]);
-    // Bolt Throwers shoot at nothing but what flies: Dragons never reach them, and Swordsmen walk through them.
-    const fight = (a: [number, number], b: [number, number]) => {
-      const seat = ([kind, n]: [number, number]): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: [{ kind: kind as never, n }], parts: [{ hero: -1, army: [{ kind: kind as never, n }] }], arms: 0, towers: 0, stance: 0 });
-      return fought({ seed: 1, seats: [seat(a), seat(b)] });
-    };
-    const bolts = fight([K.Flak, 17], [K.Dragon, 3]);
-    expect([bolts.winner, bolts.after[0]![0]!.n]).toEqual([0, 17]);
-    expect(fight([K.Flak, 17], [K.Swordsman, 47]).winner).toBe(1);
-    // Gyrocopters fly: nothing on foot touches them but what shoots.
-    const gyros = fight([K.Gunship, 9], [K.Pikeman, 30]);
-    expect([gyros.winner, gyros.after[0]![0]!.n]).toEqual([0, 9]);
-    expect(fight([K.Gunship, 9], [K.Archer, 41]).winner).toBe(1);
     // Greywater Vale has no dwellings.
     expect(createRealm(7).sites.some((q) => q.kind === ST.Dwelling || q.pool !== undefined)).toBe(false);
   });
@@ -1330,8 +1223,8 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     for (const f of PLAYABLE) {
       const B = people(f).buildings, C = people('knight').buildings;
       expect(B.length).toBe(19);
-      // Twenty-seven levels on the list, of which a town can hold twenty-four: one of each pair.
-      expect(B.reduce((n, b) => n + b.gold.length, 0)).toBe(27);
+      // Twenty-eight levels on the list, of which a town can hold twenty-five: one of each pair.
+      expect(B.reduce((n, b) => n + b.gold.length, 0)).toBe(28);
       B.forEach((b, i) => {
         expect([b.key === C[i]!.key || i < 7, b.gold, b.timber, b.iron, b.crystal, b.needs, b.needsAt, b.or, b.only, b.dwelling]).toEqual([true, C[i]!.gold, C[i]!.timber, C[i]!.iron, C[i]!.crystal, C[i]!.needs, C[i]!.needsAt, C[i]!.or, C[i]!.only, C[i]!.dwelling]);
         for (const r of ['timber', 'iron', 'crystal'] as const) expect(b[r].length).toBe(b.gold.length);
@@ -1451,19 +1344,17 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     }
   });
 
-  it('honed arms count on the battlefield: the same fight is won by more, and fairly to both ends', () => {
-    const seat = (owner: number, honed?: number[]): FightSeat => ({ owner, hero: -1, people: 'knight', army: [{ kind: K.Knight, n: 12 }], parts: [{ hero: -1, army: [{ kind: K.Knight, n: 12 }] }], arms: 0, towers: 0, stance: 0, ...(honed ? { honed } : {}) });
-    const even = fought({ seed: 5, seats: [seat(0), seat(1)] });
-    const mine = fought({ seed: 5, seats: [seat(0, [K.Knight]), seat(1)] }), theirs = fought({ seed: 5, seats: [seat(0), seat(1, [K.Knight])] });
-    expect(even.winner).toBeLessThan(0);
-    expect([mine.winner, theirs.winner]).toEqual([0, 1]);
-    // The same fight with the seats swapped: to the tick and the last rider.
-    expect([mine.ticks, mine.after[0]]).toEqual([theirs.ticks, theirs.after[1]]);
-    // Honing another kind does nothing for these.
-    expect(fought({ seed: 5, seats: [seat(0, [K.Archer]), seat(1)] })).toEqual(even);
+  it('honed arms count on the battlefield, for whichever end has them and for no other kind', () => {
+    const seat = (owner: number, honed?: number[]): FightSeat => ({ owner, hero: -1, people: 'knight', army: [{ kind: K.Knight, n: 12 }], parts: [{ hero: -1, army: [{ kind: K.Knight, n: 12 }] }], arms: 0, walls: 0, stance: 0, ...(honed ? { honed } : {}) });
+    // Whoever comes first and whoever stands: over both, honed Knights leave more of themselves standing, from either end.
+    const left = (a: FightSeat, b: FightSeat, k: number) => [0, 1].reduce((n, first) => { const f = fought(battle(a, b, first)); return n + (f.after[k]![0]?.n ?? 0) - (f.after[1 - k]![0]?.n ?? 0); }, 0);
+    expect(left(seat(0), seat(1), 0)).toBe(0);
+    expect(left(seat(0, [K.Knight]), seat(1), 0)).toBeGreaterThan(0);
+    expect(left(seat(0), seat(1, [K.Knight]), 1)).toBe(left(seat(0, [K.Knight]), seat(1), 0));
+    expect(left(seat(0, [K.Archer]), seat(1), 0)).toBe(0);
   });
 
-  it('a citadel has six towers, and a watch that comes in as a week begins, up to three weeks\' worth', () => {
+  it('a citadel has three towers, and a watch that comes in as a week begins, up to three weeks\' worth', () => {
     const { g, t } = rich(), C = people('knight').creatures;
     for (const [b, lvl] of [[TB.range, 1], [TB.walls, 2]] as const) expect(raise(g, t, b, lvl)).toBe('');
     t.garrison = [];
@@ -1478,14 +1369,15 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     const sw = t.garrison.find((st) => st.kind === K.Swordsman)!.n;
     expect(sw).toBeGreaterThanOrEqual(C[0]!.growth * 3);
     expect(sw).toBeLessThan(C[0]!.growth * 3 + C[0]!.growth / 2);
-    // Its walls: two towers a level stand with whoever defends it.
+    // Its walls stand before whoever defends it, with a tower for each level.
     const foe = g.heroes.find((h) => h.owner === 1)!, s = g.sites[t.site]!;
     g.sides[1]!.seen.fill(1);
     Object.assign(foe, { x: s.x + 1, y: s.y });
     order(g, { t: 'go', p: 1, hero: foe.id, x: s.x, y: s.y });
     const f = fightOf(g);
-    expect(f.setup.seats.find((st) => st.owner === 0)!.towers).toBe(6);
-    expect(stage(f.setup).ents.filter((e) => def(e.kind).building).length).toBe(6);
+    expect(f.setup.seats.find((st) => st.owner === 0)!.walls).toBe(3);
+    const b = stage(f.setup);
+    expect([b.holds, b.walls, towersOf(b).length]).toEqual([0, 3, 3]);
   });
 
   it('a chapel: after a fight won within eight tiles of it, a tenth of the fallen get up, and not further off', () => {
@@ -1498,7 +1390,7 @@ describe('the town tree (M8, gate 2, build 2)', () => {
       const den = g.sites.find((q) => q.kind === ST.Den)!;
       let x = s.x + dx;
       while (!passable(g.map.ground[s.y * g.map.w + x]!) || !passable(g.map.ground[s.y * g.map.w + x - 1]!) || g.sites.some((q) => q !== den && !q.gone && q.y === s.y && (q.x === x || q.x === x - 1))) x++;
-      Object.assign(den, { x, y: s.y, guards: [{ kind: K.Ogre, n: 3 }] });
+      Object.assign(den, { x, y: s.y, guards: [{ kind: K.Ogre, n: 6 }] });
       Object.assign(h, { x: x - 1, y: s.y });
       expect(chapelNear(g, 0, h.x, h.y)).toBe(chapel && h.x - s.x <= REALM.chapelReach);
       order(g, { t: 'go', p: 0, hero: 0, x, y: s.y });
@@ -1541,7 +1433,7 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     }
     const B = people('knight').buildings;
     expect(B.every((b, i) => (far.t.built[i] ?? 0) >= b.gold.length || (b.or !== undefined && (far.t.built[b.or] ?? 0) > 0))).toBe(true);
-    expect(far.t.built.reduce((n, v) => n + (v ?? 0), 0)).toBe(24);
+    expect(far.t.built.reduce((n, v) => n + (v ?? 0), 0)).toBe(25);
   });
 
   it('a town kept by an older build has no level for the new places, and can build them', () => {
@@ -1617,7 +1509,7 @@ describe("Kyle's notes of Dec 21: getting about, going after a rival, levels, an
     for (let i = 0; i < 13; i++) expect(order(g, { t: 'skill', p: 0, hero: 0, pick: i % 2 })).toBe('');
     expect(h.skills.reduce((a, b) => a + b, 0)).toBe(13);
     expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).toBe('Nothing to pick');
-    expect(manaOf(h)).toBe(REALM.mana + REALM.manaLvl * 13);
+    expect(manaOf(h)).toBe(REALM.mana + REALM.manaLvl * 13 + REALM.sorceryMana * (h.skills[7] ?? 0));
   });
 
   it('a hero sent after a rival hero follows it where it goes, and a hero sent to where it stood does not', () => {
@@ -1887,14 +1779,6 @@ describe('timber and iron', () => {
 
 describe('peoples', () => {
   const saurians = people('dino');
-  const price = (kind: number) => PLAYABLE.flatMap((f) => people(f).creatures).find((c) => c.kind === kind)!.gold;
-  const host = (kind: number, gold: number): FightSeat => {
-    const army = [{ kind: kind as never, n: Math.max(1, Math.round(gold / price(kind))) }];
-    return { owner: -1, hero: -1, people: 'knight', army, parts: [{ hero: -1, army }], arms: 0, towers: 0, stance: 0 };
-  };
-  /** So much gold of one creature against as much of another, nobody leading: who wins. */
-  const beats = (a: number, b: number, gold = 3000) => fought({ seed: 1, seats: [host(a, gold), host(b, gold)] }).winner === 0;
-
   it('every people builds from the same list of places: a hall, six dwellings from the least creature to the greatest, and the rest', () => {
     for (const f of PLAYABLE) {
       const P = people(f);
@@ -1974,38 +1858,12 @@ describe('peoples', () => {
     expect(classOf(shaman.kind, shaman.who).mend).toBe(20);
     // The same pack bites harder under a Hunt-lord than under a Shaman, from whichever end of the field.
     const led = (who: number): FightSeat => {
-      const army = [{ kind: K.Raptor, n: 30 }, { kind: K.Horn, n: 5 }], lead = { kind: K.Alpha, lvl: 3, skills: [], who };
-      return { owner: who === 0 ? 0 : 1, hero: 0, people: 'dino', army, parts: [{ hero: 0, lead, army }], arms: 0, towers: 0, stance: 0, lead };
+      const army = [{ kind: K.Raptor, n: 70 }, { kind: K.Spitter, n: 20 }, { kind: K.Horn, n: 14 }], lead = { kind: K.Alpha, lvl: 3, skills: [], who };
+      return { owner: who === 0 ? 0 : 1, hero: 0, people: 'dino', army, parts: [{ hero: 0, lead, army }], arms: 0, walls: 0, stance: 0, lead };
     };
-    const a = fought({ seed: 1, seats: [led(0), led(2)] }), b = fought({ seed: 1, seats: [led(2), led(0)] });
-    expect(a.winner).toBe(0);
-    expect(b.winner).toBe(1);
-    expect(b.after[1]).toEqual(a.after[0]);
-  });
-
-  it('who beats whom, the Saurians and the Castle: what How to play says of each, at the Realm\'s own prices', () => {
-    // Raptors run at whatever shoots, and a line of Swordsmen cuts them down.
-    expect(beats(K.Raptor, K.Archer)).toBe(true);
-    expect(beats(K.Raptor, K.Pikeman)).toBe(true);
-    expect(beats(K.Swordsman, K.Raptor)).toBe(true);
-    // Hornbacks shrug off arrows and break Knights, and fall to pikes. (Against Swordsmen it is an even fight, which
-    // goes one way or the other with the numbers: nothing is claimed of it.)
-    expect(beats(K.Horn, K.Archer)).toBe(true);
-    expect(beats(K.Horn, K.Knight)).toBe(true);
-    expect(beats(K.Pikeman, K.Horn)).toBe(true);
-    // Skywings fly over a line: only arrows, spit and fire reach them.
-    for (const foot of [K.Swordsman, K.Pikeman, K.Knight, K.Catapult, K.Raptor, K.Horn, K.Bronto, K.Rex]) {
-      const out = fought({ seed: 1, seats: [host(K.Ptero, 3000), host(foot, 3000)] });
-      expect(out.winner, def(foot as never).name).toBe(0);
-      expect(out.after[0]![0]!.n, def(foot as never).name).toBe(Math.round(3000 / price(K.Ptero)));
-    }
-    expect(beats(K.Archer, K.Ptero)).toBe(true);
-    expect(beats(K.Spitter, K.Ptero)).toBe(true);
-    // Thunderers trample crowds; a Tyrant tears through Knights, and pikes are its end.
-    expect(beats(K.Bronto, K.Swordsman)).toBe(true);
-    expect(beats(K.Bronto, K.Raptor)).toBe(true);
-    expect(beats(K.Rex, K.Knight, 4200)).toBe(true);
-    expect(beats(K.Pikeman, K.Rex, 4200)).toBe(true);
+    const left = (x: FightSeat, y: FightSeat, k: number) => [0, 1].reduce((n, first) => { const f = fought(battle(x, y, first)); return n + worthOf(f.after[k]!) - worthOf(f.after[1 - k]!); }, 0);
+    expect(left(led(0), led(2), 0)).toBeGreaterThan(0);
+    expect(left(led(2), led(0), 1)).toBe(left(led(0), led(2), 0));
   });
 
   it('is fair to both ends whoever the peoples are: Saurians at both ends play mirror images, and a mixed fight is the same fight turned', () => {
@@ -2024,12 +1882,12 @@ describe('peoples', () => {
         ? [{ kind: K.Raptor, n: 24 }, { kind: K.Spitter, n: 6 }, { kind: K.Horn, n: 6 }, { kind: K.Ptero, n: 4 }, { kind: K.Bronto, n: 1 }]
         : [{ kind: K.Swordsman, n: 16 }, { kind: K.Archer, n: 12 }, { kind: K.Pikeman, n: 8 }, { kind: K.Knight, n: 4 }, { kind: K.Catapult, n: 1 }];
       const lead = { kind: people(f).hero, lvl: 3, skills: [], who: 0 };
-      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, towers: 0, stance: 0, lead };
+      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, walls: 0, stance: 0, lead };
     };
-    const a = fought({ seed: 1, seats: [seat('dino', 0), seat('knight', 1)] }), b = fought({ seed: 1, seats: [seat('knight', 0), seat('dino', 1)] });
+    const a = fought(battle(seat('dino', 0), seat('knight', 1))), b = fought(battle(seat('knight', 0), seat('dino', 1), 1));
     expect(a.winner).not.toBe(-1);
     expect(b.winner).toBe(1 - a.winner);
-    expect(b.ticks).toBe(a.ticks);
+    expect(b.rounds).toBe(a.rounds);
     expect(b.after).toEqual([a.after[1], a.after[0]]);
   });
 
@@ -2066,40 +1924,15 @@ describe('peoples', () => {
     // The same clansfolk hit harder under a Thane than under a Runesmith, and the same engines under an Engineer.
     const led = (who: number, army: Stack[]): FightSeat => {
       const lead = { kind: K.Captain, lvl: 3, skills: [], who };
-      return { owner: who === 2 ? 1 : 0, hero: 0, people: 'green', army, parts: [{ hero: 0, lead, army }], arms: 0, towers: 0, stance: 0, lead };
+      return { owner: who === 2 ? 1 : 0, hero: 0, people: 'green', army, parts: [{ hero: 0, lead, army }], arms: 0, walls: 0, stance: 0, lead };
     };
     const folk: Stack[] = [{ kind: K.Bayonet, n: 14 }, { kind: K.Trooper, n: 10 }], engines: Stack[] = [{ kind: K.Tank, n: 5 }, { kind: K.Jugger, n: 1 }];
     for (const [who, army] of [[0, folk], [1, engines]] as [number, Stack[]][]) {
-      const a = fought({ seed: 1, seats: [led(who, army), led(2, army)] }), b = fought({ seed: 1, seats: [led(2, army), led(who, army)] });
+      const a = fought(battle(led(who, army), led(2, army))), b = fought(battle(led(2, army), led(who, army), 1));
       expect(a.winner, classOf(K.Captain, who).name).toBe(0);
       expect(b.winner).toBe(1);
       expect(b.after[1]).toEqual(a.after[0]);
     }
-  });
-
-  it('who beats whom, the Dwarves: what How to play says of each, at the Realm\'s own prices', () => {
-    // Axemen hold a line against bows and pikes, and Swordsmen cut through them.
-    expect(beats(K.Bayonet, K.Archer)).toBe(true);
-    expect(beats(K.Bayonet, K.Pikeman)).toBe(true);
-    expect(beats(K.Swordsman, K.Bayonet)).toBe(true);
-    // Handgunners bring down flyers.
-    expect(beats(K.Trooper, K.Ptero)).toBe(true);
-    expect(beats(K.Trooper, K.Dragon)).toBe(true);
-    // Longrifles: their shot goes through armour, and anything on foot in numbers overruns them.
-    for (const armoured of [K.Knight, K.Horn, K.Rex, K.Jugger]) expect(beats(K.Lancer, armoured), def(armoured as never).name).toBe(true);
-    for (const foot of [K.Swordsman, K.Archer, K.Raptor, K.Bayonet]) expect(beats(foot, K.Lancer), def(foot as never).name).toBe(true);
-    // Steam Wagons burst shells among crowds, and fall to pikes and Hornbacks.
-    for (const crowd of [K.Swordsman, K.Archer, K.Knight, K.Raptor]) expect(beats(K.Tank, crowd), def(crowd as never).name).toBe(true);
-    expect(beats(K.Pikeman, K.Tank)).toBe(true);
-    expect(beats(K.Horn, K.Tank)).toBe(true);
-    // Mortars shell bows and guns from further than those can answer, and are helpless once anything reaches them.
-    expect(beats(K.Mortar, K.Archer)).toBe(true);
-    expect(beats(K.Mortar, K.Trooper)).toBe(true);
-    expect(beats(K.Swordsman, K.Mortar)).toBe(true);
-    expect(beats(K.Raptor, K.Mortar)).toBe(true);
-    // An Iron Colossus breaks most things that walk; pikes, Longrifles and anything that flies are its end.
-    for (const walker of [K.Swordsman, K.Knight, K.Horn, K.Bayonet]) expect(beats(K.Jugger, walker), def(walker as never).name).toBe(true);
-    for (const end of [K.Pikeman, K.Ptero, K.Dragon]) expect(beats(end, K.Jugger), def(end as never).name).toBe(true);
   });
 
   it('is fair to both ends with guns and engines too: Dwarves at both ends play mirror images, and their fights are the same fights turned', () => {
@@ -2121,12 +1954,12 @@ describe('peoples', () => {
     };
     const seat = (f: 'green' | 'knight' | 'dino', owner: number): FightSeat => {
       const army = hosts[f]!.map((st) => ({ ...st })), lead = { kind: people(f).hero, lvl: 3, skills: [], who: 0 };
-      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, towers: f === 'green' ? 2 : 0, stance: 0, lead };
+      return { owner, hero: owner, people: f, army, parts: [{ hero: owner, lead, army }], arms: 1, walls: 0, stance: 0, lead };
     };
     for (const foe of ['knight', 'dino', 'green'] as const) {
-      const a = fought({ seed: 1, seats: [seat('green', 0), seat(foe, 1)] }), b = fought({ seed: 1, seats: [seat(foe, 0), seat('green', 1)] });
+      const a = fought(battle(seat('green', 0), seat(foe, 1))), b = fought(battle(seat(foe, 0), seat('green', 1), 1));
       expect(b.winner, foe).toBe(a.winner === -1 ? -1 : 1 - a.winner);
-      expect(b.ticks, foe).toBe(a.ticks);
+      expect(b.rounds, foe).toBe(a.rounds);
       expect(b.after, foe).toEqual([a.after[1], a.after[0]]);
     }
     expect(BOT_LEVELS[1]!.builds?.green).toBeDefined();

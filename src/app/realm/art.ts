@@ -3,7 +3,7 @@
 // A picture is painted in flat colours, in tiles, standing on the point (0, 0) with up as minus y, and the toy
 // box (../toys.ts) finishes it the way an illustrator would: a little light from the top left and an ink line
 // all the way round. Creatures face right; the screen flips them to face left.
-import { K } from '../../sim/types';
+import { K } from '../../kinds';
 import type { Pen } from '../toys';
 import { BRASS, boarRider, boltThrower, catapult, colossus, golem, gyrocopter, harpy, hornback, lich, mortar, raptor, skeleton, skywing, spider, spitter, steamWagon, thunderer, tyrant, wraith } from './bestiary';
 import { LEATHER, STEEL, STEEL_D, WOOD, WOOD_D, beast, boar, drake, person, scaled } from './folk';
@@ -232,6 +232,16 @@ export function creatureHalf(kind: number): number {
   const [l, r, t, b] = reachOf(kind);
   return Math.max(-l, r, -t, b) + 0.09;
 }
+/**
+ * How big a creature is drawn where each stands in a hex: the small ones larger than they are beside the great
+ * ones, and the great ones smaller, so that a Goblin can be seen and a Dragon does not hide the row behind it.
+ */
+export function fieldScale(kind: number): number {
+  const [l, r, t] = reachOf(kind), k = Math.max(0.5, Math.min(1.36, Math.min(-1.36 / t, 1.55 / (r - l))));
+  return 0.55 * k + 0.5;
+}
+/** How tall it stands there, in hexes. */
+export const fieldTall = (kind: number): number => -reachOf(kind)[2] * fieldScale(kind);
 /** The same for a hero, whatever it rides. */
 export const HERO_HALF = 1.92;
 
@@ -401,6 +411,48 @@ export function paintSpell(p: Pen, key: string): void {
       p.p('#3f72d8', [-0.38, -0.04, 0, -0.42, 0.38, -0.04]);
       p.b(WOOD_D, 0, 0.24, 0.15, 0.26, 0.02);
       p.o('#ffe27a', 0.31, -0.34, 0.07);
+      break;
+    case 'chain':
+      // Lightning that forks from one to the next.
+      p.l('#2f56a8', 0.15, [-0.42, -0.36, -0.12, -0.14, -0.24, 0.02, 0.06, 0.1, 0.0, 0.26, 0.4, 0.38]);
+      p.l('#9cc8ff', 0.09, [-0.42, -0.36, -0.12, -0.14, -0.24, 0.02, 0.06, 0.1, 0.0, 0.26, 0.4, 0.38]);
+      p.l('#ffffff', 0.035, [-0.42, -0.36, -0.12, -0.14, -0.24, 0.02, 0.06, 0.1, 0.0, 0.26, 0.4, 0.38]);
+      p.l('#9cc8ff', 0.055, [-0.12, -0.14, 0.18, -0.22, 0.4, -0.36]);
+      for (const [x, y] of [[-0.42, -0.36], [0.4, -0.36], [0.4, 0.38]] as const) { p.o('#4d7fe0', x, y, 0.1); p.o('#f2f8ff', x, y, 0.05); }
+      break;
+    case 'haste':
+      p.s('#4a2c16', [-0.08, -0.4, 0.2, -0.4, 0.2, 0.06, 0.46, 0.18, 0.46, 0.36, -0.12, 0.36]);
+      p.s('#a86a36', [-0.05, -0.36, 0.16, -0.36, 0.16, 0.08, 0.42, 0.21, 0.42, 0.31, -0.08, 0.31]);
+      for (const [y, l] of [[-0.24, 0.34], [-0.04, 0.42], [0.16, 0.34]] as const) { p.l('#3f8f5a', 0.09, [-0.14 - l, y, -0.16, y]); p.l('#a6f0b4', 0.045, [-0.14 - l, y, -0.16, y]); }
+      break;
+    case 'mire':
+      p.o('#3a2c18', 0, 0.22, 0.46, 0.22);
+      p.o('#6d5a2c', 0, 0.19, 0.42, 0.18);
+      p.o('#8f7a3e', -0.12, 0.15, 0.2, 0.07);
+      p.s('#3a2414', [-0.1, -0.42, 0.12, -0.42, 0.12, 0.14, -0.1, 0.18]);
+      p.s('#8a5a34', [-0.07, -0.38, 0.08, -0.38, 0.08, 0.12, -0.07, 0.15]);
+      p.o('#b8a45a', 0.24, 0.14, 0.05); p.o('#b8a45a', -0.28, 0.24, 0.04);
+      break;
+    case 'daze':
+      p.r('#5a3a8a', 0.13, 0, 0.02, 0.34, 0.5, 6.0);
+      p.r('#c9a4ff', 0.07, 0, 0.02, 0.34, 0.5, 6.0);
+      p.r('#c9a4ff', 0.06, 0.02, 0.02, 0.17, 2.6, 8.0);
+      for (const [x, y] of [[0.36, -0.3], [-0.36, -0.28], [0.02, 0.44]] as const) { p.o('#ffe27a', x, y, 0.085); p.o('#fffbe2', x, y, 0.04); }
+      break;
+    case 'thorns':
+      for (const [a, b] of [[[-0.44, 0.4, -0.3, 0, -0.06, -0.16, 0.0, -0.44], 0], [[-0.1, 0.42, 0.02, 0.1, 0.26, -0.04, 0.4, -0.36], 1], [[0.44, 0.4, 0.2, 0.2, -0.1, 0.16, -0.4, -0.2], 2]] as const) { p.l('#1d2e14', 0.13, a); p.l(b === 1 ? '#5f8a34' : '#4a7029', 0.075, a); }
+      for (const [x, y, u, v] of [[-0.3, 0, -0.46, -0.1], [-0.06, -0.16, -0.16, -0.32], [0.02, 0.1, 0.16, 0.22], [0.26, -0.04, 0.42, 0.04], [0.2, 0.2, 0.26, 0.38], [-0.1, 0.16, -0.14, 0.34]] as const) p.l('#e6dcae', 0.05, [x, y, u, v]);
+      break;
+    case 'blink':
+      p.o('#1f3f8f', -0.24, 0.1, 0.18, 0.32); p.o('#6fb0ff', -0.24, 0.1, 0.12, 0.25); p.o('#e6f6ff', -0.24, 0.1, 0.05, 0.14);
+      p.o('#1f3f8f', 0.28, -0.1, 0.18, 0.32); p.o('#6fb0ff', 0.28, -0.1, 0.12, 0.25); p.o('#e6f6ff', 0.28, -0.1, 0.05, 0.14);
+      p.l('#ffe27a', 0.05, [-0.12, -0.02, 0.02, -0.16, 0.12, -0.1]);
+      break;
+    case 'wild':
+      p.s('#3c4148', [-0.42, 0.32, -0.36, -0.1, -0.28, -0.46, -0.1, -0.2, 0.12, -0.2, 0.26, -0.44, 0.34, -0.06, 0.4, 0.14, 0.06, 0.44, -0.12, 0.44]);
+      p.s('#7f8891', [-0.34, 0.26, -0.3, -0.06, -0.1, -0.12, 0.12, -0.12, 0.3, -0.02, 0.32, 0.12, 0.04, 0.38, -0.1, 0.38]);
+      p.o('#ffd65c', -0.13, 0.02, 0.055); p.o('#ffd65c', 0.15, 0.02, 0.055); p.o('#1d1410', -0.13, 0.02, 0.024); p.o('#1d1410', 0.15, 0.02, 0.024);
+      p.o('#1d1410', 0.0, 0.32, 0.075, 0.055);
       break;
     default:
       p.o('#7fe3f0', 0, 0, 0.3);

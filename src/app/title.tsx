@@ -1,8 +1,8 @@
 // The picture behind the menu: the realm at the end of a day. A castle on its hill above a river, ranges going
 // off into the haze, a dragon in front of the sun, and a knight on the near ridge looking at all of it. It is
 // made of the game's own pictures, painted once at the size of the screen; what moves over it is drawn fresh.
+import { K } from '../kinds';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { K } from '../sim/types';
 import { BANNERS, INK, creatureHalf, paintCreature, paintHero, HERO_HALF, paintTown, TOWN_LOOKS } from './realm/art';
 import { flag, halo, pole } from './realm/marks';
 import { hashAt, seeded } from './realm/noise';

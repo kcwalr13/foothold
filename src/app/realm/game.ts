@@ -1,16 +1,17 @@
 // The Realm on a phone: what is selected, where the camera is, and how a day that the rules have already
 // played out is shown, a moment at a time. Nothing here decides a rule; it asks src/realm.
+import { def, type Faction } from '../../kinds';
 import { signal } from '@preact/signals';
-import { def } from '../../sim/data';
-import type { Faction } from '../../sim/types';
 import { buzz, sfx } from '../sound';
 import { STILL } from './sky';
 import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
-import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
+import type { Cmd } from '../../hex/types';
+import { dayCap, dayPlay, forecast, from, leaderOf, order, type Forecast } from '../../realm/day';
+import { fought } from '../../realm/fight';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { country } from '../../realm/gen';
 import { createRealm, heroAt, heroesAt, inOwnTown, sightOf, siteAt, worthOf } from '../../realm/state';
-import { ST, type DayEvent, type DayLog, type FightReport, type Hero, type Order, type Realm, type Site, type Stack } from '../../realm/types';
+import { ST, type DayEvent, type DayLog, type FightAsk, type FightReport, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
   /** The tile at the middle of the screen, and screen pixels to a tile. */
@@ -85,8 +86,8 @@ function remembered(key: string, otherwise: string): string {
  * A fight that was never in doubt: won against wild things or a few defenders for a twentieth of the army at the
  * most. The day goes past it with a line. A rival's hero or its town is always shown, however it goes.
  */
-export function walkover(f: FightReport, k: 0 | 1): boolean {
-  const mine = f.setup.seats[k], foe = f.setup.seats[1 - k]!;
+export function walkover(setup: FightSetup, f: Outcome, k: 0 | 1): boolean {
+  const mine = setup.seats[k], foe = setup.seats[1 - k]!;
   if (f.winner !== k || foe.owner >= 0) return false;
   const had = worthOf(mine.army);
   return (had - worthOf(f.after[k])) * 20 <= had;
@@ -115,10 +116,12 @@ export class RealmGame {
   readonly tray = signal(false);
   /** Heroes with something to choose that you have put off: a star on the face is the way back to it. */
   readonly later = signal<number[]>([]);
-  /** The fight being watched, if one is. */
+  /** The fight whose result is on the screen, if one is. */
   readonly battle = signal<FightReport | null>(null);
+  /** The battle being fought by hand, if one is: the day waits for it. */
+  readonly field = signal<{ ask: FightAsk; mine: 0 | 1; cmds: readonly Cmd[] } | null>(null);
   readonly speed = signal(1);
-  /** Which battles are watched, remembered: 1 those that were ever in doubt, 2 every one, 0 none (each goes straight to its result). */
+  /** Which battles you fight yourself, remembered: 1 those that are in any doubt, 2 every one, 0 none (your captain fights them, and each goes straight to its result). */
   readonly watch = signal(Number(remembered('foothold.realm.watch', '1')) || 0);
   /** Looking only: no fog, no opponent, nothing to lose. */
   look = false;
@@ -157,7 +160,7 @@ export class RealmGame {
   /** When a finger last moved the map or gave an order, and when the map was last drawn. */
   private touched = 0;
   private drawn = 0;
-  private log: DayLog | null = null;
+  log: DayLog | null = null;
   private legs: Leg[] = [];
   private at = 0;
   private next = 0;
@@ -281,6 +284,13 @@ export class RealmGame {
 
   say(text: string): void {
     this.toast.value = { text, at: performance.now() };
+  }
+
+  /** How fast a battle is shown, remembered: 1, or 2 for whoever has seen enough of them. */
+  readonly pace = signal(Number(remembered('foothold.battle.pace', '1')) || 1);
+  setPace(n: number): void {
+    this.pace.value = n;
+    try { localStorage.setItem('foothold.battle.pace', String(n)); } catch { /* for this visit only */ }
   }
 
   setWatch(which: number): void {
@@ -534,11 +544,36 @@ export class RealmGame {
     this.shown = this.g.heroes.map((h, i) => ({ x: h.x, y: h.y, face: this.shown[i]?.face ?? (h.owner === 0 ? 1 : -1), moving: false, walked: this.shown[i]?.walked ?? 0, gone: h.down > 0 }));
   }
 
-  /** Ends the morning: the other side gives its orders, the rules play the day, and the screen starts to show it. */
+  /** Ends the morning: the other side gives its orders, and the day begins. */
   endMorning(): void {
     if (this.phase.value !== 'morning' || this.g.winner !== -1) return;
     for (const o of this.plot ?? this.rival?.(this.g) ?? []) order(this.g, o);
     this.plot = null;
+    this.beginDay();
+    sfx.play('horn', 0.45);
+    this.bump();
+  }
+
+  /**
+   * The day as the rules play it: they stop at every battle and wait to be told how it came out. Those that are
+   * yours to fight are fought on the field when the screen has got to them; the rest by captains, at once.
+   */
+  private day: Generator<FightAsk, DayLog, Outcome> | null = null;
+  private ask: { ask: FightAsk; mine: 0 | 1 } | null = null;
+  /** How the battles you fought today came out, in order, and the commands given in the one being fought: with the morning's realm they are the whole day so far. */
+  outs: Outcome[] = [];
+  cmds: readonly Cmd[] = [];
+  /** The fight just fought by hand: its result is always shown, however easy it was. */
+  private byHand: FightSetup | null = null;
+  private lastAt = new Map<number, number>();
+  private legged = 0;
+  /** Catching up with a day that was put down: nothing is said or shown on the way. */
+  private quiet = false;
+  /** Told when the day begins (the realm is still the morning's), and when a battle in it goes on. */
+  onDay: ((what: 'begins' | 'goes on') => void) | null = null;
+
+  private beginDay(): void {
+    this.onDay?.('begins');
     this.town.value = -1;
     this.info.value = -1;
     this.sheet.value = -1;
@@ -549,26 +584,82 @@ export class RealmGame {
     this.seen = side.seen.slice();
     this.vis = side.vis.slice();
     this.sights = this.g.heroes.map(sightOf);
-    const log = runDay(this.g);
-    // Each step is walked over the ticks before it lands.
-    const lastAt = new Map<number, number>();
+    this.lastAt.clear();
     this.legs = [];
-    for (const e of log.events) {
-      if (e.t !== 'step') continue;
-      const prev = lastAt.get(e.hero) ?? 0;
-      this.legs.push({ hero: e.hero, from: Math.max(prev, e.tick - 12), to: e.tick, fx: e.fx, fy: e.fy, x: e.x, y: e.y });
-      lastAt.set(e.hero, e.tick);
-    }
-    this.log = log;
+    this.legged = 0;
+    this.outs = [];
+    this.cmds = [];
+    const events: DayEvent[] = [];
+    this.log = { day: this.g.day, events };
+    this.day = dayPlay(this.g, events);
     this.at = 0;
     this.next = 0;
     this.held = false;
     this.phase.value = 'day';
-    sfx.play('horn', 0.45);
+    this.pump();
+  }
+
+  /** Lets the rules go on until they come to a battle of yours, or the day is over. */
+  private pump(out?: Outcome): void {
+    const day = this.day!;
+    let r = out ? day.next(out) : day.next();
+    this.ask = null;
+    while (!r.done) {
+      const ask = r.value, [a, b] = ask.setup.seats, mine = a.owner === this.me ? 0 : b.owner === this.me ? 1 : null, fore = fought(ask.setup);
+      if (mine !== null && this.watch.value !== 0 && !(this.watch.value === 1 && walkover(ask.setup, fore, mine))) {
+        this.ask = { ask, mine };
+        break;
+      }
+      r = day.next(fore);
+    }
+    if (r.done) this.day = null;
+    // Each step is walked over the ticks before it lands.
+    const events = this.log!.events;
+    for (; this.legged < events.length; this.legged++) {
+      const e = events[this.legged]!;
+      if (e.t !== 'step') continue;
+      const prev = this.lastAt.get(e.hero) ?? 0;
+      this.legs.push({ hero: e.hero, from: Math.max(prev, e.tick - 12), to: e.tick, fx: e.fx, fy: e.fy, x: e.x, y: e.y });
+      this.lastAt.set(e.hero, e.tick);
+    }
+  }
+
+  /** A command has been given in the battle on the screen. */
+  commanded(cmds: readonly Cmd[]): void {
+    this.cmds = cmds;
+    this.onDay?.('goes on');
+  }
+
+  /** The battle on the field is over: the day goes on from it. */
+  fieldDone(out: Outcome): void {
+    const f = this.field.value;
+    if (!f) return;
+    this.byHand = f.ask.setup;
+    this.outs.push(out);
+    this.cmds = [];
+    this.field.value = null;
+    this.held = false;
+    this.pump(out);
+    this.onDay?.('goes on');
+  }
+
+  /** Takes up a day that was put down in the middle: the battles already fought are not fought again, and the one that was going on goes on. */
+  takeUp(outs: readonly Outcome[], cmds: readonly Cmd[]): void {
+    this.beginDay();
+    this.quiet = true;
+    for (const out of outs) {
+      if (!this.ask) break;
+      this.outs.push(out);
+      this.pump(out);
+    }
+    this.cmds = cmds;
+    this.at = this.ask ? this.ask.ask.tick : REALM.dayTicks + 6;
+    this.advance(0);
+    this.quiet = false;
     this.bump();
   }
 
-  /** The battle on the screen is over: go on with the day. */
+  /** The result on the screen has been read: go on with the day. */
   resume(): void {
     this.battle.value = null;
     this.held = false;
@@ -639,8 +730,9 @@ export class RealmGame {
         const f = e.fight, seats = f.setup.seats;
         // Wild things that fought are cut down to who is left of them.
         if (f.site >= 0) for (let k = 0; k < 2; k++) if (seats[k]!.owner === -1) this.guards[f.site] = f.winner === 1 - k ? [] : f.after[k]!.map((st) => ({ ...st }));
-        const k = seats[0].owner === this.me ? 0 : seats[1].owner === this.me ? 1 : null;
-        if (k !== null && this.watch.value !== 2 && walkover(f, k)) {
+        const k = seats[0].owner === this.me ? 0 : seats[1].owner === this.me ? 1 : null, mineToFight = this.byHand === f.setup;
+        if (this.quiet) break;
+        if (k !== null && !mineToFight && walkover(f.setup, f, k)) {
           // Kyle, Dec 22: "If you would enter battle against a trivial enemy, the battle scene is skipped."
           const left = (a: readonly Stack[]) => a.reduce((n, st) => n + st.n, 0);
           const lost = left(seats[k]!.army) - left(f.after[k]!), foe = [...seats[1 - k]!.army].sort((a, b) => worthOf([b]) - worthOf([a]))[0];
@@ -692,6 +784,8 @@ export class RealmGame {
     const log = this.log;
     if (!log) return;
     if (!this.held) this.at += (dt / 1000) * 11 * this.speed.value;
+    // The day does not go past a battle that has yet to be fought.
+    if (this.ask) this.at = Math.min(this.at, this.ask.ask.tick);
     const t = this.at;
     for (const s of this.shown) s.moving = false;
     for (const leg of this.legs) {
@@ -707,7 +801,7 @@ export class RealmGame {
       s.y = leg.fy + (leg.y - leg.fy) * k;
       if (leg.x !== leg.fx) s.face = leg.x > leg.fx ? 1 : -1;
     }
-    this.legs = this.legs.filter((l) => t < l.to + 1);
+    this.legs = this.legs.filter((l) => t < l.to);
     while (!this.held && this.next < log.events.length && log.events[this.next]!.tick <= t) this.happen(log.events[this.next++]!);
     if (!this.look) this.liftFog();
     // The camera goes along with the picked hero, gently.
@@ -719,6 +813,14 @@ export class RealmGame {
       this.clamp();
     }
     this.sun = 0.16 + 0.78 * Math.min(1, t / REALM.dayTicks);
+    if (this.ask && !this.held && t >= this.ask.ask.tick && this.next >= log.events.length && !this.field.value) {
+      this.field.value = { ...this.ask, cmds: this.cmds };
+      this.held = true;
+      sfx.play('horn', 0.5);
+      buzz([20, 60, 30]);
+      return;
+    }
+    if (this.day) return;
     const done = this.next >= log.events.length && this.legs.length === 0;
     if (!this.held && (t >= REALM.dayTicks + 6 || (done && t >= 30))) this.dusk();
   }

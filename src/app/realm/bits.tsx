@@ -1,6 +1,6 @@
 // Small pictures and lines that every panel of the Realm shares: creatures, faces, artifacts, spells, armies, prices.
+import { def } from '../../kinds';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { def } from '../../sim/data';
 import { ARTIFACTS, RES, SPELLS, TB, TIER_NAMES, classOf, howMany, type Purse } from '../../realm/data';
 import { ST, type Site, type Stack } from '../../realm/types';
 import { ToyBox, type Pen } from '../toys';
@@ -138,7 +138,7 @@ export function SpellLine({ id, children }: { id: number; children?: preact.Comp
   return (
     <div class="r-item">
       <img src={spellIcon(id)} alt="" />
-      <span class="r-rname"><b>{sp.name}</b><small>{sp.kind === 'road' ? 'Cast in the morning' : 'Cast in every fight while it is ready'}, for {sp.cost} mana. {sp.says}.</small></span>
+      <span class="r-rname"><b>{sp.name}</b><small>{sp.kind === 'road' ? 'Cast in the morning' : 'Cast on the field'}, for {sp.cost} mana. {sp.says}.</small></span>
       {children}
     </div>
   );

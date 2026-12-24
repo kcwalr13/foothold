@@ -1,9 +1,9 @@
 // Draws the Realm: the painted ground, everything that stands on it sorted so that nearer things overlap
 // further ones, the light of the hour, and parchment over country nobody has seen.
+import { K } from '../../kinds';
 import { classOf } from '../../realm/data';
 import { speck } from '../../realm/map';
 import { BIO, GR, ST, type Hero, type RealmMap, type Site } from '../../realm/types';
-import { K } from '../../sim/types';
 import { Pen, ToyBox, fire, home, puff, smoke, type Light, type Sprite, type Stage } from '../toys';
 import {
   DEN_FIRE, INK, LOOKOUT_FLAG, MINE_FLAG, SHRINE_LIGHT, TOWN_LOOKS, bannerOf, HERO_HALF, creatureHalf, paintBarrow, paintChest, paintShrine, paintWell, paintCreature, paintDen, paintDwelling, paintLair, paintFir, paintHero, paintLookout, paintMine, paintSawmill, MILL_FLAG,

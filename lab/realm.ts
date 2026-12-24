@@ -1,11 +1,11 @@
 // The Realm's league: the opponent against itself, to see how long a game is and what happens in one.
 //   npx tsx lab/realm.ts [games] [levelA] [levelB] [--trace] [--first=N] [--peoples=knight,dino] [--country=L|H] [--days=N]
+import { type Faction } from '../src/kinds';
 import { dawnOrders } from '../src/ai/realm';
 import { order, runDay } from '../src/realm/day';
 import { country } from '../src/realm/gen';
 import { createRealm, hashRealm, income, townsOf, worthOf } from '../src/realm/state';
 import { isMine } from '../src/realm/data';
-import type { Faction } from '../src/sim/types';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const games = Number(args[0] ?? 8), la = Number(args[1] ?? 1), lb = Number(args[2] ?? 1);
@@ -28,7 +28,7 @@ for (let i = first; i < first + games; i++) {
       const s = (p: number) => `${g.sides[p]!.gold}g ${g.sides[p]!.timber}t ${g.sides[p]!.iron}i ${g.sides[p]!.crystal}c +${income(g, p).gold} army ${g.heroes.filter((h) => h.owner === p).map((h) => (h.down ? 'down' : `${worthOf(h.army)}@${h.x},${h.y} L${h.lvl}`)).join('/')} town ${townsOf(g, p).map((t) => t.built.join('')).join(' ')}`;
       console.log(`day ${g.day - 1}: A ${s(0)} | B ${s(1)}`);
       for (const e of log.events) {
-        if (e.t === 'fight') console.log(`   fight at ${e.fight.site >= 0 ? g.sites[e.fight.site]!.name : 'the road'}: seats ${e.fight.setup.seats.map((q) => `${q.owner}:${worthOf(q.army)}`).join(' v ')} winner seat ${e.fight.winner} in ${e.fight.ticks}`);
+        if (e.t === 'fight') console.log(`   fight at ${e.fight.site >= 0 ? g.sites[e.fight.site]!.name : 'the road'}: seats ${e.fight.setup.seats.map((q) => `${q.owner}:${worthOf(q.army)}`).join(' v ')} winner seat ${e.fight.winner} in ${e.fight.rounds}`);
         if (e.t === 'town') console.log(`   town ${g.sites[e.site]!.name} to ${e.owner}`);
         if (e.t === 'clear') console.log(`   cleared ${g.sites[e.site]!.name}`);
       }

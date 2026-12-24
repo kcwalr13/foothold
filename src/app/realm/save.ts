@@ -4,7 +4,8 @@ import { REALM, growGuards } from '../../realm/data';
 import { realmMap } from '../../realm/map';
 import type { RealmMap } from '../../realm/types';
 import { buried, newSite, shrined } from '../../realm/state';
-import type { Order, Realm } from '../../realm/types';
+import type { Cmd } from '../../hex/types';
+import type { Order, Outcome, Realm } from '../../realm/types';
 
 const KEY = 'foothold.realm';
 
@@ -26,6 +27,23 @@ export interface SavedRealm {
    * is drawn again from its id.)
    */
   land?: PackedMap;
+  /** Whether the realm was put down in the middle of a day: it is kept as the day began, orders given, and played on from there (`DayKept`). */
+  playing?: boolean;
+}
+
+/** A day in progress: how the battles fought by hand in it came out, and the commands given in the one that was going on. */
+export interface DayKept { day: number; outs: Outcome[]; cmds: Cmd[] }
+const DAY = 'foothold.realm.day';
+export function saveDay(d: DayKept): void {
+  try { localStorage.setItem(DAY, JSON.stringify(d)); } catch { /* as with the realm itself */ }
+}
+/** The day that goes with a realm put down on it, or an empty one: then it is played from its beginning. */
+export function loadDay(day: number): DayKept {
+  try {
+    const d = JSON.parse(localStorage.getItem(DAY) ?? 'null') as DayKept | null;
+    if (d && d.day === day && Array.isArray(d.outs) && Array.isArray(d.cmds)) return d;
+  } catch { /* nothing kept */ }
+  return { day, outs: [], cmds: [] };
 }
 
 /** A country packed small: a character to a tile for the ground, the biome and the region, and roads as whole tiles. */
@@ -88,10 +106,10 @@ function packed(m: RealmMap): PackedMap {
   return p;
 }
 
-export function saveRealm(g: Realm, level: number, whim: number, cam: SavedRealm['cam'], sel: number, commit: string, plot: Order[] | null = null): void {
+export function saveRealm(g: Realm, level: number, whim: number, cam: SavedRealm['cam'], sel: number, commit: string, plot: Order[] | null = null, playing = false): void {
   if (g.winner !== -1) return clearRealm();
   const saved: SavedRealm = {
-    v: 1, commit, level, whim, cam: { ...cam }, sel, plot,
+    v: 1, commit, level, whim, cam: { ...cam }, sel, plot, playing,
     realm: { ...g, map: g.map.id, sides: g.sides.map((s) => ({ ...s, seen: pack(s.seen), vis: pack(s.vis) })) },
     land: g.map.regions.length > 0 ? packed(g.map) : undefined,
   };
@@ -136,7 +154,7 @@ export function wake(s: SavedRealm): Realm | null {
     // (A realm kept by a build from before roads had stops, heroes company, anyone anything to carry, or magic, has none.)
     heroes: s.realm.heroes.map((h) => ({
       ...h, then: Array.isArray(h.then) ? h.then : [], with: typeof h.with === 'number' ? h.with : -1, fog: h.fog === true, hunt: typeof h.hunt === 'number' ? h.hunt : -1, items: Array.isArray(h.items) ? h.items : [],
-      mana: typeof h.mana === 'number' ? h.mana : REALM.mana + REALM.manaLvl * (h.lvl - 1), spells: Array.isArray(h.spells) ? h.spells : [], ready: typeof h.ready === 'number' ? h.ready : -1,
+      mana: typeof h.mana === 'number' ? h.mana : REALM.mana + REALM.manaLvl * (h.lvl - 1), spells: Array.isArray(h.spells) ? h.spells : [],
       wind: typeof h.wind === 'number' ? h.wind : 0, eye: typeof h.eye === 'number' ? h.eye : 0,
     })),
     // (A realm kept by a build from before a side remembered whom it had seen has met nobody.)
@@ -150,6 +168,7 @@ export function wake(s: SavedRealm): Realm | null {
 export function clearRealm(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(DAY);
   } catch {
     // Nothing kept, nothing to clear.
   }

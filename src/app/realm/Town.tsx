@@ -1,8 +1,8 @@
 // A town of yours. You stand looking over it: every place it has built is there, and what can be built this
 // morning has a stake in the ground where it would stand. A tap on a place says what it is and does what it is
 // for; the buttons at the side open the whole tree, everyone who waits to be recruited, and the Market.
+import { def } from '../../kinds';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { def } from '../../sim/data';
 import { EITHER, REALM, RES, SPELLS, TB, affords, buildingCost, classOf, costWords, creatureCost, heroCard, levelName, marketLot, people, type Res } from '../../realm/data';
 import { buildBlock, hireBlock } from '../../realm/day';
 import { creatureIn, growthIn, towerSpells, unhired } from '../../realm/state';

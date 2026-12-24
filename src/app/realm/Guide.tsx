@@ -1,10 +1,8 @@
 // How to play, as a book: a list of chapters down the side, each with its picture, and one of them open at a
 // time. Nobody reads a wall; somebody who wants to know about roads reads about roads.
+import { K, def, type Faction } from '../../kinds';
 import { useState } from 'preact/hooks';
 import { PLAYABLE, people } from '../../realm/data';
-import { def } from '../../sim/data';
-import { K } from '../../sim/types';
-import type { Faction } from '../../sim/types';
 import { creatureIcon } from './bits';
 import { icon } from './icons';
 

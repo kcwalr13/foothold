@@ -1,15 +1,14 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
+import { def, type Faction } from '../../kinds';
+import { SKILLS } from '../../realm/skills';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { SKILLS, def } from '../../sim/data';
 import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, classOf, heroCard, isMine, people } from '../../realm/data';
-import { bandsMark, buildBlock, castOf, crossroadsOf, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
+import { bandsMark, buildBlock, crossroadsOf, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
 import { income, manaOf, mpOf, townsOf } from '../../realm/state';
 import { ST, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
 import { sfx } from '../sound';
-import { type Faction } from '../../sim/types';
 import { bannerOf } from './art';
-import { survivors, FIGURES } from '../../sim/battle';
-import { BattleShow } from './battleview';
+import { BattleScreen, FightCard, seatedAs } from './Battle';
 import { RealmRenderer } from './draw';
 import { dress, icon } from './icons';
 import { dawnOrders, realmBot } from '../../ai/realm';
@@ -19,7 +18,7 @@ import { CreatureCard } from './Creature';
 import { Dawn, Dusk, Ending, Picks, SKILL_ICON, choosing } from './Occasions';
 import { TownSheet } from './Town';
 import { SmallMap } from './smallmap';
-import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
+import { clearRealm, loadDay, saveDay, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
 
 /** The Way Home, by its place among the spells. */
@@ -144,20 +143,20 @@ function bandLine(g: Realm, s: Site, me: number): string {
   return '';
 }
 
-const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Deadly: you would lose', 'Too close to call'];
+/** What a fight looks like, as your captain would fight it: with your own hand on the field it should go better. */
+const VERDICT = ['Looks easy', 'A fair fight', 'A costly fight', 'Your captain would lose it', 'Too close to call'];
+const BEHIND = ['', ' behind a wall and a gate', ' behind walls and a ditch', ' in a citadel'];
 
 /** What a scout says of a fight at the end of the picked hero's road: who is there, and how it would go today. */
 function FightLines({ m, f, foe }: { m: RealmGame; f: Forecast; foe: number }) {
-  const h = m.hero(), cast = h ? castOf(h) : -1;
   return (
     <>
-      {cast >= 0 && h && <span class="r-guard">{m.name(h)} will cast {SPELLS[cast]!.name}.</span>}
       {f.what !== 'guards' && (f.known
-        ? <span class="r-guard">{f.what === 'town' ? 'Defended by' : 'With'} <Army army={f.foe} owner={foe} />{f.lead > 0 && f.what === 'town' ? ' and a hero' : ''}{f.towers > 0 ? ` behind ${f.towers} arrow towers` : ''}</span>
+        ? <span class="r-guard">{f.what === 'town' ? 'Defended by' : 'With'} <Army army={f.foe} owner={foe} />{f.lead > 0 && f.what === 'town' ? ' and a hero' : ''}{BEHIND[f.walls] ?? ''}</span>
         : <span class="r-guard">You can't see who is there from here.</span>)}
       <span class={`r-verdict v${f.verdict}`}>
         {f.known ? VERDICT[f.verdict] : 'No telling how a fight would go'}
-        {f.known && f.losses.length > 0 && f.verdict < 3 && <> · you would lose <Army army={f.losses} owner={m.me} /></>}
+        {f.known && f.losses.length > 0 && f.verdict < 3 && <> · your captain would lose <Army army={f.losses} owner={m.me} /></>}
       </span>
     </>
   );
@@ -354,7 +353,7 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
           <span class="r-lbl">Knows {h.spells.length} of {REALM.spells} spells</span>
           {h.spells.length === 0 && <span class="r-sub">None yet. A {people(m.g.sides[h.owner]!.people).buildings[TB.tower]!.name} in your town teaches spells, and so do shrines.</span>}
           {h.spells.map((id) => {
-            const sp = SPELLS[id]!, on = h.ready === id;
+            const sp = SPELLS[id]!;
             const spent = (sp.march && h.wind > 0) || (sp.sight && h.eye > 0);
             return (
               <SpellLine key={id} id={id}>
@@ -363,9 +362,6 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
                 ))}
                 {morning && sp.kind === 'road' && !(sp.home && towns.length > 1) && (
                   <button class="r-btn" disabled={!!spent || h.mana < sp.cost} aria-label={`Cast ${sp.name}${spent ? ': cast already today' : h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id })}>{spent ? 'Cast today' : 'Cast'}</button>
-                )}
-                {sp.kind === 'battle' && (
-                  <button class={`r-btn ${on ? 'on' : ''}`} aria-pressed={on} disabled={!morning} aria-label={on ? `${sp.name} is ready: tap to have no spell ready` : `Make ${sp.name} ready`} onClick={() => m.give({ t: 'ready', p: m.me, hero: h.id, spell: on ? -1 : id })}>{on ? 'Ready' : 'Make ready'}</button>
                 )}
                 {morning && <button class="r-btn" aria-label={`Forget ${sp.name}`} onClick={() => m.give({ t: 'forget', p: m.me, hero: h.id, spell: id })}>Forget</button>}
               </SpellLine>
@@ -396,41 +392,6 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   );
 }
 
-/** How a fight came out: who stood on each side, and who is left. */
-function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
-  const k: 0 | 1 = f.setup.seats[0].owner === m.me ? 0 : 1;
-  const me = f.setup.seats[k], foe = f.setup.seats[1 - k]!;
-  const won = f.winner === k, drawn = f.winner === -1;
-  const where = f.site >= 0 ? m.g.sites[f.site]!.name : 'the road';
-  const lost = (before: readonly Stack[], after: readonly Stack[]): Stack[] =>
-    before.map((s) => ({ kind: s.kind, n: s.n - (after.find((a) => a.kind === s.kind)?.n ?? 0) })).filter((s) => s.n > 0);
-  const mine = lost(me.army, f.after[k]!), theirs = lost(foe.army, f.after[1 - k]!);
-  useEffect(() => { sfx.play(won ? 'win' : drawn ? 'ding' : 'lose', 0.5); }, [f]);
-  return (
-    <div class="r-veil">
-      <div class={`r-card r-fight ${won ? 'won' : drawn ? '' : 'lost'}`} role="dialog" aria-label="A battle">
-        <b class="r-title">{won ? 'Victory' : drawn ? 'Nobody won' : f.fled ? 'Your army fell back' : 'Defeat'} at {where}</b>
-        <div class="r-sides">
-          <div><span class="r-lbl">You lost</span>{mine.length ? <Army army={mine} owner={m.me} /> : <span class="r-army empty">nobody</span>}</div>
-          <div><span class="r-lbl">They lost</span>{theirs.length ? <Army army={theirs} owner={foe.owner} /> : <span class="r-army empty">nobody</span>}</div>
-        </div>
-        {[me, foe].flatMap((seat) => seat.parts.filter((pt) => pt.cast !== undefined && pt.hero >= 0).map((pt) => (
-          <span class="r-sub" key={pt.hero}>{m.g.heroes[pt.hero]!.owner === m.me ? m.name(m.g.heroes[pt.hero]!) : `${m.name(m.g.heroes[pt.hero]!)}, the rival's hero,`} cast {SPELLS[pt.cast!]!.name}.</span>
-        )))}
-        {f.mended.length > 0 && won && <span class="r-sub">First aid: <Army army={f.mended} owner={m.me} /> got up again.</span>}
-        {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{leaders(m, me)} {me.parts.filter((pt) => pt.hero >= 0).length > 1 ? 'each ' : ''}learnt {f.xp[k]} experience.</span>}
-        <button class="r-btn r-next" onClick={() => m.resume()}>Go on</button>
-      </div>
-    </div>
-  );
-}
-
-/** The heroes on one side of a fight, by name: "Sir Aldric", "Sir Aldric and Maren". */
-function leaders(m: RealmGame, seat: FightReport['setup']['seats'][number]): string {
-  const names = seat.parts.filter((pt) => pt.hero >= 0).map((pt) => m.name(m.g.heroes[pt.hero]!));
-  return names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 /** Whether this is the player's first realm: the advice of the first mornings is for it alone. */
 function firstRealm(): boolean {
   try {
@@ -445,67 +406,17 @@ function seenRealm(): void {
   } catch { /* private browsing: the advice comes round again */ }
 }
 
-/** Who a seat in a fight is, in a few words. */
-function seatName(m: RealmGame, f: FightReport, k: number): string {
-  const s = f.setup.seats[k]!;
-  if (s.hero >= 0) return leaders(m, s);
-  if (s.owner === -1) return 'Wild things';
-  return f.site >= 0 ? `The garrison of ${m.g.sites[f.site]!.name}` : 'The garrison';
-}
-
-/** The face of whoever leads a seat, or what stands for it: the wild things' skull, a garrison's keep. */
-function faceOf(m: RealmGame, f: FightReport, k: number) {
-  const s = f.setup.seats[k]!, h = s.hero >= 0 ? m.g.heroes[s.hero] : undefined;
-  return h ? <img class="r-face" src={portrait(h.kind, h.who, h.owner)} alt="" /> : <img class="r-emblem" src={icon(s.owner === -1 ? 'skull' : 'keep')} alt="" />;
-}
-
-/** A battle, watched as it is fought: your side on the left, a count of who is left above, and the result at the end. */
-function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const show = useRef<BattleShow | null>(null);
-  const [over, setOver] = useState(false);
-  const [fast, setFast] = useState(false);
-  const [, setCount] = useState(0);
-  useEffect(() => {
-    const b = new BattleShow(canvas.current!, f, m.g.map.biome[f.y * m.g.map.w + f.x] ?? 0);
-    show.current = b;
-    b.onCount = () => setCount((n) => n + 1);
-    b.onEnd = () => setOver(true);
-    b.start();
-    const resize = () => b.resize();
-    window.addEventListener('resize', resize);
-    (window as unknown as { __battle?: BattleShow }).__battle = b;
-    return () => {
-      b.stop();
-      window.removeEventListener('resize', resize);
-    };
-  }, [f]);
-  const b = show.current;
-  // A battle too big for its field is fought by figures that each stand for several (`FIGURES`).
-  const scale = Math.max(1, Math.ceil(Math.max(...f.setup.seats.map((s) => s.army.reduce((n, st) => n + st.n, 0))) / FIGURES));
+/** The battle the day has stopped for, on its field. */
+function Field({ m }: { m: RealmGame }) {
+  const f = m.field.value!, { setup, x, y, site } = f.ask, foe = setup.seats[1 - f.mine]!, w = m.g.map.w;
+  // Wild things fight by instinct, and so does an Easy rival's captain; a Normal rival's hero thinks a few rounds ahead.
+  const wise = foe.owner >= 0 && m.level >= 1 ? 2 : 0;
   return (
-    <div class="r-battle" role="dialog" aria-label="The battle">
-      <canvas ref={canvas} class="field" />
-      <div class="r-bhead">
-        {[0, 1].map((k) => (
-          <div class={`r-bside s${k}`} key={k}>
-            {faceOf(m, f, k)}
-            <span>
-              <b class="r-side" style={{ color: bannerOf(f.setup.seats[k]!.owner).light }}>{seatName(m, f, k)}</b>
-              <Army army={b ? survivors(b.g, k) : f.setup.seats[k]!.army} owner={f.setup.seats[k]!.owner} />
-            </span>
-          </div>
-        ))}
-        {scale > 1 && <span class="r-bscale">Each figure stands for {scale} at the most</span>}
-      </div>
-      {!over && (
-        <div class="r-bbtns">
-          <button class="r-btn" onClick={() => { const n = !fast; setFast(n); if (show.current) show.current.speed = n ? 3 : 1; }} aria-pressed={fast}>{fast ? 'Slower ▸' : 'Faster ▸▸'}</button>
-          <button class="r-btn" onClick={() => show.current?.skip()}>Skip to the end</button>
-        </div>
-      )}
-      {over && <FightCard m={m} f={f} />}
-    </div>
+    <BattleScreen
+      setup={setup} mine={f.mine} wise={wise} cmds={f.cmds} seats={[seatedAs(m, setup, site, 0), seatedAs(m, setup, site, 1)]}
+      seed={setup.place} biome={m.g.map.biome[y * w + x] ?? 0} speed={m.pace.value} onSpeed={(n) => m.setPace(n)}
+      onCmd={(all) => m.commanded(all)} onDone={(out) => m.fieldDone(out)}
+    />
   );
 }
 
@@ -605,7 +516,8 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
       {phase === 'morning' && !site && road?.stops.some((st) => st.fight?.what === 'hero') && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
-      {m.battle.value && (m.watch.value > 0 ? <BattleView key={m.battle.value.setup.seed} m={m} f={m.battle.value} /> : <FightCard m={m} f={m.battle.value} />)}
+      {m.field.value && <Field key={`${g.day}:${m.outs.length}`} m={m} />}
+      {m.battle.value && <FightCard m={m} f={m.battle.value} />}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
       {m.sheet.value >= 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
       {m.creature.value >= 0 && <CreatureCard m={m} kind={m.creature.value} rev={rev} />}
@@ -689,7 +601,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
           <div class="r-card r-sheet" onClick={(e) => e.stopPropagation()}>
             <b class="r-title">{g.map.name}</b>
             <button class="r-btn" onClick={() => setMenu(false)}>Back to the map</button>
-            <button class="r-btn" onClick={() => m.setWatch((m.watch.value + 1) % 3)}>Battles: {['straight to the result', 'shown, but for the easy ones', 'every one shown'][m.watch.value]}</button>
+            <button class="r-btn" onClick={() => m.setWatch((m.watch.value + 1) % 3)}>Battles: {['your captain fights them all', 'you fight all but the easy ones', 'you fight every one'][m.watch.value]}</button>
             <button class="r-btn" onClick={onQuit}>Leave for the menu</button>
           </div>
         </div>
@@ -719,7 +631,10 @@ export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }:
     // kept what the rival had decided at that dawn.)
     if (!look) {
       game.rival = (g) => dawnOrders(g, 1, game.level, game.whim);
-      if (saved && from && Array.isArray(saved.plot)) game.plot = saved.plot;
+      if (saved && from && saved.playing) {
+        const d = loadDay(from.day);
+        game.takeUp(d.outs, d.cmds);
+      } else if (saved && from && Array.isArray(saved.plot)) game.plot = saved.plot;
       else game.dawn();
     }
     return game;
@@ -731,11 +646,17 @@ export function RealmScreen({ seed, look, level, peoples, land, saved, onQuit }:
     m.onFrame = () => r.tick();
     const resize = () => r.resize();
     // Kept every morning and every dusk, and whenever the app is left at either. (At dusk the realm already
-    // stands at the next morning, so a game left at the dusk report is picked up there. A day half watched is
-    // not kept: picked up, it starts again from that morning.)
+    // stands at the next morning, so a game left at the dusk report is picked up there.)
     const keep = () => {
       const ph = m.phase.value;
       if (!m.look && (ph === 'morning' || ph === 'dusk')) saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit, ph === 'morning' ? m.plot : null);
+    };
+    // As a day begins the realm is kept with its orders given, and after that every battle and every command in it:
+    // a battle put down in the middle of a turn is there when the app is opened again, as it was.
+    m.onDay = (what) => {
+      if (m.look) return;
+      if (what === 'begins') saveRealm(m.g, m.level, m.whim, m.cam, m.sel.value, __BUILD__.commit, null, true);
+      saveDay({ day: m.log?.day ?? m.g.day, outs: what === 'begins' ? [] : m.outs, cmds: what === 'begins' ? [] : [...m.cmds] });
     };
     const hide = () => { if (document.hidden) keep(); };
     const unsub = m.phase.subscribe((ph) => { if (ph === 'morning' || ph === 'dusk') keep(); else if (ph === 'over') clearRealm(); });

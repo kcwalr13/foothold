@@ -1,6 +1,6 @@
 // The occasions: a level gained, a chest opened, the day's end, a week's beginning, the end of a game. Each is a
 // moment to stop at, so each is dressed for it; and none keeps you longer than one tap.
-import { SK, SKILLS } from '../../sim/data';
+import { SK, SKILLS } from '../../realm/skills';
 import { ARTIFACTS, REALM, RES, SKILL_SAYS, SPELLS, people } from '../../realm/data';
 import { growthIn, learntOf, offer, picksWaiting, skillOf } from '../../realm/state';
 import { ST, type DayEvent, type Hero, type Realm } from '../../realm/types';

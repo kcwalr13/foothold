@@ -2,8 +2,8 @@
 // built standing where it stands in every town of its people. What is new goes up as you watch. The land and what
 // is built on it are painted once each time they change; flags, smoke, lights, the creatures waiting in their
 // yards and people about their business are drawn fresh over them. Looks only: nothing here asks the rules anything.
+import { K } from '../../kinds';
 import { TB } from '../../realm/data';
-import { K } from '../../sim/types';
 import { sfx } from '../sound';
 import { Pen, ToyBox, brush, fire, home, puff, smoke, type Sprite, type Stage } from '../toys';
 import { HERO_HALF, INK, bannerOf, creatureFrame, paintCreature, paintHero } from './art';

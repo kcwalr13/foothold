@@ -1,8 +1,8 @@
 // Screens: the menu, and the Realm.
+import { type Faction } from '../kinds';
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { sfx } from './sound';
-import type { Faction } from '../sim/types';
 import { PLAYABLE, people, rivalOf } from '../realm/data';
 import { COUNTRIES } from '../realm/gen';
 import { creatureIcon, placeIcon, portrait } from './realm/bits';

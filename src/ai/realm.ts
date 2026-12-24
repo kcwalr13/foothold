@@ -1,8 +1,8 @@
 // The Realm's opponent. Each morning it does what the player does: builds one thing, recruits, and tells its
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
-import { SK, worth } from '../sim/data';
-import type { Faction } from '../sim/types';
+import { worth, type Faction } from '../kinds';
+import { SK } from '../realm/skills';
 import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMine, marketLot, pay, people, type Purse, type Res } from '../realm/data';
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
@@ -22,7 +22,7 @@ import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../
  * three choices, a citadel and the hall's fourth level. More of its first three creatures (it has gold it
  * cannot spend), riders that hit harder (it buys the dearest first), and a Chapel (it fights by its town).
  */
-const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.hall, 4]];
+const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.tower, 3], [TB.hall, 4]];
 
 const BUILD: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 1], [TB.tower, 1],
@@ -204,7 +204,7 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
       if (h.gx !== goal.x || h.gy !== goal.y || goal.then || h.then.length > 0) order(g, { t: 'go', p, hero: h.id, x: goal.x, y: goal.y });
       for (const q of goal.then ?? []) order(g, { t: 'then', p, hero: h.id, x: q.x, y: q.y });
       // With somewhere to go, a Tailwind, if it knows one and would still have the mana for the spell it has ready.
-      const wind = h.spells.find((i) => SPELLS[i]!.march), held = SPELLS[h.ready]?.cost ?? 0;
+      const wind = h.spells.find((i) => SPELLS[i]!.march), held = h.spells.some((i) => SPELLS[i]!.kind === 'battle') ? 10 : 0;
       if (wind !== undefined && h.mana >= SPELLS[wind]!.cost + held) order(g, { t: 'cast', p, hero: h.id, spell: wind });
     } else if (h.gx >= 0) order(g, { t: 'halt', p, hero: h.id });
   });

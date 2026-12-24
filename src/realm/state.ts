@@ -1,6 +1,6 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
-import { SK, SKILL_PICKS, worth } from '../sim/data';
-import type { Faction, Kind } from '../sim/types';
+import { worth, type Faction, type Kind } from '../kinds';
+import { SK, SKILL_PICKS } from './skills';
 import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, HONES, PLAYABLE, REALM, SPELLS, TB, classOf, people, type Creature, type Purse } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
@@ -44,19 +44,18 @@ export const offer = (h: Hero): readonly [number, number] => SKILL_PICKS[picked(
 /** A day's march: Logistics, what it carries, and a Tailwind if one was cast this morning. */
 export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind + classOf(h.kind, h.who).march)) / 100);
 /** The mana a hero can hold: more with every level. */
-export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1) + classOf(h.kind, h.who).mana;
+export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1) + classOf(h.kind, h.who).mana + REALM.sorceryMana * skillOf(h, SK.sorcery);
 
 /**
- * Which spells a game teaches where, by its seed. The four spells of the first circle are shuffled: the first
- * two are what a Mages' Tower teaches at its first level, and the other two are taught by the map's shrines,
- * in turn. The second level of a tower teaches the second circle. Both sides' towers teach the same, and a
- * shrine and its twin: the two ends of the map have the same magic to find.
+ * Which spells a game teaches where, by its seed. The first circle is shuffled: Fireball and the first three of
+ * the rest are what a Mages' Tower teaches at its first level, and the others are taught by the map's shrines,
+ * in turn. The second level of a tower teaches the second circle, and the third the third. Both sides' towers
+ * teach the same, and a shrine and its twin: the two ends of the map have the same magic to find.
  */
 export function taught(seed: number): { tower: number[][]; shrines: number[] } {
   const circle = (c: number) => SPELLS.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.circle === c).map(({ i }) => i);
-  // A spell that strikes is always the tower's to teach: every game has its Fireball. The rest are dealt.
-  const strikes = circle(1).filter((i) => SPELLS[i]!.strike), first = circle(1).filter((i) => !SPELLS[i]!.strike).sort((a, b) => speck(a, 91, seed) - speck(b, 91, seed) || a - b);
-  return { tower: [[...first.slice(0, 2), ...strikes], circle(2)], shrines: first.slice(2) };
+  const fire = SPELLS.findIndex((sp) => sp.key === 'fireball'), first = circle(1).filter((i) => i !== fire).sort((a, b) => speck(a, 91, seed) - speck(b, 91, seed) || a - b);
+  return { tower: [[...first.slice(0, 3), fire], circle(2), circle(3)], shrines: first.slice(3) };
 }
 
 /** The spells a town's Mages' Tower teaches, at the level it stands at. */
@@ -223,7 +222,7 @@ function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y:
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
     lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, hunt: -1, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
-    mana: REALM.mana, spells: [], ready: -1, wind: 0, eye: 0,
+    mana: REALM.mana, spells: [], wind: 0, eye: 0,
   };
   // (A Stalker marches further from its first morning, and a Runesmith's mana runs deeper.)
   h.mpMax = h.mp = mpOf(h);
@@ -400,7 +399,7 @@ export function hashRealm(g: Realm): number {
     for (const v of hero.skills) mix(v ?? 0);
     for (const c of hero.chests) mix(c + 7);
     for (const it of hero.items) mix(it + 61);
-    mix(hero.mana * 4096 + (hero.ready + 1) * 256 + hero.wind + hero.eye * 128);
+    mix(hero.mana * 4096 + hero.wind + hero.eye * 128);
     for (const sp of hero.spells) mix(sp + 97);
     army(hero.army);
   }

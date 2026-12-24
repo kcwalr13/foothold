@@ -1,7 +1,7 @@
+import { type Faction, type Kind } from '../kinds';
 // The Realm (M7): the slow game. You rule a town at the edge of a realm; each morning you decide, and the day
 // plays out by itself. Everything in src/realm is pure and deterministic, like src/sim: whole numbers only,
 // no DOM, no Date, no Math.random. A game is its seed plus the orders given each morning.
-import type { Faction, Kind } from '../sim/types';
 
 /** What the ground is, as far as the rules go: what it costs to cross, or that it can't be crossed. */
 export const GR = { Open: 0, Road: 1, Forest: 2, Rough: 3, Mountain: 4, Water: 5, Bridge: 6 } as const;
@@ -202,8 +202,6 @@ export interface Hero {
   mana: number;
   /** The spells it knows (indexes into `SPELLS`), `REALM.spells` at most. */
   spells: number[];
-  /** The battle spell it has made ready, which it casts at the start of every fight it has the mana for; or -1. */
-  ready: number;
   /** Cast this morning and gone by dusk: percent more of a day's march, and tiles further seen. */
   wind: number;
   eye: number;
@@ -293,8 +291,6 @@ export type Order =
   | { t: 'trade'; p: number; town: number; give: Res; take: Res; n: number }
   /** The hero puts a spell out of its mind, to make room for another. */
   | { t: 'forget'; p: number; hero: number; spell: number }
-  /** The hero makes a battle spell it knows ready (-1 for none): it casts it at the start of each fight. */
-  | { t: 'ready'; p: number; hero: number; spell: number }
   /** The hero casts a spell of the road, now. */
   /** `to` is the town The Way Home leads to, by its place: the first of your towns when it is left out. */
   | { t: 'cast'; p: number; hero: number; spell: number; to?: number }
@@ -332,15 +328,23 @@ export type DayEvent =
   | { t: 'back'; tick: number; hero: number }
   | { t: 'out'; tick: number; p: number };
 
+/** A hero as a battlefield knows it: `who` says which hero of its side it is, and so its class. */
+export interface Lead {
+  kind: Kind;
+  lvl: number;
+  skills: number[];
+  who?: number;
+  /** What it has to cast with, and the battle spells it knows (indexes into `SPELLS`). */
+  mana?: number;
+  spells?: number[];
+}
+
 /** One company in a fight: a hero and the army under its banner, or soldiers nobody leads (a garrison, wild things). */
 export interface FightPart {
   /** The hero's id, or -1. */
   hero: number;
-  /** The hero as the battlefield knows it: `who` says which hero of its side it is, and so its class. */
-  lead?: { kind: Kind; lvl: number; skills: number[]; who?: number };
+  lead?: Lead;
   army: Stack[];
-  /** The battle spell its hero casts as the fight begins (already counted in `lead.skills`), if it has one ready and the mana. */
-  cast?: number;
 }
 
 /** One side of a fight as it goes in: a seat on the battlefield (seat 0 stands on the left). */
@@ -352,47 +356,60 @@ export interface FightSeat {
   people: Faction;
   /** Everyone on this side, whoever leads them: what the reports count. */
   army: Stack[];
-  /** The same people by company: heroes that stand together fight together, each leading its own. */
+  /** The same people by company: heroes that stand together fight as one host, and share out who is left. */
   parts: FightPart[];
   /** Its first hero as the battlefield knows it. */
-  lead?: { kind: Kind; lvl: number; skills: number[]; who?: number };
-  /** Blades and mail, and a town's towers standing with it. */
+  lead?: Lead;
+  /** Blades and mail, and the level of the walls it stands behind (0 in the open). */
   arms: number;
-  towers: number;
+  walls: number;
   /** The kinds of its soldiers that an order or a guild has honed, and hit harder for it. */
   honed?: number[];
   /** Percent of its fallen that get up if it wins: a Chapel of its side is near. */
   mend?: number;
-  /** 1 if it falls back when the fight goes badly. */
+  /** 1 if it falls back when the fight goes badly; -1 if there is nowhere for it to fall back to. */
   stance: number;
 }
 
-/** Everything a battle is made from: stage it twice and it is fought the same way twice. */
+/** Everything a battle is made from: begin it twice and it is the same battle. */
 export interface FightSetup {
-  seed: number;
   seats: [FightSeat, FightSeat];
+  /** The seat that came to the other: it goes first of two as fast, in odd rounds. */
+  first: number;
+  /** The ground: a number for the place on the map, what the map has there, and the country's look. */
+  place: number;
+  ground: number;
+  biome: number;
 }
 
-export interface FightReport {
+/** How a battle came out, whoever fought it. */
+export interface Outcome {
+  /** The seat that won, or -1 if nobody did. */
+  winner: number;
+  rounds: number;
+  /** Whether the loser fell back with what it had left. */
+  fled: boolean;
+  after: [Stack[], Stack[]];
+  /** Who is left of each company, in the order of each seat's `parts`, and the mana each of their heroes spent. */
+  parts: [Stack[][], Stack[][]];
+  spent: [number[], number[]];
+}
+
+export interface FightReport extends Outcome {
   /** Where on the map. */
   x: number;
   y: number;
   /** What it was over: a site's id, or -1 for two heroes meeting. */
   site: number;
   setup: FightSetup;
-  /** The seat that won, or -1 if neither was left standing or time ran out. */
-  winner: number;
-  ticks: number;
-  /** Whether the loser fell back with what it had left. */
-  fled: boolean;
-  /** Who was left of each seat when it ended, and who of the winner's fallen got up again after (First aid). */
-  after: [Stack[], Stack[]];
-  /** The same by company, in the order of each seat's `parts`. */
-  parts: [Stack[][], Stack[][]];
+  /** Who of the winner's fallen got up again after (First aid). */
   mended: Stack[];
   /** What each of a seat's heroes learnt from it. */
   xp: [number, number];
 }
+
+/** A battle that has to be fought before the day can go on (`dayPlay`): what it is, where, and when in the day. */
+export interface FightAsk { setup: FightSetup; x: number; y: number; site: number; tick: number }
 
 export interface DayLog {
   day: number;

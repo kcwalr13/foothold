@@ -1,13 +1,13 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
-import { SK } from '../sim/data';
+import { SK } from './skills';
 import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, levelName, marketLot, needsOf, pay, people, short } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, creatureIn, give, growthIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, roll, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
+  addHero, arms, copyArmy, creatureIn, give, growthIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
 } from './state';
-import { RES, ST, type DayEvent, type DayLog, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Realm, type Site, type Stack, type Town } from './types';
+import { RES, ST, type DayEvent, type DayLog, type FightAsk, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack, type Town } from './types';
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
@@ -95,12 +95,6 @@ export function teachesAt(g: Realm, h: Hero): number[] {
 export function hiresAt(g: Realm, h: Hero): Site | undefined {
   const s = h.down ? undefined : siteAt(g, h.x, h.y);
   return s && s.kind === ST.Dwelling && !s.gone && s.guards.length === 0 ? s : undefined;
-}
-
-/** The battle spell a hero would cast if a fight began now: the one it has ready, if it knows it still and has the mana. */
-export function castOf(h: Hero): number {
-  const sp = SPELLS[h.ready];
-  return sp && sp.kind === 'battle' && h.spells.includes(h.ready) && h.mana >= sp.cost ? h.ready : -1;
 }
 
 /**
@@ -353,8 +347,6 @@ export function order(g: Realm, o: Order): string {
       if (!teachesAt(g, h).includes(o.spell)) return 'Nobody teaches that here';
       if (h.spells.length >= REALM.spells) return 'It has no room for another spell';
       h.spells.push(o.spell);
-      // The first battle spell a hero learns, it makes ready.
-      if (sp.kind === 'battle' && h.ready < 0) h.ready = o.spell;
       return '';
     }
     case 'trade': {
@@ -388,18 +380,6 @@ export function order(g: Realm, o: Order): string {
       const i = h.spells.indexOf(o.spell);
       if (i < 0) return 'It does not know that';
       h.spells.splice(i, 1);
-      if (h.ready === o.spell) h.ready = -1;
-      return '';
-    }
-    case 'ready': {
-      const h = heroOf(o.hero);
-      if (!h) return 'No such hero';
-      if (o.spell === -1) {
-        h.ready = -1;
-        return '';
-      }
-      if (!h.spells.includes(o.spell) || SPELLS[o.spell]?.kind !== 'battle') return 'It knows no such battle spell';
-      h.ready = o.spell;
       return '';
     }
     case 'cast': {
@@ -451,14 +431,9 @@ const merged = (parts: readonly FightPart[]): Stack[] => {
 
 /**
  * A hero and its army as one company of a fight. What it carries counts on the battlefield as what it has
- * learnt does; and so does the battle spell it has ready, if it has the mana: the spell is worth skill picks
- * for this fight, and `cast` says it will be cast (the fight itself, not a forecast of it, spends the mana).
+ * learnt does, and it brings its mana and the battle spells it knows.
  */
-function partOf(h: Hero): FightPart {
-  const skills = skillsOf(h), cast = castOf(h);
-  if (cast >= 0) for (const [sk, picks] of SPELLS[cast]!.skills ?? []) skills[sk] = (skills[sk] ?? 0) + picks;
-  return { hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills, who: h.who }, army: copyArmy(h.army), ...(cast >= 0 ? { cast } : {}) };
-}
+const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), who: h.who, mana: h.mana, spells: h.spells.filter((i) => SPELLS[i]?.kind === 'battle') }, army: copyArmy(h.army) });
 
 /**
  * Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they
@@ -471,7 +446,7 @@ function seatOfHeroes(g: Realm, heroes: readonly Hero[], forge?: readonly Forge[
   const mend = f.chapels.some((c) => Math.max(Math.abs(c.x - first.x), Math.abs(c.y - first.y)) <= REALM.chapelReach) ? REALM.chapelMend : 0;
   return {
     owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts,
-    arms: f.arms, towers: 0, stance: first.stance, lead: parts[0]!.lead,
+    arms: f.arms, walls: 0, stance: first.stance, lead: parts[0]!.lead,
     ...(f.honed.length > 0 ? { honed: f.honed } : {}), ...(mend > 0 ? { mend } : {}),
   };
 }
@@ -490,7 +465,7 @@ const forgeOf = (g: Realm, p: number): Forge => ({
   chapels: townsOf(g, p).filter((t) => (t.built[TB.chapel] ?? 0) > 0).map((t) => ({ x: g.sites[t.site]!.x, y: g.sites[t.site]!.y })),
 });
 
-const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), parts: [{ hero: -1, army: copyArmy(s.guards) }], arms: 0, towers: 0, stance: 0 });
+const seatOfGuards = (s: Site): FightSeat => ({ owner: -1, hero: -1, people: 'knight', army: copyArmy(s.guards), parts: [{ hero: -1, army: copyArmy(s.guards) }], arms: 0, walls: 0, stance: -1 });
 
 /** Who defends a town: every hero of its side inside it, its garrison, and its walls. Null if nobody is home. */
 function seatOfTown(g: Realm, s: Site): FightSeat | null {
@@ -499,7 +474,7 @@ function seatOfTown(g: Realm, s: Site): FightSeat | null {
   if (t.garrison.length > 0) parts.push({ hero: -1, army: copyArmy(t.garrison) });
   if (parts.length === 0) return null;
   return {
-    owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, towers: (t.built[TB.walls] ?? 0) * 2, stance: 0,
+    owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, walls: t.built[TB.walls] ?? 0, stance: -1,
     lead: inside[0] ? parts[0]!.lead : undefined,
     // A town's defenders fight by what the town itself has: its own Smithy, its own order or guild, its own Chapel.
     ...(honedBy(t).length > 0 ? { honed: honedBy(t) } : {}), ...(s.owner >= 0 && (t.built[TB.chapel] ?? 0) > 0 ? { mend: REALM.chapelMend } : {}),
@@ -508,6 +483,16 @@ function seatOfTown(g: Realm, s: Site): FightSeat | null {
 
 /** Side 0 stands on the left of every battlefield and side 1 on the right; whoever they fight takes the other end. */
 const seated = (mine: FightSeat, other: FightSeat): [FightSeat, FightSeat] => (mine.owner === 1 || (mine.owner !== 0 && other.owner === 0) ? [other, mine] : [mine, other]);
+
+/**
+ * A fight, ready to be fought: `mine` comes to `other`, who stands at a tile of the map, and it is fought on
+ * that ground. The ground is the place's, whoever fights there and whenever: its number comes from the tile
+ * (and is the same for a place and its twin on the far half of the map).
+ */
+function staged(g: Realm, mine: FightSeat, other: FightSeat, x: number, y: number): FightSetup {
+  const { w, h, ground, biome } = g.map, i = y * w + x, twin = (h - 1 - y) * w + (w - 1 - x), seats = seated(mine, other);
+  return { seats, first: seats[0] === mine ? 0 : 1, place: ((g.seed & 0xffff) * 31 + Math.min(i, twin)) & 0x3fffffff, ground: ground[i] ?? 0, biome: biome[i] ?? 0 };
+}
 
 /** A fallen hero: off the map, and back at a town of its side some mornings later with nobody under its banner. */
 function fall(g: Realm, h: Hero, log: DayEvent[], tick: number, keep: Stack[] | null): void {
@@ -527,9 +512,8 @@ function fall(g: Realm, h: Hero, log: DayEvent[], tick: number, keep: Stack[] | 
  * of it, heroes taught or sent home, the winners' First aid. Returns the report; the caller sees to the place
  * it was over, and to anyone in it that no hero leads (a garrison, wild things).
  */
-function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number, log: DayEvent[], tick: number): FightReport {
-  const out = fought(setup);
-  const report: FightReport = { x, y, site, setup, winner: out.winner, ticks: out.ticks, fled: out.fled, after: out.after, parts: out.parts, mended: [], xp: [0, 0] };
+function settle(g: Realm, { setup, x, y, site, tick }: FightAsk, out: Outcome, log: DayEvent[]): FightReport {
+  const report: FightReport = { x, y, site, setup, winner: out.winner, rounds: out.rounds, fled: out.fled, after: out.after, parts: out.parts, spent: out.spent, mended: [], xp: [0, 0] };
   for (let k = 0; k < 2; k++) {
     const seat = setup.seats[k]!, foe = setup.seats[1 - k]!;
     if (seat.owner >= 0) {
@@ -560,12 +544,12 @@ function settle(g: Realm, setup: FightSetup, x: number, y: number, site: number,
         if (out.winner === k) raise(pt, out.parts[k]![i]!, seat.mend ?? 0);
         return;
       }
-      // The spell it cast as the fight began is paid for, win or lose.
-      if (pt.cast !== undefined) h.mana = Math.max(0, h.mana - SPELLS[pt.cast]!.cost);
+      // What it cast is paid for, win or lose.
+      h.mana = Math.max(0, h.mana - (out.spent[k]![i] ?? 0));
       const left = out.parts[k]![i]!;
       if (out.winner === k) {
-        // First aid (learnt, carried, or cast as Mending), a Healer's own gift, and a Chapel near by: some of
-        // this hero's fallen get up again.
+        // First aid (learnt or carried), a Healer's own gift, and a Chapel near by: some of this hero's fallen
+        // get up again.
         raise(pt, left, 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend + (seat.mend ?? 0));
         learn(g, h, xp, log, tick);
         h.army = copyArmy(left);
@@ -605,14 +589,15 @@ function fightAt(g: Realm, h: Hero, x: number, y: number): { setup: FightSetup; 
     if (o && o.owner !== h.owner) foe = seatOfHeroes(g, heroesAt(g, o.owner, x, y));
   }
   if (!foe) return null;
-  return { setup: { seed: g.rng, seats: seated(mine, foe) }, site: s ? s.id : -1, foe };
+  return { setup: staged(g, mine, foe, x, y), site: s ? s.id : -1, foe };
 }
 
 export interface Forecast {
   /** What would be fought: wild things, a town's defenders, or a hero. */
   what: 'guards' | 'town' | 'hero';
   foe: Stack[];
-  towers: number;
+  /** The level of the walls they stand behind. */
+  walls: number;
   /** Whether a hero leads them, and its level. */
   lead: number;
   /** 0 easy, 1 a fair fight, 2 costly, 3 deadly, 4 too close to call. */
@@ -634,7 +619,7 @@ export function forecast(g: Realm, h: Hero, x: number, y: number): Forecast | nu
   const what = s ? (s.kind === ST.Town ? 'town' : 'guards') : 'hero';
   // Wild things are plain to see from anywhere once found; a town's defenders and a hero only while in sight.
   const known = what === 'guards' || side.vis[y * g.map.w + x] === 1;
-  if (!known) return { what, foe: [], towers: 0, lead: 0, verdict: 4, losses: [], known };
+  if (!known) return { what, foe: [], walls: 0, lead: 0, verdict: 4, losses: [], known };
   const out = fought(f.setup);
   const k = f.setup.seats[0]!.owner === h.owner ? 0 : 1;
   const mine = f.setup.seats[k]!.army;
@@ -646,7 +631,7 @@ export function forecast(g: Realm, h: Hero, x: number, y: number): Forecast | nu
     if (n > 0) losses.push({ kind: st.kind, n });
   }
   const verdict = out.winner === k ? (lost < 12 ? 0 : lost < 40 ? 1 : 2) : out.winner === 1 - k ? 3 : 4;
-  return { what, foe: copyArmy(f.foe.army), towers: f.foe.towers, lead: f.foe.lead?.lvl ?? 0, verdict, losses, known };
+  return { what, foe: copyArmy(f.foe.army), walls: f.foe.walls, lead: f.foe.lead?.lvl ?? 0, verdict, losses, known };
 }
 
 // ---------------------------------------------------------------- the day
@@ -657,9 +642,18 @@ export function dayCap(g: Realm, h: Hero): number {
   return b.includes(h) ? Math.min(...b.map((q) => q.mp)) : h.mp;
 }
 
-/** Plays a day out for every side at once, and leaves the realm at the next morning. */
+/** Plays a day out for every side at once, and leaves the realm at the next morning. Every battle is fought by captains. */
 export function runDay(g: Realm): DayLog {
-  const log: DayEvent[] = [];
+  const day = dayPlay(g);
+  for (let r = day.next(); ; r = day.next(fought(r.value.setup))) if (r.done) return r.value;
+}
+
+/**
+ * The same day a battle at a time: it stops at every battle, says what it is, and goes on when it is told how it
+ * came out, whoever fought it. `log` is written as the day goes, so that what has happened so far can be shown
+ * before the battle is.
+ */
+export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, DayLog, Outcome> {
   const day = g.day;
   if (g.winner !== -1) return { day, events: log };
   const { w } = g.map;
@@ -835,9 +829,11 @@ export function runDay(g: Realm): DayLog {
       if (a.id >= b.id || a.owner === b.owner || a.down || b.down || done.has(a.id) || done.has(b.id) || drawn.has(a.id * 64 + b.id)) continue;
       if (((Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1) && !clash.has(a.id * 64 + b.id)) || inOwnTown(g, a) || inOwnTown(g, b)) continue;
       const A = heroesAt(g, a.owner, a.x, a.y), B = heroesAt(g, b.owner, b.x, b.y);
-      const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(seatOfHeroes(g, A, forge), seatOfHeroes(g, B, forge)) };
-      const first = g.heroes[setup.seats[0]!.hero]!;
-      const r = settle(g, setup, first.x, first.y, -1, log, tick);
+      // Whoever walked up to the other came to it; when both did, or reached for the same ground, the day decides.
+      const went = (l: readonly Hero[]) => l.some((q) => now.some((s) => s.h.id === q.id)), pa = went(A), pb = went(B);
+      const [come, stood] = pa === pb ? ((g.day & 1) === 1 ? [A, B] : [B, A]) : pa ? [A, B] : [B, A];
+      const at = stood[0]!, ask: FightAsk = { setup: staged(g, seatOfHeroes(g, come, forge), seatOfHeroes(g, stood, forge), at.x, at.y), x: at.x, y: at.y, site: -1, tick };
+      const r = settle(g, ask, yield ask, log);
       // Two that fought to no end leave each other be until tomorrow.
       for (const p of A) for (const q of B) {
         if (r.winner === -1) drawn.add(Math.min(p.id, q.id) * 64 + Math.max(p.id, q.id));
@@ -864,9 +860,8 @@ export function runDay(g: Realm): DayLog {
         const foe = seatOfTown(g, site);
         if (foe) {
           const mine = seatOfHeroes(g, party, forge);
-          const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, foe) };
-          const k = setup.seats[0] === mine ? 0 : 1;
-          const r = settle(g, setup, site.x, site.y, site.id, log, tick);
+          const ask: FightAsk = { setup: staged(g, mine, foe, site.x, site.y), x: site.x, y: site.y, site: site.id, tick }, k = ask.setup.first;
+          const r = settle(g, ask, yield ask, log);
           if (r.winner !== k) {
             // The town held (or nobody won): its garrison goes back to its posts, and the attackers' journey ends.
             t.garrison = loose(r, 1 - k);
@@ -886,9 +881,8 @@ export function runDay(g: Realm): DayLog {
       if (g.heroes.some((o) => o.down === 0 && o.owner !== h.owner && o.x === s.x && o.y === s.y)) continue;
       if (site.guards.length > 0) {
         const mine = seatOfHeroes(g, party, forge);
-        const setup: FightSetup = { seed: roll(g, 1 << 30), seats: seated(mine, seatOfGuards(site)) };
-        const k = setup.seats[0] === mine ? 0 : 1;
-        const r = settle(g, setup, site.x, site.y, site.id, log, tick);
+        const ask: FightAsk = { setup: staged(g, mine, seatOfGuards(site), site.x, site.y), x: site.x, y: site.y, site: site.id, tick }, k = ask.setup.first;
+        const r = settle(g, ask, yield ask, log);
         site.guards = r.winner === k ? [] : loose(r, 1 - k);
         if (r.winner !== k) {
           stopAll();
@@ -941,10 +935,7 @@ export function runDay(g: Realm): DayLog {
         // Everyone of the party who does not know the shrine's spell learns it, if there is room in its head.
         for (const q of party) if (q.down === 0 && site.spell >= 0 && !q.spells.includes(site.spell)) {
           const room = q.spells.length < REALM.spells;
-          if (room) {
-            q.spells.push(site.spell);
-            if (SPELLS[site.spell]!.kind === 'battle' && q.ready < 0) q.ready = site.spell;
-          }
+          if (room) q.spells.push(site.spell);
           log.push({ t: 'shrine', tick, hero: q.id, site: site.id, spell: site.spell, learnt: room });
         }
       } else if (site.kind === ST.Well) {

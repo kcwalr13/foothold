@@ -1,9 +1,9 @@
 // The realm that plays itself: the rival on both sides, no screen. The touch tests run it in each browser
 // engine and compare the result with Node's, to prove the same seed gives the same game on every device.
+import { type Faction } from '../kinds';
 import { order, runDay } from '../realm/day';
 import { country } from '../realm/gen';
 import { createRealm, hashRealm } from '../realm/state';
-import type { Faction } from '../sim/types';
 import { dawnOrders } from './realm';
 
 export interface Played { hash: number; day: number; winner: number; fights: number }
