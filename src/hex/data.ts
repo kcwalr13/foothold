@@ -6,7 +6,9 @@ import { K } from '../kinds';
 export type Trick =
   | 'sweep' | 'answer' | 'brace' | 'gallop' | 'burst' | 'breath' | 'dart' | 'acid' | 'push' | 'swoop' | 'trample' | 'terror'
   | 'shields' | 'pierce' | 'far' | 'scald' | 'shell' | 'iron' | 'skirmish' | 'flak'
-  | 'jackal' | 'pack' | 'close' | 'cleave' | 'web' | 'mend' | 'venom' | 'raise' | 'bones';
+  | 'jackal' | 'pack' | 'close' | 'cleave' | 'web' | 'mend' | 'venom' | 'raise' | 'bones'
+  // What the better creatures bring that nobody had (M8, gate 2).
+  | 'steady' | 'swift' | 'grace' | 'wide' | 'grenade' | 'sure';
 
 export interface HexDef {
   /** Health and harm of one of them. */
@@ -48,6 +50,25 @@ export const HEX: Readonly<Record<number, HexDef>> = {
   [K.Tank]: d(335, 75, 4, 35, ['scald'], { shoots: true }),
   [K.Mortar]: d(370, 245, 2, 0, ['shell'], { shoots: true, breaks: true }),
   [K.Jugger]: d(1080, 245, 3, 40, ['iron'], { shoots: true, breaks: true }),
+  // The better form of each, from the second level of its dwelling (M8, gate 2): the same creature a step better, with one thing it could not do before.
+  [K.ManAtArms]: d(105, 25, 5, 10, ['sweep', 'steady']),
+  [K.Longbowman]: d(79, 39, 4, 0, ['answer', 'far'], { shoots: true }),
+  [K.Halberdier]: d(180, 48, 4, 10, ['brace', 'sweep']),
+  [K.Paladin]: d(340, 83, 7, 25, ['gallop', 'grace'], { great: true }),
+  [K.Trebuchet]: d(350, 145, 2, 0, ['burst', 'wide'], { shoots: true, breaks: true }),
+  [K.ElderDragon]: d(1240, 340, 10, 20, ['breath', 'terror'], { fly: true, great: true }),
+  [K.Razorclaw]: d(43, 11, 8, 0, ['dart', 'swift']),
+  [K.Venomspitter]: d(99, 39, 5, 0, ['acid', 'venom'], { shoots: true }),
+  [K.Ironback]: d(165, 37, 5, 40, ['push', 'steady']),
+  [K.Stormwing]: d(240, 76, 10, 0, ['swoop', 'dart'], { fly: true }),
+  [K.Earthshaker]: d(1020, 190, 4, 20, ['trample', 'cleave'], { great: true, breaks: true }),
+  [K.TyrantKing]: d(1140, 330, 6, 15, ['terror', 'cleave'], { great: true, breaks: true }),
+  [K.Ironbreaker]: d(63, 13, 5, 15, ['shields', 'pierce']),
+  [K.Grenadier]: d(74, 31, 4, 0, ['pierce', 'grenade'], { shoots: true }),
+  [K.Marksman]: d(120, 50, 3, 0, ['far', 'sure'], { shoots: true }),
+  [K.Ironclad]: d(360, 81, 4, 35, ['scald', 'close'], { shoots: true }),
+  [K.Bombard]: d(420, 280, 2, 0, ['shell', 'wide'], { shoots: true, breaks: true }),
+  [K.RuneColossus]: d(1230, 280, 3, 40, ['iron', 'far'], { shoots: true, breaks: true }),
   // Those that serve at dwellings in the marches.
   [K.Runner]: d(55, 17, 7, 0, ['skirmish'], { shoots: true, great: true }),
   [K.Flak]: d(160, 41, 4, 25, ['flak'], { shoots: true }),
@@ -100,6 +121,12 @@ export const TRICKS: Readonly<Record<Trick, { name: string; says: string }>> = {
   mend: { name: 'Knits together', says: 'It mends as each of its turns begins, and some of its fallen get up' },
   venom: { name: 'Venom', says: 'Whoever it stings is hurt again as each of its next two turns begins' },
   raise: { name: 'Raises the dead', says: 'A third of those it kills get up as Skeletons on its side' },
+  steady: { name: 'Steady', says: 'It strikes back at everyone who strikes it, however many in a round' },
+  swift: { name: 'Too quick', says: 'It is gone before whoever it bites can strike back' },
+  grace: { name: 'Grace', says: 'It mends as each of its turns begins, and some of its fallen get up' },
+  wide: { name: 'Great stone', says: 'Everyone about where it lands is hurt as hard as whoever it was thrown at' },
+  grenade: { name: 'Grenades', says: 'Every enemy beside whoever it shoots at is hurt for a third' },
+  sure: { name: 'Sure eye', says: 'Woods and walls are no cover from it' },
   bones: { name: 'Nothing to hit', says: 'Shots do it half harm' },
 };
 

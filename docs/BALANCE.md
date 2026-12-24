@@ -1,3 +1,56 @@
+# Balance report: the eighteen better creatures (Dec 24)
+
+A second level for each of the six dwellings of each people, and out of it a better form of its creature: a third
+dearer, as many a week. What it is for: gold and iron late in a game ("I didn't have anything to spend resources
+on"), and a second answer to what the other side brings.
+
+## The creatures
+
+Health, harm, pace and armour, plain and better. `lab/hextune.ts 20 better` moved the better forms alone, until a host
+that puts more of its gold into any one of them does no better for it than one that spreads its gold evenly.
+
+| Plain | | Better | | Its new trick |
+|---|---|---|---|---|
+| Swordsmen, 70 gold | 79, 19, 5, 10 | Men-at-arms, 94 | 105, 25, 5, 10 | Steady: strikes back at everyone |
+| Archers, 80 | 73, 36, 4, 0 | Longbowmen, 107 | 79, 39, 4, 0 | Long barrel: no shot is spent |
+| Pikemen, 110 | 143, 37, 4, 10 | Halberdiers, 147 | 180, 48, 4, 10 | Sweep |
+| Knights, 320 | 275, 67, 7, 25 | Paladins, 427 | 340, 83, 7, 25 | Grace: mends as its turn begins |
+| Catapults, 380 | 299, 126, 2, 0 | Trebuchets, 507 | 350, 145, 2, 0 | Great stone |
+| Dragons, 1,100 | 934, 257, 10, 20 | Elder Dragons, 1,467 | 1240, 340, 10, 20 | Terror |
+| Raptors, 28 | 33, 9, 7, 0 | Razorclaws, 38 | 43, 11, 8, 0 | Too quick to be struck back at |
+| Spitters, 70 | 72, 28, 5, 0 | Venomspitters, 94 | 99, 39, 5, 0 | Venom |
+| Hornbacks, 165 | 140, 32, 5, 25 | Ironbacks, 220 | 165, 37, 5, 40 | Steady |
+| Skywings, 215 | 220, 70, 9, 0 | Stormwings, 287 | 240, 76, 10, 0 | Strike and away |
+| Thunderers, 480 | 940, 175, 4, 20 | Earthshakers, 640 | 1020, 190, 4, 20 | Great swing |
+| Tyrants, 1,050 | 940, 275, 6, 15 | Tyrant Kings, 1,400 | 1140, 330, 6, 15 | Great swing |
+| Axemen, 55 | 47, 10, 5, 15 | Ironbreakers, 74 | 63, 13, 5, 15 | Through armour |
+| Handgunners, 65 | 58, 24, 4, 0 | Grenadiers, 87 | 74, 31, 4, 0 | Grenades |
+| Longrifles, 100 | 90, 38, 3, 0 | Marksmen, 134 | 120, 50, 3, 0 | Sure eye: no cover from it |
+| Steam Wagons, 300 | 335, 75, 4, 35 | Ironclads, 400 | 360, 81, 4, 35 | Cutthroats |
+| Mortars, 340 | 370, 245, 2, 0 | Bombards, 454 | 420, 280, 2, 0 | Great stone |
+| Iron Colossi, 1,100 | 1080, 245, 3, 40 | Rune Colossi, 1,467 | 1230, 280, 3, 40 | Long barrel |
+
+So at equal gold a better host and a plain one are even: what a second level buys is **more strength for each week's
+growth**, which is what a rich ruler is short of, and the trick.
+
+## The tree with them
+
+All that a town's list holds is 87,200 gold, 275 timber, 134 iron and 132 crystal over thirty-four levels (54,500, 185,
+78 and 81 over twenty-four before): one town can have thirty-one of them, since three pairs are one or the other.
+
+## The leagues
+
+| | battles by turns | with better creatures |
+|---|---|---|
+| Castle against Saurians, 144 games | 73 | **71** |
+| Castle against Dwarves | 76 | **77** |
+| Dwarves against Saurians | 80 | **80** |
+| Normal against Easy, a large country, 72 | 47 won, 0 lost, 25 unfinished | **47, 0, 25** |
+
+A Normal rival raises its first two dwellings a second level straight after its Smithy's second. Tried against having
+them last of all, over 18 large countries, the early order was ahead in 5 games and behind in 2: a small thing, and kept
+since it also puts better creatures in front of a player sooner.
+
 # Balance report: battles by turns (Dec 24)
 
 Kyle, Dec 22: "I'd like to make combat turn based so that battlefield strategy, spells, etc become important."

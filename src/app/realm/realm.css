@@ -496,3 +496,12 @@ button.r-hire { display: flex; align-items: center; gap: 11px; min-height: 64px;
 .oc-tally small { font: 500 13px var(--text); color: var(--soft); }
 .oc-endbody .r-next { align-self: center; min-width: 260px; }
 @media (max-height: 375px) { .oc-crown { width: 48px; height: 48px; } .oc-endtitle { font-size: 30px; } .oc-faces img { width: 56px; height: 56px; } .oc-endbody { gap: 5px; } }
+
+/* Made over: the plain into the better, in a town that raises them (M8, gate 2). */
+.r-makes { display: flex; flex-direction: column; gap: 4px; padding-top: 5px; border-top: 1px solid rgba(232, 186, 96, 0.22); }
+.r-makes .r-rec { background: linear-gradient(90deg, rgba(232, 186, 96, 0.17), rgba(0, 0, 0, 0.22)); box-shadow: inset 0 0 0 1px rgba(232, 186, 96, 0.34); }
+.r-makes .r-rec .r-btn:last-child { min-width: 56px; }
+.cc-form { display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 2px 14px 2px 5px; border: 0; border-radius: 9px; align-self: flex-start; color: var(--pale); background: linear-gradient(90deg, rgba(232, 186, 96, 0.2), rgba(232, 186, 96, 0.06)); box-shadow: inset 0 0 0 1px rgba(232, 186, 96, 0.42); text-align: left; }
+.cc-form img { width: 46px; height: 46px; object-fit: contain; }
+.cc-form small { display: block; font: 600 12px/1.1 var(--text); color: #d8bf8a; }
+.cc-form b { font: 700 15px/1.15 var(--name); color: #ffe9b8; }

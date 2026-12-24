@@ -1,6 +1,6 @@
 // Where the slow game meets the battlefield: a fight between armies is begun on the hex field (src/hex), fought
 // there by whoever commands, and read back as who is left.
-import { worth } from '../kinds';
+import { betterOf, worth } from '../kinds';
 import { SK, SPECS } from './skills';
 import { bare, copyBattle } from '../hex/battle';
 import { play } from '../hex/captain';
@@ -13,6 +13,8 @@ import type { FightPart, FightSeat, FightSetup, Outcome, Stack } from './types';
 
 /** Percent harder a kind hits that an order or a guild has honed. */
 const HONED = 15;
+/** What is said of a kind is true of its better form as well: a Knight's banner is over Men-at-arms as over Swordsmen. */
+const forms = (k: number): number[] => { const up = betterOf(k); return up === undefined ? [k] : [k, up]; };
 
 /**
  * What a seat brings to a battle beside its soldiers. Heroes that stand together fight as one host: the best
@@ -28,12 +30,12 @@ export function backingOf(s: FightSeat): Backing {
   for (const l of leads) {
     const spec = SPECS[l.who === undefined ? 0 : classOf(l.kind, l.who).spec];
     if (!spec) continue;
-    for (const k of spec.kinds) {
+    for (const k of spec.kinds.flatMap(forms)) {
       if (spec.dmg > 0) back.gifts[k] = Math.max(back.gifts[k] ?? 0, spec.dmg);
       if (spec.reach > 0) back.reach[k] = Math.max(back.reach[k] ?? 0, spec.reach);
     }
   }
-  for (const k of s.honed ?? []) back.gifts[k] = (back.gifts[k] ?? 0) + HONED;
+  for (const k of (s.honed ?? []).flatMap(forms)) back.gifts[k] = (back.gifts[k] ?? 0) + HONED;
   back.casters = leads.map((l): Caster => ({ hero: l.hero, lvl: l.lvl + REALM.sorceryLvl * (l.skills[SK.sorcery] ?? 0), mana: l.mana ?? 0, spells: (l.spells ?? []).map((i) => SPELLS[i]?.key ?? '').filter((k) => HEX_SPELLS[k] !== undefined) }));
   return back;
 }

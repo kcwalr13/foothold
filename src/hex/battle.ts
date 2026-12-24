@@ -145,10 +145,10 @@ export function blow(b: Battle, s: Band, t: Band, how: Blow, from = s.at, moved 
   if (d.shoots && !shot && !has(s.kind, 'close')) k = Math.trunc((k * HEXR.knife) / 100);
   if (shot) {
     if (how === 'shot' && spent(b, s, from, t.at)) k = Math.trunc(k / 2);
-    if (b.ground[t.at] === HG.Woods || (inside(b, t.at) && !inside(b, from) && t.side === b.holds)) k = Math.trunc((k * (100 - HEXR.cover)) / 100);
+    if (!has(s.kind, 'sure') && (b.ground[t.at] === HG.Woods || (inside(b, t.at) && !inside(b, from) && t.side === b.holds))) k = Math.trunc((k * (100 - HEXR.cover)) / 100);
     if (has(t.kind, 'bones')) k = Math.trunc(k / 2);
   }
-  if (how === 'burst' || how === 'sweep' || (how === 'shell' && from !== t.at)) k = Math.trunc(k / 2);
+  if (how === 'sweep' || ((how === 'burst' || (how === 'shell' && from !== t.at)) && !has(s.kind, 'wide'))) k = Math.trunc(k / 2);
   if (how === 'scald' || how === 'trample') k = Math.trunc(k / 3);
   if (!has(s.kind, 'pierce')) k = Math.trunc((k * (100 - td.armour)) / 100);
   return Math.max(1, taken(b, t, k));
@@ -265,7 +265,7 @@ function newRound(b: Battle, evs?: Ev[]): void {
     for (const h of [sh.at, ...BESIDE[sh.at]!]) {
       const t = bandAt(b, h);
       if (!t) continue;
-      let k = h === sh.at ? sh.harm : Math.trunc(sh.harm / 2);
+      let k = h === sh.at || has(sh.kind, 'wide') ? sh.harm : Math.trunc(sh.harm / 2);
       if (b.ground[h] === HG.Woods) k = Math.trunc((k * (100 - HEXR.cover)) / 100);
       if (has(t.kind, 'bones')) k = Math.trunc(k / 2);
       hurt(b, null, t, Math.max(1, taken(b, t, Math.trunc((k * (100 - hexDef(t.kind).armour)) / 100))), 'shell', evs);
@@ -335,7 +335,7 @@ export function advance(b: Battle, evs?: Ev[]): void {
         hurt(b, null, best, best.venom, 'venom', evs);
         if (best.n <= 0) continue;
       }
-      if (has(best.kind, 'mend')) mend(b, best, Math.max(1, Math.trunc((best.n0 * hexDef(best.kind).hp * HEXR.mend) / 100)), 'troll', evs);
+      if (has(best.kind, 'mend') || has(best.kind, 'grace')) mend(b, best, Math.max(1, Math.trunc((best.n0 * hexDef(best.kind).hp * HEXR.mend) / 100)), 'troll', evs);
     }
     if (best.daze > 0) {
       best.done = true;
@@ -535,12 +535,12 @@ export function doing(b: Battle, c: Cmd, evs?: Ev[]): void {
 const answers = (s: Band): boolean => s.n > 0 && !s.back && s.daze === 0;
 
 function strike(b: Battle, s: Band, t: Band, moved: number, home: number, evs?: Ev[]): void {
-  const feared = has(s.kind, 'terror');
+  const feared = has(s.kind, 'terror') || has(s.kind, 'swift');
   let answered = feared || !answers(t);
   // Pikes that are come up to strike first.
   if (!answered && moved > 0 && has(t.kind, 'brace')) {
     answered = true;
-    t.back = true;
+    if (!has(t.kind, 'steady')) t.back = true;
     hurt(b, t, s, blow(b, t, s, 'back'), 'back', evs);
     if (s.n <= 0) return;
   }
@@ -564,7 +564,7 @@ function strike(b: Battle, s: Band, t: Band, moved: number, home: number, evs?: 
       if (h >= 0 && !bandAt(b, h) && open(b, t.side, h)) { t.at = h; evs?.push({ t: 'push', id: t.id, to: h }); }
     }
     if (!answered && beside(t.at, s.at)) {
-      t.back = true;
+      if (!has(t.kind, 'steady')) t.back = true;
       hurt(b, t, s, blow(b, t, s, 'back'), 'back', evs);
     }
   }
@@ -587,11 +587,13 @@ function shoot(b: Battle, s: Band, at: number, evs?: Ev[]): void {
   if (b.wall[at]! > 0 && !t) breach(b, at, evs);
   const also: [Band, Blow][] = [];
   if (has(s.kind, 'burst')) for (const h of BESIDE[at]!) { const q = bandAt(b, h); if (q && q !== s) also.push([q, 'burst']); }
-  if (has(s.kind, 'scald')) for (const h of BESIDE[at]!) { const q = bandAt(b, h); if (q && q.side !== s.side) also.push([q, 'scald']); }
+  if (has(s.kind, 'scald') || has(s.kind, 'grenade')) for (const h of BESIDE[at]!) { const q = bandAt(b, h); if (q && q.side !== s.side) also.push([q, 'scald']); }
   const rest = also.map(([q, how]) => [q, how, blow(b, s, q, how)] as const);
-  if (t) hurt(b, s, t, blow(b, s, t, 'shot'), 'shot', evs);
+  const dealt = t ? blow(b, s, t, 'shot') : 0;
+  if (t) hurt(b, s, t, dealt, 'shot', evs);
   for (const [q, how, k] of rest) hurt(b, s, q, k, how, evs);
   if (!t || t.n <= 0) return;
+  if (has(s.kind, 'venom')) { t.venom = Math.max(1, Math.trunc((dealt * HEXR.venom) / 100)); t.venomFor = 2; }
   if (has(s.kind, 'acid')) { t.acid = Math.min(HEXR.acidMost, t.acid + HEXR.acid); evs?.push({ t: 'state', id: t.id, what: 'acid' }); }
   if (has(t.kind, 'answer') && answers(t) && mayShoot(b, t) && s.n > 0) {
     t.back = true;

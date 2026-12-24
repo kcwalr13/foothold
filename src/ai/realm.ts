@@ -7,35 +7,38 @@ import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMi
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { cloneRealm, creatureIn, heroAt, heroesAt, heroesOf, inOwnTown, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
+import { cloneRealm, creatureIn, heroAt, heroesAt, heroesOf, inOwnTown, makeoverIn, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
+
+/**
+ * The top of the tree, the same for every people and both levels (M8, gate 2, build 2): a storehouse, the
+ * three choices, a citadel and the hall's fourth level. More of its first three creatures (it has gold it
+ * cannot spend), riders that hit harder (it buys the dearest first), and a Chapel (it fights by its town).
+ */
+const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.pikeyard, 2], [TB.workshop, 2], [TB.lair, 2], [TB.tower, 3], [TB.hall, 4]];
 
 /**
  * What the Castle's opponent builds, in order: [building, level]. It builds the first of these it lacks and can.
  * The Pike Yard before the Stable: with the Stable first, which was right while battles fought themselves, it won
  * 58 games of 144 against the Dwarves on the hex field, and this way 78 (`docs/BALANCE.md`). The Workshop late:
  * early, it put 2,000 gold into Catapults about when the armies met.
+ * In every order the better Archers, Knights and Swordsmen (or whoever has their places) come as soon as the Smithy's
+ * second level allows: over eighteen large countries a rival that raised them then won five games and lost two
+ * against one that raised them after its greatest creature.
  */
-/**
- * The top of the tree, the same for every people and both levels (M8, gate 2, build 2): a storehouse, the
- * three choices, a citadel and the hall's fourth level. More of its first three creatures (it has gold it
- * cannot spend), riders that hit harder (it buys the dearest first), and a Chapel (it fights by its town).
- */
-const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.tower, 3], [TB.hall, 4]];
-
 const BUILD: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.pikeyard, 1], [TB.stable, 1], [TB.walls, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
-/** The skill it takes at each pick: the first of each pair, but Learning early and Vitality late. */
+/** The skill it would like at each pick; when that is not offered, the first of the two. */
 const TAKE: readonly number[] = [SK.offence, SK.logistics, SK.firstAid, SK.defence, SK.treasure, SK.logistics, SK.offence];
 
 /** What an Easy opponent builds: walls and a pike yard before it thinks of its income. */
 const BUILD_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
-  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  [TB.walls, 2], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
@@ -49,12 +52,12 @@ const BUILD_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_SAURIAN: readonly (readonly [number, number])[] = [
   [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
-  [TB.walls, 2], [TB.smithy, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
+  [TB.walls, 2], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
@@ -66,7 +69,7 @@ const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_DWARF: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.pikeyard, 1], [TB.workshop, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
@@ -170,6 +173,7 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
     }
     if (L.second > 0 && g.day >= L.second && heroesOf(g, p).length < 2 && hireBlock(g, t) === '') order(g, { t: 'hire', p, town: t.site });
     recruit(g, p, t);
+    makeOver(g, p, t, L);
   }
 
   if (L.rest > 0 && g.day % L.rest === 0) return;
@@ -233,6 +237,22 @@ function recruit(g: Realm, p: number, t: Town): void {
     short -= home * each;
     if (home > 0) order(g, { t: 'recruit', p, town: t.site, slot, n: home, to: 0 });
     if (n - home > 0) order(g, { t: 'recruit', p, town: t.site, slot, n: n - home, to: 1 });
+  }
+}
+
+/**
+ * Makes over what stands in a town into the better form its dwellings raise there, the leader's first, with the gold
+ * that the town's next building does not want.
+ */
+function makeOver(g: Realm, p: number, t: Town, L: BotLevel): void {
+  const s = g.sites[t.site]!, side = g.sides[p]!, B = people(t.people).buildings;
+  const next = (L.builds?.[t.people] ?? L.build).find(([b, lvl]) => (t.built[b] ?? 0) < lvl), keep = next ? B[next[0]]!.gold[t.built[next[0]] ?? 0] ?? 0 : 0;
+  const armies = [...heroesAt(g, p, s.x, s.y).map((h) => ({ hero: h.id, army: h.army })), { hero: -1, army: t.garrison }];
+  for (const a of armies) for (const st of [...a.army]) {
+    const how = makeoverIn(t, st.kind);
+    if (!how) continue;
+    const n = Math.min(st.n, how.cost.gold > 0 ? Math.trunc((side.gold - keep) / how.cost.gold) : st.n, how.cost.crystal > 0 ? Math.trunc(side.crystal / how.cost.crystal) : st.n);
+    if (n > 0) order(g, { t: 'makeover', p, town: t.site, kind: st.kind, n, hero: a.hero });
   }
 }
 

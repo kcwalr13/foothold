@@ -390,6 +390,7 @@ export function BattleScreen({ setup, mine, wise, cmds = [], seats, seed, biome,
     f.view = v;
     v.start();
     (window as unknown as { __fight?: Fight }).__fight = f;
+    (window as unknown as { __field?: FieldView }).__field = v;
     const t = setTimeout(() => f.next(), 350);
     const resize = () => v.resize();
     window.addEventListener('resize', resize);

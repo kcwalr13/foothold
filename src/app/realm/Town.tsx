@@ -1,11 +1,11 @@
 // A town of yours. You stand looking over it: every place it has built is there, and what can be built this
 // morning has a stake in the ground where it would stand. A tap on a place says what it is and does what it is
 // for; the buttons at the side open the whole tree, everyone who waits to be recruited, and the Market.
-import { def } from '../../kinds';
+import { betterOf, def } from '../../kinds';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { EITHER, REALM, RES, SPELLS, TB, affords, buildingCost, classOf, costWords, creatureCost, heroCard, levelName, marketLot, people, type Res } from '../../realm/data';
+import { EITHER, REALM, RES, SPELLS, TB, affords, buildingCost, classOf, costWords, creatureCost, heroCard, levelName, levelSays, marketLot, people, type Res } from '../../realm/data';
 import { buildBlock, hireBlock } from '../../realm/day';
-import { creatureIn, growthIn, towerSpells, unhired } from '../../realm/state';
+import { creatureIn, growthIn, housed, makeoverIn, towerSpells, unhired } from '../../realm/state';
 import { ST, type Hero, type Realm, type Site, type Town } from '../../realm/types';
 import { buzz, sfx } from '../sound';
 import { townLook } from './art';
@@ -81,7 +81,7 @@ function TownTree({ m, site, t, first, onPick }: { m: RealmGame; site: Site; t: 
     return {
       ...q,
       label: `${q.name}: ${q.done ? 'built' : q.why || `build for ${costWords(q.price)}`}`,
-      picture: q.B.dwelling >= 0 ? creatureIcon(P.creatures[q.B.dwelling]!.kind, m.me) : icon(EMBLEM[b] ?? 'keep'),
+      picture: q.B.dwelling >= 0 ? creatureIcon(q.level > 0 ? betterOf(P.creatures[q.B.dwelling]!.kind) ?? P.creatures[q.B.dwelling]!.kind : P.creatures[q.B.dwelling]!.kind, m.me) : icon(EMBLEM[b] ?? 'keep'),
       line: q.done ? 'Built' : q.never ? 'Never' : q.why.startsWith('Needs the') ? q.why.slice(10) : q.why === 'Only one of your towns may have it' ? 'One town only'
         : <span class="r-res"><i class="coin" />{q.price.gold}{extra.map((r) => <i key={r} class={RES_ICON[r]} />)}</span>,
     };
@@ -127,7 +127,7 @@ function TownTree({ m, site, t, first, onPick }: { m: RealmGame; site: Site; t: 
           <img src={placeIcon(townLook(t.people), picked, Math.min(sel.max, sel.level + (sel.done ? 0 : 1)), m.me)} alt="" />
           <span class="r-rname">
             <b>{sel.name}{sel.max > 1 ? ` · level ${sel.level} of ${sel.max}` : ''}</b>
-            <small>{sel.B.says}.{other && !sel.done ? (sel.never ? '' : ` A town has this or its ${other.name}, never both.`) : ''}</small>
+            <small>{levelSays(sel.B, sel.level + (sel.done ? 0 : 1))}.{other && !sel.done ? (sel.never ? '' : ` A town has this or its ${other.name}, never both.`) : ''}</small>
             {!sel.done && sel.why && <small class="r-why">{sel.never ? `${sel.why}: it can never have this.` : sel.why === 'Only one of your towns may have it' ? 'Another town of yours has it: only one may.' : `${sel.why}.`}</small>}
           </span>
           {sel.done
@@ -188,7 +188,7 @@ function MarketCounter({ m, town, name }: { m: RealmGame; town: number; name: st
 function musterOf(m: RealmGame, t: Town): { slot: number; n: number }[] {
   const left = { ...m.g.sides[m.me]! }, out: { slot: number; n: number }[] = [];
   for (let slot = people(t.people).creatures.length - 1; slot >= 0; slot--) {
-    if (!housed(t, slot)) continue;
+    if (housed(t, slot) === 0) continue;
     const c = creatureIn(t, slot)!, n = affords(left, c, t.pool[slot] ?? 0);
     if (n < 1) continue;
     const price = creatureCost(c, n);
@@ -197,8 +197,6 @@ function musterOf(m: RealmGame, t: Town): { slot: number; n: number }[] {
   }
   return out;
 }
-/** Whether the place that houses a people's nth creature stands. */
-const housed = (t: Town, slot: number): boolean => (t.built[people(t.people).buildings.findIndex((B) => B.dwelling === slot)] ?? 0) > 0;
 
 /** Who the recruits go to: a hero in town, or the garrison. */
 interface Join { hero: Hero | undefined; to: 0 | 1; whom: (id: number) => void; stay: () => void }
@@ -217,6 +215,32 @@ function Recruit({ m, site, t, slot, join }: { m: RealmGame; site: Site; t: Town
       {came.n > 0 && <em class="r-came" key={came.k} aria-hidden="true">+{came.n}</em>}
       <button class="r-btn" disabled={afford < 1} aria-label={`Recruit one ${def(c.kind).name}`} onClick={() => take(1)}>+1</button>
       <button class="r-btn" disabled={afford < 1} aria-label={`Recruit ${afford} ${def(c.kind).plural}`} onClick={() => take(afford)}>{afford > 0 ? `All ${afford}` : 'All'}</button>
+    </div>
+  );
+}
+
+/**
+ * Those in town whose better form is raised here now, and what it takes to make them over: a line for each kind in
+ * each army, with a button for as many as can be paid for. `only` keeps it to one dwelling's creature.
+ */
+function Makeovers({ m, site, t, inside, only }: { m: RealmGame; site: Site; t: Town; inside: readonly Hero[]; only?: number; rev: number }) {
+  const side = m.g.sides[m.me]!, plain = only === undefined ? -1 : people(t.people).creatures[only]!.kind as number;
+  const rows = [...inside.map((h) => ({ hero: h.id, army: h.army, where: `with ${m.name(h)}` })), { hero: -1, army: t.garrison, where: 'in the garrison' }]
+    .flatMap((a) => a.army.flatMap((st) => { const how = makeoverIn(t, st.kind); return how && (plain < 0 || st.kind === plain) ? [{ ...a, st, how }] : []; }));
+  if (rows.length === 0) return null;
+  return (
+    <div class="r-makes">
+      <span class="r-lbl">Made over for the difference</span>
+      {rows.map(({ hero, where, st, how }) => {
+        const n = RES.reduce((k, r) => (how.cost[r] > 0 ? Math.min(k, Math.floor(side[r] / how.cost[r])) : k), st.n), to = def(how.to);
+        return (
+          <div class="r-rec" key={`${hero}:${st.kind}`}>
+            <button class="r-look" aria-label={`About ${to.plural}`} onClick={() => { m.creature.value = how.to; }}><img src={creatureIcon(how.to, m.me)} alt="" /></button>
+            <span class="r-rname"><b>{st.n} {st.n === 1 ? def(st.kind).name : def(st.kind).plural} into {st.n === 1 ? to.name : to.plural}</b><small>{where} · {costWords(how.cost)} each</small></span>
+            <button class="r-btn" disabled={n < 1} aria-label={`Make ${n} ${def(st.kind).plural} ${where} over into ${to.plural}`} onClick={() => { if (m.give({ t: 'makeover', p: m.me, town: site.id, kind: st.kind, n, hero }) === '') { sfx.play('ready', 0.5); buzz(14); } }}>{n >= st.n || n < 1 ? 'All' : n}</button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -273,7 +297,8 @@ function Barracks({ m, site, t, inside, join, rev }: { m: RealmGame; site: Site;
             <span>Recruit all {n}</span><Cost c={bill} />
           </button>
         )}
-        {P.creatures.map((c, slot) => housed(t, slot) && <Recruit key={c.kind} m={m} site={site} t={t} slot={slot} join={join} rev={rev} />)}
+        {P.creatures.map((c, slot) => housed(t, slot) > 0 && <Recruit key={c.kind} m={m} site={site} t={t} slot={slot} join={join} rev={rev} />)}
+        <Makeovers m={m} site={site} t={t} inside={inside} rev={rev} />
         <div class="r-home">
           <span class="r-lbl">In the garrison</span>
           <Army army={t.garrison} owner={m.me} onLook={(k) => { m.creature.value = k; }} />
@@ -321,7 +346,7 @@ function PlaceCard({ m, site, t, b, join, inside, rev, onPick, onTrade, onClose 
         <img src={picture} alt="" />
         <span class="r-rname">
           <b>{q.level > 0 ? `${levelName(q.B, q.level)}${q.max > 1 && !q.B.levels ? ` ${ROMAN[q.level]}` : ''}` : q.name}</b>
-          <small>{q.B.says}.{open ? ` A town has this or its ${P.buildings[q.B.or!]!.name}, never both.` : ''}</small>
+          <small>{levelSays(q.B, Math.max(1, q.level))}.{open ? ` A town has this or its ${P.buildings[q.B.or!]!.name}, never both.` : ''}</small>
         </span>
         <button class="r-btn r-x" aria-label="Put this away" onClick={onClose}>✕</button>
       </div>
@@ -330,13 +355,13 @@ function PlaceCard({ m, site, t, b, join, inside, rev, onPick, onTrade, onClose 
           {pair!.map((h) => <button key={h} class={`r-btn ${h === b ? 'on' : ''}`} aria-pressed={h === b} onClick={() => onPick(h)}>{P.buildings[h]!.name}</button>)}
         </div>
       )}
-      {q.level > 0 && q.B.dwelling >= 0 && <><Recruit m={m} site={site} t={t} slot={q.B.dwelling} join={join} rev={rev} /><Joining m={m} inside={inside} join={join} rev={rev} /></>}
+      {q.level > 0 && q.B.dwelling >= 0 && <><Recruit m={m} site={site} t={t} slot={q.B.dwelling} join={join} rev={rev} /><Joining m={m} inside={inside} join={join} rev={rev} /><Makeovers m={m} site={site} t={t} inside={inside} only={q.B.dwelling} rev={rev} /></>}
       {q.level > 0 && b === TB.market && <button class="r-btn" onClick={onTrade}>To the counter</button>}
       {q.level > 0 && b === TB.tavern && <Hires m={m} site={site} t={t} rev={rev} />}
       {spells.length > 0 && <span class="r-guard"><span class="r-carried r-taught">{spells.map((id) => <img key={id} src={spellIcon(id)} alt="" />)}</span> {spells.map((id) => SPELLS[id]!.name).join(', ')}{inside.length > 0 ? `: ${m.name(inside[0]!)} can learn them, tap it where it stands` : ''}</span>}
       {!q.done && (
         <div class="r-pnext">
-          <span class="r-rname"><small class="r-lbl">{q.level > 0 ? `Next: ${q.name}` : 'Not built yet'}</small>{q.why && <small class="r-why">{q.why}</small>}</span>
+          <span class="r-rname"><small class="r-lbl">{q.level > 0 ? `Next: ${q.name}` : 'Not built yet'}</small>{q.level > 0 && q.B.sayings && <small>{levelSays(q.B, q.level + 1)}.</small>}{q.why && <small class="r-why">{q.why}</small>}</span>
           <button class="r-btn r-build" disabled={!!q.why} aria-label={`Raise the ${q.name}: ${costWords(q.price)}`} onClick={() => { if (m.give({ t: 'build', p: m.me, town: site.id, b }) === '') onClose(); }}><span>Build</span><Cost c={q.price} /></button>
         </div>
       )}
@@ -371,7 +396,7 @@ export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: num
   const others = [...mine.slice(at + 1), ...mine.slice(0, Math.max(0, at))];
   // The Market, once it stands.
   const market = (t.built[TB.market] ?? 0) > 0 ? P.buildings[TB.market]!.name : '';
-  const waits = P.creatures.reduce((n, _, slot) => n + (housed(t, slot) ? t.pool[slot] ?? 0 : 0), 0), taken = musterOf(m, t).length > 0;
+  const waits = P.creatures.reduce((n, _, slot) => n + (housed(t, slot) > 0 ? t.pool[slot] ?? 0 : 0), 0), taken = musterOf(m, t).length > 0;
   const canBuild = !builtToday && P.buildings.some((_, b) => buildBlock(g, t, b) === '');
   const open = (p: Panel) => { setPicked(-1); setPanel(panel === p ? '' : p); };
 
@@ -390,7 +415,7 @@ export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: num
   useEffect(() => {
     view.current?.set({
       id: site.id, look: townLook(t.people), owner: m.me, biome: g.map.biome[site.y * g.map.w + site.x] ?? 0, built: t.built.map((v) => v ?? 0),
-      waits: Object.fromEntries(P.buildings.flatMap((B, b) => (B.dwelling >= 0 && (t.built[b] ?? 0) > 0 ? [[b, [P.creatures[B.dwelling]!.kind, t.pool[B.dwelling] ?? 0]]] : []))),
+      waits: Object.fromEntries(P.buildings.flatMap((B, b) => (B.dwelling >= 0 && (t.built[b] ?? 0) > 0 ? [[b, [creatureIn(t, B.dwelling)!.kind, t.pool[B.dwelling] ?? 0]]] : []))),
       heroes: inside.map((h) => ({ id: h.id, cls: classOf(h.kind, h.who).spec - 1 })),
     });
   }, [rev, site.id]);

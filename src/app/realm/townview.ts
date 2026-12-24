@@ -2,7 +2,7 @@
 // built standing where it stands in every town of its people. What is new goes up as you watch. The land and what
 // is built on it are painted once each time they change; flags, smoke, lights, the creatures waiting in their
 // yards and people about their business are drawn fresh over them. Looks only: nothing here asks the rules anything.
-import { K } from '../../kinds';
+import { K, plainOf } from '../../kinds';
 import { TB } from '../../realm/data';
 import { sfx } from '../sound';
 import { Pen, ToyBox, brush, fire, home, puff, smoke, type Sprite, type Stage } from '../toys';
@@ -416,7 +416,7 @@ export class TownView {
   /** Whoever waits to be recruited stands about in the yard of the place that houses it. */
   private waiting(b: number, X: number, Y: number, now: number): void {
     const who = this.t!.waits[b]; if (!who || who[1] <= 0) return;
-    const [kind, n] = who, { h } = this, big = kind === K.Dragon || kind === K.Rex || kind === K.Jugger || kind === K.Bronto || kind === K.Catapult, wide = creatureFrame(kind)[0], u = h * (big ? 0.1 : 0.115) * (b === TB.stable || b === TB.lair ? 0.8 : 1), show = Math.min(big ? 1 : wide > 0.95 ? 2 : 3, n);
+    const [kind, n] = who, { h } = this, of = plainOf(kind) as number, big = of === K.Dragon || of === K.Rex || of === K.Jugger || of === K.Bronto || of === K.Catapult, wide = creatureFrame(kind)[0], u = h * (big ? 0.1 : 0.115) * (b === TB.stable || b === TB.lair ? 0.8 : 1), show = Math.min(big ? 1 : wide > 0.95 ? 2 : 3, n);
     for (let i = show - 1; i >= 0; i--) {
       const px = X + (big ? 0 : (i - (show - 1) / 2) * u * Math.max(0.92, wide * 1.15)) + u * 0.1, py = Y + h * (0.03 + (i % 2) * 0.008), flip = i === 0 && show > 1 ? -1 : 1;
       this.figure(`c:${kind}:${this.t!.owner}`, u, creatureFrame(kind)[0], (p) => { const [, a, dn] = creatureFrame(kind); p.x.translate(a, dn); paintCreature(p, kind, bannerOf(this.t!.owner), 0); }, px, py, flip, 1 + 0.018 * Math.sin(now / 520 + i * 2.1 + b));

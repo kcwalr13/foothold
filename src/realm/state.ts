@@ -1,7 +1,7 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
-import { worth, type Faction, type Kind } from '../kinds';
+import { plainOf, worth, type Faction, type Kind } from '../kinds';
 import { SK, SKILL_PICKS } from './skills';
-import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, HONES, PLAYABLE, REALM, SPELLS, TB, classOf, people, type Creature, type Purse } from './data';
+import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, HONES, PLAYABLE, REALM, SPELLS, TB, bettered, classOf, creatureCost, people, type Creature, type Purse } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
 
@@ -100,9 +100,24 @@ export function arms(g: Realm, p: number): number {
  */
 export function creatureIn(t: Town, slot: number): Creature | undefined {
   const c = people(t.people).creatures[slot];
-  if (!c) return undefined;
+  return c && sold(t, slot, housed(t, slot) >= 2 ? bettered(c) : c);
+}
+/** The level of a creature's dwelling in a town: 0 for none, 2 where the better form of it is raised (M8, gate 2). */
+export const housed = (t: Town, slot: number): number => t.built[people(t.people).buildings.findIndex((B) => B.dwelling === slot)] ?? 0;
+const sold = (t: Town, slot: number, c: Creature): Creature => {
   for (const b of [TB.order, TB.guild]) if (HONES[b] === slot && (t.built[b] ?? 0) > 0) return { ...c, gold: Math.trunc((c.gold * (100 - REALM.guildOff)) / 100) };
   return c;
+};
+/**
+ * What a creature can be made over into in a town, and what that costs apiece: the better form its dwelling
+ * there raises, for the difference between the two as the town sells them. Nothing where the dwelling has only
+ * its first level, or is of another people.
+ */
+export function makeoverIn(t: Town, kind: number): { to: Kind; cost: Purse } | undefined {
+  const slot = people(t.people).creatures.findIndex((c) => c.kind === kind);
+  if (slot < 0 || housed(t, slot) < 2) return undefined;
+  const c = people(t.people).creatures[slot]!, was = creatureCost(sold(t, slot, c)), up = sold(t, slot, bettered(c)), now = creatureCost(up);
+  return { to: up.kind, cost: { gold: now.gold - was.gold, timber: 0, iron: now.iron - was.iron, crystal: now.crystal - was.crystal } };
 }
 /** How many of a creature come to this town as a week begins: half again of its first three where a Muster Field stands. */
 export function growthIn(t: Town, slot: number): number {
@@ -141,9 +156,9 @@ export function watch(t: Town): Stack[] {
   if ((t.built[TB.walls] ?? 0) < 3) return [];
   const P = people(t.people), out: Stack[] = [];
   for (let slot = 0; slot < 3; slot++) {
-    const c = P.creatures[slot]!, dwelling = P.buildings.findIndex((B) => B.dwelling === slot);
-    if ((t.built[dwelling] ?? 0) === 0) continue;
-    const have = t.garrison.find((st) => st.kind === c.kind)?.n ?? 0, n = Math.trunc((c.growth * REALM.watchShare) / 100);
+    if (housed(t, slot) === 0) continue;
+    // (It counts those of both forms, and whoever joins is of the form the dwelling raises now.)
+    const c = creatureIn(t, slot)!, have = t.garrison.reduce((sum, st) => sum + (plainOf(st.kind) === P.creatures[slot]!.kind ? st.n : 0), 0), n = Math.trunc((c.growth * REALM.watchShare) / 100);
     if (n > 0 && have < c.growth * REALM.watchWeeks) out.push({ kind: c.kind, n });
   }
   return out;

@@ -1,7 +1,7 @@
 // A battle by turns, drawn: a field of hexes laid out in the country the armies met in, a figure for each stack with
 // its number at its feet, and whatever the rules say happened played out one thing after another. The rules have
 // already done it (src/hex); nothing here feeds back into them, so `Math.random` is allowed for sparks.
-import { K, def } from '../../kinds';
+import { K, def, plainOf } from '../../kinds';
 import { hexDef } from '../../hex/data';
 import { BESIDE, ROW, X2 } from '../../hex/grid';
 import { towersOf } from '../../hex/battle';
@@ -39,9 +39,10 @@ const SOUND: Partial<Record<number, [Voice, number]>> = {
   [K.Runner]: ['twang', 1.2], [K.Flak]: ['twang', 0.5], [K.Gunship]: ['rifle', 1.25],
 };
 /** What each kind throws, and how long it is in the air. */
-const shotOf = (kind: number): [Fx['t'], number] =>
+const shotOf = (of: number, kind = plainOf(of) as number): [Fx['t'], number] =>
   kind === K.Catapult || kind === K.Mortar ? ['stone', 640] : kind === K.Spitter ? ['spit', 300] : kind === K.Lich ? ['orb', 340] : kind === K.Tank || kind === K.Jugger ? ['shell', 230] : ['arrow', 290];
 const GUNS = new Set<number>([K.Trooper, K.Lancer, K.Gunship, K.Tank, K.Jugger, K.Mortar]);
+const burns = (kind: number): boolean => plainOf(kind) === K.Dragon || kind === K.Wyrm;
 const HEAVY = new Set<number>([K.Ogre, K.Dragon, K.Bronto, K.Rex, K.Tank, K.Jugger, K.Troll, K.HillGiant, K.Golem, K.Wyvern, K.Wyrm]);
 
 /** What colour a spell's work is, for its name and the light about whoever it is cast on. */
@@ -103,6 +104,11 @@ function clearing(biome: number, seed: number): RealmMap {
   return { id: `field${biome}`, name: '', w, h, ground, biome: new Uint8Array(w * h).fill(biome), sites: [], roads: [], labels: [], regions: [], region: new Uint8Array(w * h), ways: [] };
 }
 
+/** Something that stands where it stands all battle long. */
+interface Still { x: number; y: number; flip: number; scale: number; flat: boolean; sprite: () => Sprite }
+/** How far the floor reaches past the screen on every side, in points: an earthquake shakes no more than that. */
+const BLEED = 14;
+
 export class FieldView {
   speed = 1;
   over: Overlay = NOTHING;
@@ -110,7 +116,7 @@ export class FieldView {
   now = -1;
   figs = new Map<number, Fig>();
 
-  private readonly x: CanvasRenderingContext2D;
+  private x: CanvasRenderingContext2D;
   private readonly toys = new ToyBox();
   private readonly pen: Pen;
   private readonly sheet: GroundSheet;
@@ -231,9 +237,9 @@ export class FieldView {
       a.struck = this.clock;
       a.to = [b.x, b.y];
       face(a, b.x);
-      const s = SOUND[a.kind];
+      const s = SOUND[plainOf(a.kind)];
       if (s) hear(s[0], a.x, s[1]);
-      if (a.kind === K.Dragon || a.kind === K.Wyrm) this.fx.add({ t: 'fire', x1: a.x + a.face * 0.3, y1: a.y - 0.4, x2: b.x + a.face * 0.6, y2: b.y, life: 520, kind: a.kind });
+      if (burns(a.kind)) this.fx.add({ t: 'fire', x1: a.x + a.face * 0.3, y1: a.y - 0.4, x2: b.x + a.face * 0.6, y2: b.y, life: 520, kind: a.kind });
     });
     const wound = (at: number, e: Extract<Ev, { t: 'harm' }>) => add(at, 200, () => {
       const f = fig(e.id), a = e.from >= 0 ? fig(e.from) : undefined;
@@ -241,9 +247,9 @@ export class FieldView {
       f.n = e.left;
       f.hurt = this.clock;
       if (e.how === 'strike' || e.how === 'back' || e.how === 'sweep' || e.how === 'trample') {
-        if (a && !(a.kind === K.Dragon || a.kind === K.Wyrm)) this.fx.add({ t: 'slash', x1: a.x, y1: a.y, x2: f.x, y2: f.y - 0.1, life: 240, kind: a.kind });
+        if (a && !burns(a.kind)) this.fx.add({ t: 'slash', x1: a.x, y1: a.y, x2: f.x, y2: f.y - 0.1, life: 240, kind: a.kind });
         this.fx.spray(f.x, f.y, 0.45, 5, 2.2, 2.6, '255,226,150', true, 0.045, 320);
-        if (a && HEAVY.has(a.kind)) { this.fx.shake(0.12); this.fx.spray(f.x, f.y, 0.05, 8, 1.8, 2.6, '150,126,92', false, 0.09, 520); }
+        if (a && HEAVY.has(plainOf(a.kind))) { this.fx.shake(0.12); this.fx.spray(f.x, f.y, 0.05, 8, 1.8, 2.6, '150,126,92', false, 0.09, 520); }
       } else this.fx.spray(f.x, f.y, 0.4, 5, 1.8, 2.2, '255,210,140', true, 0.045, 300);
       this.fx.add({ t: 'word', x1: f.x + (hashAt(e.id, e.harm, 3) - 0.5) * 0.3, y1: f.y - Math.min(1.5, fieldTall(f.kind) * 0.8), x2: 0, y2: 0, life: 1250, text: e.fell > 0 ? `\u2212${e.fell}` : `${e.harm}`, rgb: e.fell > 0 ? '255,120,96' : '236,222,196' });
       if (this.who[f.side]!.owner === 0 && e.fell > 0) buzz(12);
@@ -284,8 +290,8 @@ export class FieldView {
             f.to = [hexX(at), hexY(at)];
             face(f, hexX(at));
             this.fx.add({ t: shape, x1: f.x, y1: f.y - 0.2, x2: hexX(at), y2: hexY(at) - (shape === 'stone' ? 0 : 0.2), life: e.t === 'mark' ? 420 : life, kind });
-            if (GUNS.has(kind)) this.fx.add({ t: 'flash', x1: f.x, y1: f.y - 0.2, x2: hexX(at), y2: hexY(at), life: 440, kind });
-            const s = SOUND[kind];
+            if (GUNS.has(plainOf(kind))) this.fx.add({ t: 'flash', x1: f.x, y1: f.y - 0.2, x2: hexX(at), y2: hexY(at), life: 440, kind });
+            const s = SOUND[plainOf(kind)];
             if (s) hear(s[0], f.x, s[1]);
           });
           if (e.t === 'mark') { add(t + 420, 10, () => { this.shells.push(at); }); t += 640; land = -1; } else {
@@ -306,7 +312,7 @@ export class FieldView {
           else { wound(t, e); t += 260; }
           break;
         case 'gone': {
-          add(t - 140, 500, () => { const f = fig(e.id); if (f) { f.fell = this.clock; f.n = 0; if (HEAVY.has(f.kind)) { hear('crash', f.x); this.fx.shake(0.16); } this.fx.spray(f.x, f.y, 0.05, 9, 1.4, 1.6, '176,156,120', false, 0.1, 520); } });
+          add(t - 140, 500, () => { const f = fig(e.id); if (f) { f.fell = this.clock; f.n = 0; if (HEAVY.has(plainOf(f.kind))) { hear('crash', f.x); this.fx.shake(0.16); } this.fx.spray(f.x, f.y, 0.05, 9, 1.4, 1.6, '176,156,120', false, 0.1, 520); } });
           t += 120;
           break;
         }
@@ -456,6 +462,73 @@ export class FieldView {
     x.setTransform(d, 0, 0, d, 0, 0);
   }
 
+  /** The colours of whatever a stack wades in: a bog, deep snow, or where the field is a river's ford, the river. */
+  private water(): readonly string[] {
+    const snow = this.biome === 1, look = this.biome === 1 ? 1 : this.biome === 2 ? 2 : 0;
+    return this.ford ? (snow ? ['#5f86a8', '#8fb4cf', '#cfe6f4'] : ['#24506e', '#3a7899', '#7fb8cf']) : snow ? ['#9db4cc', '#cddcea', '#ffffff'] : look === 2 ? ['#4a3c1e', '#655428', '#8a7a3e'] : ['#2c3a20', '#42522a', '#66804a'];
+  }
+
+  /**
+   * Everything that never moves, painted once and laid under every frame: the country, bogs and ditches, the hexes'
+   * edges, whatever stands behind the field, and the shadows of whatever stands on it. It is painted again when the
+   * ground changes (a gate falls), the screen does, or the last of the country has come from its painter. (A frame of a
+   * battle was fifty milliseconds of drawing on a machine with no graphics chip, and more than half of it was this.)
+   */
+  private floor(ox: number, oy: number): void {
+    const d = this.dpr, z = this.z, w = this.view.w + 2 * BLEED, h0 = this.view.h + 2 * BLEED, now = performance.now();
+    const key = `${w}x${h0}:${d}:${z}:${this.ground.join('')}:${this.wallsOf}:${this.thorns.map((v) => (v > 0 ? 1 : 0)).join('')}`;
+    if (this.sheet.wanting) this.fresh = now;
+    if (key === this.floorKey && now - this.fresh > 320) { if (this.settled) return; this.settled = true; } else this.settled = false;
+    if (key !== this.floorKey) { this.land = this.lie(); this.floorKey = key; }
+    const g0 = this.ground0, keep = this.x, was = [this.ox, this.oy] as const;
+    if (g0.width !== Math.round(w * d) || g0.height !== Math.round(h0 * d)) { g0.width = Math.round(w * d); g0.height = Math.round(h0 * d); }
+    const x = (this.x = g0.getContext('2d')!), look = this.biome === 1 ? 1 : this.biome === 2 ? 2 : 0, snow = look === 1, sx = this.sx, sy = this.sy;
+    void look;
+    this.ox = ox + BLEED; this.oy = oy + BLEED;
+    x.setTransform(d, 0, 0, d, 0, 0);
+    x.globalAlpha = 1;
+    x.fillStyle = '#171a12';
+    x.fillRect(0, 0, w, h0);
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = 'high';
+    this.sheet.draw(x, sx(0), sy(0), z, w, h0, d);
+    x.setTransform(d, 0, 0, d, 0, 0);
+
+    // The ground that matters: bog and ditch, laid flat; then the hexes themselves, faint until they are wanted.
+    for (let h = 0; h < ROW.length; h++) {
+      const g = this.ground[h]!, px = sx(hexX(h)), py = sy(hexY(h));
+      if (g === HG.Marsh) {
+        const c4 = this.water();
+        x.fillStyle = c4[0]!; this.hexPath(px, py, 1.02); x.fill();
+        x.fillStyle = c4[1]!; this.hexPath(px, py + 0.03 * z, 0.84); x.fill();
+        if (!this.ford && !snow) { x.lineWidth = 1.7; for (let i = 0; i < 5; i++) { const a = px + (hashAt(h, i, 5) - 0.5) * 0.78 * z, y = py + (hashAt(h, i, 6) * 0.5 - 0.1) * z; x.strokeStyle = '#7f8c38'; x.beginPath(); x.moveTo(a, y); x.lineTo(a + 0.03 * z, y - 0.24 * z); x.stroke(); x.fillStyle = '#6b4526'; x.fillRect(a + 0.015 * z, y - 0.32 * z, 0.035 * z, 0.1 * z); } }
+      } else if (g === HG.Ditch) {
+        x.globalAlpha = 0.9;
+        x.fillStyle = '#2a1e14'; this.hexPath(px, py, 0.98); x.fill();
+        x.fillStyle = 'rgba(10,7,5,0.75)'; this.hexPath(px + 0.02 * z, py + 0.05 * z, 0.8); x.fill();
+        x.strokeStyle = 'rgba(190,150,96,0.5)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px - 0.48 * z, py - 0.24 * z); x.lineTo(px, py - 0.5 * z); x.lineTo(px + 0.48 * z, py - 0.24 * z); x.stroke();
+        x.globalAlpha = 1;
+      }
+    }
+    x.lineJoin = 'round';
+    x.strokeStyle = snow ? 'rgba(40,52,84,0.2)' : 'rgba(18,12,6,0.24)';
+    x.lineWidth = 1;
+    for (let h = 0; h < ROW.length; h++) { if (this.ground[h] === HG.Rock || this.ground[h] === HG.Wall) continue; this.hexPath(sx(hexX(h)), sy(hexY(h)), 0.96); x.stroke(); }
+    for (const t of this.land) {
+      const q = t.sprite(), px = sx(t.x), py = sy(t.y);
+      this.cast(q, px, py, t.flip, t.scale);
+      if (t.flat) this.put(q, px, py, t.flip, t.scale);
+    }
+    this.x = keep;
+    [this.ox, this.oy] = was;
+  }
+  private ground0 = document.createElement('canvas');
+  private floorKey = '';
+  private fresh = 0;
+  private settled = false;
+  /** What stands on the field and does not move, from the back of it to the front: `flat` is part of the floor. */
+  private land: Still[] = [];
+
   private draw(now: number): void {
     const x = this.x, d = this.dpr, z = this.z, W = this.view.w, H = this.view.h, c = this.clock, snow = this.biome === 1, look = this.biome === 1 ? 1 : this.biome === 2 ? 2 : 0;
     this.toys.begin(z);
@@ -471,35 +544,20 @@ export class FieldView {
     x.fillRect(0, 0, W, H);
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
-    this.sheet.draw(x, sx(0), sy(0), z, W, H, d);
-    x.setTransform(d, 0, 0, d, 0, 0);
-
-    // The ground that matters: bog and ditch, laid flat; then the hexes themselves, faint until they are wanted.
+    // What lies still under everything is one picture, painted again only when it changes (`floor`).
+    this.floor(ox, oy);
+    x.drawImage(this.ground0, Math.round((this.ox - ox) * d) / d - BLEED, Math.round((this.oy - oy) * d) / d - BLEED, W + 2 * BLEED, H + 2 * BLEED);
+    // (And the light on the water of a bog, which never does.)
     for (let h = 0; h < ROW.length; h++) {
-      const g = this.ground[h]!, px = sx(hexX(h)), py = sy(hexY(h));
-      if (g === HG.Marsh) {
-        // A bog, deep snow, or where the field is a river's ford, the river.
-        const c4 = this.ford ? (snow ? ['#5f86a8', '#8fb4cf', '#cfe6f4'] : ['#24506e', '#3a7899', '#7fb8cf']) : snow ? ['#9db4cc', '#cddcea', '#ffffff'] : look === 2 ? ['#4a3c1e', '#655428', '#8a7a3e'] : ['#2c3a20', '#42522a', '#66804a'];
-        x.fillStyle = c4[0]!; this.hexPath(px, py, 1.02); x.fill();
-        x.fillStyle = c4[1]!; this.hexPath(px, py + 0.03 * z, 0.84); x.fill();
-        x.strokeStyle = c4[2]!; x.lineWidth = 1.6; x.globalAlpha = 0.75;
-        for (let i = 0; i < 3; i++) { const u = STILL ? 0.5 : (Math.sin(now / 900 + h * 1.7 + i * 2.1) + 1) / 2, ax = px + (hashAt(h, i, 3) - 0.5) * 0.5 * z, ay = py + (i - 1) * 0.2 * z, l = (0.1 + u * 0.1) * z; x.beginPath(); x.moveTo(ax - l, ay); x.quadraticCurveTo(ax, ay - 0.045 * z, ax + l, ay); x.stroke(); }
-        x.globalAlpha = 1;
-        if (!this.ford && !snow) { x.lineWidth = 1.7; for (let i = 0; i < 5; i++) { const a = px + (hashAt(h, i, 5) - 0.5) * 0.78 * z, y = py + (hashAt(h, i, 6) * 0.5 - 0.1) * z; x.strokeStyle = '#7f8c38'; x.beginPath(); x.moveTo(a, y); x.lineTo(a + 0.03 * z, y - 0.24 * z); x.stroke(); x.fillStyle = '#6b4526'; x.fillRect(a + 0.015 * z, y - 0.32 * z, 0.035 * z, 0.1 * z); } }
-      } else if (g === HG.Ditch) {
-        x.globalAlpha = 0.9;
-        x.fillStyle = '#2a1e14'; this.hexPath(px, py, 0.98); x.fill();
-        x.fillStyle = 'rgba(10,7,5,0.75)'; this.hexPath(px + 0.02 * z, py + 0.05 * z, 0.8); x.fill();
-        x.strokeStyle = 'rgba(190,150,96,0.5)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px - 0.48 * z, py - 0.24 * z); x.lineTo(px, py - 0.5 * z); x.lineTo(px + 0.48 * z, py - 0.24 * z); x.stroke();
-        x.globalAlpha = 1;
-      }
+      if (this.ground[h] !== HG.Marsh) continue;
+      const px = sx(hexX(h)), py = sy(hexY(h));
+      x.strokeStyle = this.water()[2]!; x.lineWidth = 1.6; x.globalAlpha = 0.75;
+      for (let i = 0; i < 3; i++) { const u = STILL ? 0.5 : (Math.sin(now / 900 + h * 1.7 + i * 2.1) + 1) / 2, ax = px + (hashAt(h, i, 3) - 0.5) * 0.5 * z, ay = py + (i - 1) * 0.2 * z, l = (0.1 + u * 0.1) * z; x.beginPath(); x.moveTo(ax - l, ay); x.quadraticCurveTo(ax, ay - 0.045 * z, ax + l, ay); x.stroke(); }
+      x.globalAlpha = 1;
     }
     this.fx.under(x, c, sx, sy, z);
     const o = this.over, choosing = this.now >= 0;
     x.lineJoin = 'round';
-    x.strokeStyle = snow ? 'rgba(40,52,84,0.2)' : 'rgba(18,12,6,0.24)';
-    x.lineWidth = 1;
-    for (let h = 0; h < ROW.length; h++) { if (this.ground[h] === HG.Rock || this.ground[h] === HG.Wall) continue; this.hexPath(sx(hexX(h)), sy(hexY(h)), 0.96); x.stroke(); }
     const lay = (list: readonly number[], fill: string, edge: string, w = 1.5, k = 0.93) => { x.lineWidth = w; for (const h of list) { this.hexPath(sx(hexX(h)), sy(hexY(h)), k); x.fillStyle = fill; x.fill(); x.strokeStyle = edge; x.stroke(); } };
     const beat = 0.5 + 0.5 * Math.sin(now / 260);
     if (choosing) {
@@ -560,37 +618,47 @@ export class FieldView {
     this.oy = oy;
   }
 
-  /** Everything that stands on the field, from the back of it to the front. */
-  private standing(now: number): void {
-    const x = this.x, z = this.z, c = this.clock, sx = this.sx, sy = this.sy, look = this.biome === 1 ? 1 : this.biome === 2 ? 2 : 0, snow = look === 1;
-    const things: { y: number; draw: () => void }[] = [];
-    const stand = (y: number, s: () => Sprite, px: number, flip = 1, scale = 1) => things.push({ y, draw: () => { const q = s(); this.cast(q, px, sy(y), flip, scale); this.put(q, px, sy(y), flip, scale); } });
+  /** What stands on the field and never moves, from the back of it to the front. */
+  private lie(): Still[] {
+    const z = this.z, look = this.biome === 1 ? 1 : this.biome === 2 ? 2 : 0, snow = look === 1;
+    const things: Still[] = [];
+    const stand = (y: number, sprite: () => Sprite, x: number, flip = 1, scale = 1, flat = false) => things.push({ y, x, sprite, flip, scale, flat });
     for (const p of this.props) {
-      const px = sx(p.x), py = sy(p.y);
+      const px = this.sx(p.x), py = this.sy(p.y);
       if (px < -3 * z || px > this.view.w + 3 * z || py < -z || py > this.view.h + 4 * z) continue;
-      stand(p.y, () => this.toys.get(p.key, z, p.half, p.paint, INK, p.light), px, p.flip, p.scale);
+      // (Whatever stands beside a hero may stand before it; the rest is behind everybody.)
+      stand(p.y, () => this.toys.get(p.key, z, p.half, p.paint, INK, p.light), p.x, p.flip, p.scale, p.y < MY - 0.4 || p.x < MX - 2.4 || p.x > MX + 15.4);
     }
     const holds = this.wallsOf, town = holds >= 0 ? this.who[holds]! : null, level = this.level;
-    if (town) stand(MY - 0.35, () => this.thing(`cap${town.owner}${town.people}`, 2.3, 'cut', (p) => paintTown(p, bannerOf(town.owner), 0, town.people === 'dino' ? 1 : town.people === 'green' ? 2 : 0, 2)), sx(holds === 1 ? MX + 12.2 : MX + 0.8), 1, 1.25);
+    if (town) stand(MY - 0.35, () => this.thing(`cap${town.owner}${town.people}`, 2.3, 'cut', (p) => paintTown(p, bannerOf(town.owner), 0, town.people === 'dino' ? 1 : town.people === 'green' ? 2 : 0, 2)), holds === 1 ? MX + 12.2 : MX + 0.8, 1, 1.25, true);
     for (let h = 0; h < ROW.length; h++) {
       const g = this.ground[h]!, hx = hexX(h), hy = hexY(h), v = h % 4;
-      if (g === HG.Rock) { stand(hy + 0.12, () => this.thing(`rock${v}${look}`, 1.2, 'top', (p) => paintRock(p, (v * 3) % 4 === 2 ? 0 : (v * 3) % 4, look)), sx(hx), h % 2 ? 1 : -1, 1.95); } else if (g === HG.Woods) {
+      if (g === HG.Rock) { stand(hy + 0.12, () => this.thing(`rock${v}${look}`, 1.2, 'top', (p) => paintRock(p, (v * 3) % 4 === 2 ? 0 : (v * 3) % 4, look)), hx, h % 2 ? 1 : -1, 1.95); } else if (g === HG.Woods) {
         // Two trees at the back of the hex and scrub at the front of it, so that whoever stands in the wood is seen.
-        stand(hy + 0.34, () => this.thing(`scrub${look}`, 0.7, 'top', (p) => paintBrush(p, 0, look)), sx(hx + (h % 2 ? 0.24 : -0.22)), 1, 0.7);
+        stand(hy + 0.34, () => this.thing(`scrub${look}`, 0.7, 'top', (p) => paintBrush(p, 0, look)), hx + (h % 2 ? 0.24 : -0.22), 1, 0.7);
         for (const [dx, dy, i, k] of [[-0.24, -0.3, 0, 0.66], [0.24, -0.25, 1, 0.58]] as const) {
           const w = (h + i) % 4;
-          if (snow) stand(hy + dy, () => this.toys.get(`fir${w}s`, z, 1.7, (p) => paintFir(p, w, true), INK, 'top'), sx(hx + dx), 1, k);
-          else stand(hy + dy, () => this.toys.get(`tree${w}${look === 2 ? 'a' : ''}`, z, 1.5, (p) => paintTree(p, w, look === 2), INK, 'top'), sx(hx + dx), i % 2 ? 1 : -1, k * 0.92);
+          if (snow) stand(hy + dy, () => this.toys.get(`fir${w}s`, z, 1.7, (p) => paintFir(p, w, true), INK, 'top'), hx + dx, 1, k);
+          else stand(hy + dy, () => this.toys.get(`tree${w}${look === 2 ? 'a' : ''}`, z, 1.5, (p) => paintTree(p, w, look === 2), INK, 'top'), hx + dx, i % 2 ? 1 : -1, k * 0.92);
         }
-      } else if (g === HG.Rise) stand(hy - 0.3, () => this.thing(`rise${v}${look}`, 0.8, 'top', (p) => { p.x.translate(0, 0.3); paintRise(p, look, v); }), sx(hx));
+      } else if (g === HG.Rise) stand(hy - 0.3, () => this.thing(`rise${v}${look}`, 0.8, 'top', (p) => { p.x.translate(0, 0.3); paintRise(p, look, v); }), hx, 1, 1, true);
       else if (g === HG.Wall || g === HG.Gate) {
-        const worn = Math.max(0, level + 1 - this.wall[h]!), w = Math.min(2, worn);
-        if (g === HG.Wall) stand(hy + 0.16, () => this.thing(`wall${level}${w}${v}`, 1.5, 'cut', (p) => paintWallPiece(p, level, w, v)), sx(hx));
-        else stand(hy + 0.16, () => this.thing(`gate${level}${w}${town?.owner}`, 1.6, 'cut', (p) => paintGate(p, level, w, bannerOf(town?.owner ?? -1))), sx(hx));
-      } else if (this.was[h]! > 0) stand(hy - 0.32, () => this.thing(`rubble${level}${v}`, 0.8, 'cut', (p) => { p.x.translate(0, 0.32); paintRubble(p, level, v); }), sx(hx));
-      if (this.thorns[h]! > 0) stand(hy + 0.2, () => this.thing(`thorn${v}`, 1.1, 'top', (p) => paintThorns(p, v)), sx(hx));
+        // (How worn it is is read as it is drawn: a blow does not lay the whole field again.)
+        const worn = () => Math.min(2, Math.max(0, level + 1 - this.wall[h]!));
+        if (g === HG.Wall) stand(hy + 0.16, () => { const w = worn(); return this.thing(`wall${level}${w}${v}`, 1.5, 'cut', (p) => paintWallPiece(p, level, w, v)); }, hx);
+        else stand(hy + 0.16, () => { const w = worn(); return this.thing(`gate${level}${w}${town?.owner}`, 1.6, 'cut', (p) => paintGate(p, level, w, bannerOf(town?.owner ?? -1))); }, hx);
+      } else if (this.was[h]! > 0) stand(hy - 0.32, () => this.thing(`rubble${level}${v}`, 0.8, 'cut', (p) => { p.x.translate(0, 0.32); paintRubble(p, level, v); }), hx, 1, 1, true);
+      if (this.thorns[h]! > 0) stand(hy + 0.2, () => this.thing(`thorn${v}`, 1.1, 'top', (p) => paintThorns(p, v)), hx);
     }
-    for (const h of this.towers) stand(hexY(h) + 0.1, () => this.thing(`tower${town?.owner}`, 2.5, 'cut', (p) => paintTower(p, bannerOf(town?.owner ?? -1))), sx(hexX(h) + (holds === 1 ? 0.42 : -0.42)), 1, 0.92);
+    for (const h of this.towers) stand(hexY(h) + 0.1, () => this.thing(`tower${town?.owner}`, 2.5, 'cut', (p) => paintTower(p, bannerOf(town?.owner ?? -1))), hexX(h) + (holds === 1 ? 0.42 : -0.42), 1, 0.92);
+    return things.sort((a, b) => a.y - b.y);
+  }
+
+  /** Everything that stands on the field, from the back of it to the front. (Its shadow is on the floor already, if it never moves.) */
+  private standing(now: number): void {
+    const x = this.x, z = this.z, c = this.clock, sx = this.sx, sy = this.sy;
+    const things: { y: number; draw: () => void }[] = [];
+    for (const t of this.land) if (!t.flat) things.push({ y: t.y, draw: () => this.put(t.sprite(), sx(t.x), sy(t.y), t.flip, t.scale) });
     // Each side's hero, at the edge of the field.
     const st: Stage = { x, toys: this.toys, z, now, fired: new Map(), pen: this.pen };
     for (const side of [0, 1]) {

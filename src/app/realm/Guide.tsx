@@ -1,6 +1,6 @@
 // How to play, as a book: a list of chapters down the side, each with its picture, and one of them open at a
 // time. Nobody reads a wall; somebody who wants to know about roads reads about roads.
-import { K, def, type Faction } from '../../kinds';
+import { K, betterOf, def, type Faction } from '../../kinds';
 import { useState } from 'preact/hooks';
 import { TRICKS, hexDef } from '../../hex/data';
 import { PLAYABLE, people } from '../../realm/data';
@@ -29,6 +29,10 @@ const CHAPTERS: readonly Chapter[] = [
     'The hall wants its tavern, then its market, then the third level of walls, and its fourth level may stand in only one of your towns. A storehouse brings timber and iron.',
     'Three times a town takes one of two and can never have the other: some of your fallen getting up after a fight near home, or heroes hired at level 3; more of its first three creatures every week, or a fifth more gold from its hall; riders, or bows, that cost less there and hit harder everywhere.',
     'The third level of walls keeps a watch of its own, which comes into the garrison as a week begins. A town you take may have been built the other way.'] },
+  { icon: 'dummy', name: 'Better creatures', text: [
+    'Each of a town’s six dwellings has a second level. From then on it raises a better form of its creature: about a quarter stronger, a third dearer, and able to do one thing the plain one cannot. Men-at-arms strike back at everyone; Longbowmen shoot as hard at any distance; a Tyrant King’s blow falls on all about it.',
+    'The ones you already lead can be made over, in a town that raises the better form, for the difference in price: look under Recruit, or tap the dwelling. Whatever hones or favours a creature does the same for its better form.',
+    'The first three dwellings want the hall’s second level, the next two the Smithy’s, and the greatest creature’s a second circle of magic.'] },
   { icon: 'gold', name: 'Gold, timber, iron and crystal', text: [
     'Your town pays gold every morning, and a mine pays whoever’s flag flies on it.',
     'A town’s first buildings are made of timber, from a sawmill; arms and engines want iron, from an iron mine; the best buildings and creatures want crystal, from a crystal mine or a cleared bridge. You begin with a little timber and iron, and a sawmill stands near your town with nobody over it.',
@@ -86,7 +90,7 @@ const CHAPTERS: readonly Chapter[] = [
 
 export function Guide() {
   const [at, setAt] = useState(0), c = CHAPTERS[at]!;
-  const kinds = c.kinds ?? (c.folk && PLAYABLE.includes(c.folk) ? people(c.folk).creatures.map((q) => q.kind as number) : []);
+  const kinds = c.kinds ?? (c.folk && PLAYABLE.includes(c.folk) ? people(c.folk).creatures.flatMap((q) => [q.kind as number, betterOf(q.kind) as number]) : []);
   return (
     <div class="guide">
       <div class="g-list" role="group" aria-label="Chapters">

@@ -5,11 +5,11 @@ import { play } from '../hex/captain';
 import { HEX, hexDef } from '../hex/data';
 import { begin } from '../hex/field';
 import { worth, type Kind } from '../kinds';
-import { DWELLINGS, PLAYABLE, people } from './data';
+import { DWELLINGS, PLAYABLE, bettered, people } from './data';
 
 /** What one costs whoever raises it, crystal and iron counted at a little under what a Market asks; or what it hires for; or what it is worth. */
 export function priceOf(kind: number): number {
-  for (const f of PLAYABLE) for (const c of people(f).creatures) if (c.kind === kind) return c.gold + c.crystal * 200 + (c.iron ?? 0) * 120;
+  for (const f of PLAYABLE) for (const q of people(f).creatures) for (const c of [q, bettered(q)]) if (c.kind === kind) return c.gold + c.crystal * 200 + (c.iron ?? 0) * 120;
   return DWELLINGS.find((d) => d.kind === kind)?.gold ?? worth(kind);
 }
 

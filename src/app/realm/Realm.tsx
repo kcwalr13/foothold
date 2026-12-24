@@ -4,7 +4,7 @@ import { SKILLS } from '../../realm/skills';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, classOf, heroCard, isMine, people } from '../../realm/data';
 import { bandsMark, buildBlock, crossroadsOf, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
-import { income, manaOf, mpOf, townsOf } from '../../realm/state';
+import { creatureIn, income, manaOf, mpOf, townsOf } from '../../realm/state';
 import { ST, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
 import { sfx } from '../sound';
 import { bannerOf } from './art';
@@ -178,7 +178,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
   const band = m.phase.value === 'morning' && m.g.map.regions.length > 0 ? bandLine(m.g, s, m.me) : '';
   // A town that is nobody's: whose creatures it raises, and (in sight) who holds it.
   const hold = s.kind === ST.Town && s.owner < 0 ? m.g.towns.find((q) => q.site === s.id) : undefined;
-  const raises = hold ? people(hold.people).creatures.filter((_, slot) => people(hold.people).buildings.some((b, i) => b.dwelling === slot && (hold.built[i] ?? 0) > 0)).map((c) => def(c.kind).plural) : [];
+  const raises = hold ? people(hold.people).creatures.filter((_, slot) => people(hold.people).buildings.some((b, i) => b.dwelling === slot && (hold.built[i] ?? 0) > 0)).map((c) => def(creatureIn(hold, people(hold.people).creatures.indexOf(c))?.kind ?? c.kind).plural) : [];
   const inSight = m.g.sides[m.me]!.vis[s.y * m.g.map.w + s.x] === 1;
   return (
     <div class="r-card r-site" role="status">

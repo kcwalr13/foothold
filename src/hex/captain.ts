@@ -137,7 +137,8 @@ export function choices(b: Battle, s: Band): Pick[] {
         for (const q of b.bands) if (q.n > 0 && q !== t && beside(q.at, t.at)) { const k = gain(q, blow(b, s, q, 'shell', t.at)); v += q.side === side ? -k : k >> 1; }
       }
       if (d.tricks.includes('burst')) for (const h of BESIDE[t.at]!) { const q = bandAt(b, h); if (q && q !== s) { const k = gain(q, blow(b, s, q, 'burst', f)); v += q.side === side ? -k : k; } }
-      if (d.tricks.includes('scald')) for (const h of BESIDE[t.at]!) { const q = bandAt(b, h); if (q && q.side !== side) v += gain(q, blow(b, s, q, 'scald', f)); }
+      if (d.tricks.includes('scald') || d.tricks.includes('grenade')) for (const h of BESIDE[t.at]!) { const q = bandAt(b, h); if (q && q.side !== side) v += gain(q, blow(b, s, q, 'scald', f)); }
+      if (d.tricks.includes('venom')) v += gain(t, blow(b, s, t, 'shot', f) >> 2);
       if (hexDef(t.kind).tricks.includes('answer') && !t.back && mayShoot(b, t)) v -= gain(s, blow(b, t, s, 'shot'));
       if (f !== s.at || from.length > 1) { let near = 0; for (const q of foes) if (distance(q.at, f) <= paceOf(q) + 1) near += gain(s, threat(b, q, s)); v -= risk(f) + (near >> 2); }
       out.push({ c: f === s.at ? { t: 'shoot', at: t.at } : { t: 'shoot', at: t.at, to: f }, v: v + 1 });
@@ -156,7 +157,7 @@ export function choices(b: Battle, s: Band): Pick[] {
     if (d.tricks.includes('trample') && moved > 1) for (const p of pathTo(r, s.at, h).slice(1, -1)) { const q = bandAt(b, p); if (q && q.side !== side) v += gain(q, blow(b, s, q, 'trample', p)); }
     if (d.tricks.includes('web')) v += t.done ? 0 : gain(s, threat(b, t, s)) >> 1;
     if (d.tricks.includes('venom')) v += gain(t, dealt >> 2);
-    if ((!kills || braced) && !t.back && t.daze === 0 && !d.tricks.includes('terror')) {
+    if ((!kills || braced) && !t.back && t.daze === 0 && !d.tricks.includes('terror') && !d.tricks.includes('swift')) {
       // (What strikes back is whoever is left of it; pikes strike first, all of them.)
       const left = braced ? 100 : Math.trunc(((pool(t) - Math.min(pool(t), dealt)) * 100) / pool(t));
       v -= Math.trunc((gain(s, blow(b, t, s, 'back')) * left) / 100);

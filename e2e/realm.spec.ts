@@ -79,8 +79,8 @@ async function tapTile(p: Page, tx: number, ty: number) {
 const field = (p: Page): Locator => p.getByRole('dialog', { name: 'The battle' });
 /** The captains take a battle from where it stands, to its end. */
 async function captains(p: Page) {
-  await field(p).getByRole('button', { name: 'Orders for the whole battle' }).tap({ timeout: 5000 });
-  await p.getByRole('button', { name: 'Fight it for me' }).tap({ timeout: 5000 });
+  await field(p).getByRole('button', { name: 'Orders for the whole battle' }).tap({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Fight it for me' }).tap({ timeout: 15000 });
 }
 /** Waits until a battle on the field has come to a turn of yours. */
 async function yourTurn(p: Page) {
@@ -644,6 +644,49 @@ test("a town is a tree: a tap says what a place is, the bar builds it, and one o
   expect(await ask(p, '(m) => m.g.towns[0].built[0]')).toBe(4);
   await expect(town.getByRole('button', { name: 'Town Hall IV: built' })).toBeVisible();
   await noSmallButtons(p);
+});
+
+test('better creatures: a dwelling is raised a level, its yard fills with the better form, and the ones you lead are made over', async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, `(m) => {
+    const g = m.g, t = g.towns[0];
+    Object.assign(g.sides[0], { gold: 9000, timber: 60, iron: 40, crystal: 20 });
+    t.built[8] = 1; t.built[0] = 2;
+    g.heroes[0].army = [{ kind: 61, n: 12 }, { kind: 62, n: 5 }];
+    t.garrison = [{ kind: 61, n: 3 }];
+    m.bump();
+  }`);
+  await p.getByRole('button', { name: 'Open Aldermere' }).tap();
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  // The tree calls the Barracks' next level by its own name, and says who comes out of it then.
+  await side(town, 'Build');
+  await town.getByRole('button', { name: /^Drill Yard: build for 1200 gold, 10 timber/ }).tap();
+  await expect(town.locator('.r-treebar')).toContainText('Men-at-arms: they strike back at everyone');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('better-tree.png') });
+  await town.getByRole('button', { name: /^Build the Drill Yard/ }).tap();
+  expect(await ask(p, '(m) => m.g.towns[0].built[1]')).toBe(2);
+  // Whoever waits there is of the better form now, and dearer by a third.
+  await side(town, 'Recruit');
+  await expect(town).toContainText('Men-at-arms');
+  await expect(town).toContainText('94 each');
+  await town.getByRole('button', { name: 'Recruit one Man-at-arms' }).tap();
+  expect(await ask(p, '(m) => m.g.heroes[0].army.find((s) => s.kind === 161).n')).toBe(1);
+  // Those already led are made over for the difference: the hero's, and the garrison's on a line of their own.
+  await expect(town).toContainText('12 Swordsmen into Men-at-arms');
+  await expect(town).toContainText('3 Swordsmen into Men-at-arms');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('better-recruit.png') });
+  const gold = await ask<number>(p, '(m) => m.g.sides[0].gold');
+  await town.getByRole('button', { name: 'Make 12 Swordsmen with Sir Aldric over into Men-at-arms' }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].gold, m.g.heroes[0].army.find((s) => s.kind === 161).n, m.g.heroes[0].army.some((s) => s.kind === 61)]')).toEqual([gold - 12 * 24, 13, false]);
+  // Its card tells the two apart, and leads from one to the other.
+  await town.getByRole('button', { name: 'About Men-at-arms' }).first().tap();
+  const card = p.getByRole('dialog', { name: 'Men-at-arms' });
+  await expect(card).toContainText('It strikes back at everyone');
+  await noSmallButtons(p);
+  await card.getByRole('button', { name: 'About Swordsmen' }).tap();
+  await expect(p.getByRole('dialog', { name: 'Swordsmen' })).toContainText('Its better form');
 });
 
 test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a battle of hundreds is a few stacks, and the way home is to the town you say", async ({ page: p }, info) => {

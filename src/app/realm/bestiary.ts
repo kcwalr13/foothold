@@ -12,6 +12,8 @@ export interface Lizard {
   belly: string;
   team: Banner;
   pose?: number;
+  /** Another hide than its kind's own, with its shade and its dark: a better form of it (`better.ts`). */
+  coat?: readonly [string, string, string];
   /** Saddled for a rider: a cloth in its side's colours where feathers would be. */
   saddle?: boolean;
 }
@@ -129,7 +131,7 @@ function pillar(p: Pen, x: number, dx: number, top: number, w: number, c: string
 
 /** A hornback: four square legs under a plated back, a bone frill, a horn at the brow and one on the nose. */
 export function hornback(p: Pen, o: Lizard): void {
-  const pose = o.pose ?? 0, sw = pose === 1 ? 0.08 : pose === 2 ? -0.06 : 0, H = '#b08a52', D = '#745430', DD = '#4e371f';
+  const pose = o.pose ?? 0, sw = pose === 1 ? 0.08 : pose === 2 ? -0.06 : 0, [H, D, DD] = o.coat ?? ['#b08a52', '#745430', '#4e371f'];
   pillar(p, -0.32, -sw, -0.36, 0.17, tone(D, 0.85));
   pillar(p, 0.3, sw, -0.36, 0.17, tone(D, 0.85));
   p.s(D, [-0.5, -0.62, -0.84, -0.5, -1.1, -0.24, -1.12, -0.18, -0.82, -0.28, -0.5, -0.3]);
@@ -175,7 +177,7 @@ export function hornback(p: Pen, o: Lizard): void {
 
 /** A skywing on the wing: a long beak, a crest, wings of skin in its side's colours. */
 export function skywing(p: Pen, o: Lizard): void {
-  const pose = o.pose ?? 0, f = pose === 1 ? 0.3 : pose === 2 ? -0.12 : 0, H = '#c39a68', D = '#835d34', DD = '#573b1f';
+  const pose = o.pose ?? 0, f = pose === 1 ? 0.3 : pose === 2 ? -0.12 : 0, [H, D, DD] = o.coat ?? ['#c39a68', '#835d34', '#573b1f'];
   const wing = (far: boolean) => {
     const x0 = far ? 0.24 : 0.1, m = far ? tone(o.team.main, 0.5) : o.team.main, b = far ? tone(D, 0.7) : D, ex = far ? 0.2 : 0;
     const w: [number, number] = [x0 - 0.02 + ex, -1.36 + f], tip: [number, number] = [x0 - 1.1 + ex, -1.36 + f * 1.8];
@@ -213,7 +215,7 @@ export function skywing(p: Pen, o: Lizard): void {
 
 /** A thunderer: a hill of a beast on four pillars, a neck like a tree, a howdah's blanket with the sun on it. */
 export function thunderer(p: Pen, o: Lizard): void {
-  const pose = o.pose ?? 0, sw = pose === 1 ? 0.09 : pose === 2 ? -0.07 : 0, H = '#8ba39c', D = '#566b67', DD = '#3a4b49';
+  const pose = o.pose ?? 0, sw = pose === 1 ? 0.09 : pose === 2 ? -0.07 : 0, [H, D, DD] = o.coat ?? ['#8ba39c', '#566b67', '#3a4b49'];
   p.s(D, [-0.56, -1.0, -1.2, -0.82, -1.78, -0.46, -2.06, -0.5, -1.8, -0.32, -1.2, -0.42, -0.56, -0.5]);
   p.s(H, [-0.56, -0.96, -1.18, -0.79, -1.72, -0.45, -1.92, -0.45, -1.2, -0.58, -0.56, -0.7]);
   pillar(p, -0.44, -sw, -0.6, 0.27, tone(D, 0.85));
@@ -248,7 +250,7 @@ export function thunderer(p: Pen, o: Lizard): void {
 
 /** A tyrant: two great legs, a head that is mostly jaw, and its side's war paint down its back. */
 export function tyrant(p: Pen, o: Lizard): void {
-  const pose = o.pose ?? 0, sw = pose === 1 ? 0.15 : pose === 2 ? -0.12 : 0, H = '#6d8a44', D = '#40582a', DD = '#273a1a', L = '#93ad62';
+  const pose = o.pose ?? 0, sw = pose === 1 ? 0.15 : pose === 2 ? -0.12 : 0, [H, D, DD] = o.coat ?? ['#6d8a44', '#40582a', '#273a1a'], L = tone(H, 1.35);
   const leg = (x: number, dx: number, c: string) => {
     p.s(c, [x - 0.26, -1.0, x + 0.18, -1.04, x + 0.28, -0.68, x + 0.14 + dx * 0.4, -0.42, x - 0.12 + dx * 0.2, -0.46, x - 0.28, -0.7]);
     p.l(c, 0.17, [x + 0.08 + dx * 0.4, -0.5, x - 0.1 + dx * 0.8, -0.3]);
@@ -289,12 +291,12 @@ export function tyrant(p: Pen, o: Lizard): void {
 
 // ---------------------------------------------------------------- the Dwarves' engines
 
-const IRON = '#87909a', IRON_D = '#474f59';
+export const IRON = '#87909a', IRON_D = '#474f59';
 export const BRASS = '#cf9f3e';
-const BRASS_D = '#85601c', EMBER = '#ff8a2a', EMBER_L = '#ffe08a';
+export const BRASS_D = '#85601c', EMBER = '#ff8a2a', EMBER_L = '#ffe08a';
 
 /** A wheel seen from the side: an iron tyre with studs, wooden spokes that turn with the stride, a brass hub. */
-function wheel(p: Pen, x: number, y: number, r: number, pose: number): void {
+export function wheel(p: Pen, x: number, y: number, r: number, pose: number): void {
   const a = pose === 1 ? 0.45 : pose === 2 ? 0.9 : 0.1;
   p.o(IRON_D, x, y, r);
   p.o('#20160f', x, y, r * 0.8);
@@ -309,7 +311,7 @@ function wheel(p: Pen, x: number, y: number, r: number, pose: number): void {
   p.o('#ffd97a', x - r * 0.03, y - r * 0.03, r * 0.15);
 }
 
-const rivets = (p: Pen, pts: readonly (readonly [number, number])[], r = 0.016) => { for (const [x, y] of pts) p.o('#c9d0d8', x, y, r); };
+export const rivets = (p: Pen, pts: readonly (readonly [number, number])[], r = 0.016) => { for (const [x, y] of pts) p.o('#c9d0d8', x, y, r); };
 
 /** A steam wagon: an iron ram of a thing on four wheels, a boiler and a chimney behind, a gun out in front. */
 export function steamWagon(p: Pen, team: Banner, pose: number): void {
@@ -360,7 +362,7 @@ export function boarRider(p: Pen, team: Banner, pose: number): void {
 }
 
 /** The banner every engine carries: a pole and a swallow-tailed flag. */
-function pennon(p: Pen, team: Banner, x: number, y0: number, y1: number): void {
+export function pennon(p: Pen, team: Banner, x: number, y0: number, y1: number): void {
   p.l(LEATHER_D, 0.026, [x, y0, x, y1]);
   p.o(GOLD, x, y1 - 0.01, 0.022);
   p.p(team.main, [x, y1 + 0.02, x - 0.26, y1 + 0.05, x - 0.18, y1 + 0.11, x - 0.27, y1 + 0.18, x, y1 + 0.18]);
@@ -368,7 +370,7 @@ function pennon(p: Pen, team: Banner, x: number, y0: number, y1: number): void {
 }
 
 /** A timber bed on wheels: beams with iron straps. */
-function bed(p: Pen, w: number, y: number): void {
+export function bed(p: Pen, w: number, y: number): void {
   p.b(WOOD_D, 0, y, w, 0.14, 0.02);
   p.b(WOOD, 0, y - 0.022, w - 0.04, 0.07, 0.015);
   p.l(WOOD_D, 0.01, [-w * 0.4, y - 0.02, w * 0.38, y - 0.024]);

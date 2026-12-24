@@ -5,9 +5,9 @@ import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, 
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, creatureIn, give, growthIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
+  addHero, arms, copyArmy, creatureIn, give, growthIn, makeoverIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
 } from './state';
-import { RES, ST, type DayEvent, type DayLog, type FightAsk, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack, type Town } from './types';
+import { RES, ST, type Purse, type DayEvent, type DayLog, type FightAsk, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack, type Town } from './types';
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
@@ -266,6 +266,22 @@ export function order(g: Realm, o: Order): string {
       const n = take(src, o.kind as never, o.n);
       if (n === 0) return 'None to move';
       give(to, o.kind as never, n);
+      return '';
+    }
+    case 'makeover': {
+      const t = townOfMine(o.town);
+      if (!t || !whole(o.kind) || !whole(o.n) || o.n <= 0) return 'No such town';
+      const how = makeoverIn(t, o.kind);
+      if (!how) return 'Nothing better is raised here';
+      const h = o.hero !== undefined && o.hero >= 0 ? inTown(t, o.hero) : undefined;
+      if (o.hero !== undefined && o.hero >= 0 && !h) return 'No hero in town';
+      const army = h ? h.army : t.garrison, n = Math.min(o.n, army.find((s) => s.kind === o.kind)?.n ?? 0);
+      if (n <= 0) return 'None to make over';
+      const bill: Purse = { gold: how.cost.gold * n, timber: how.cost.timber * n, iron: how.cost.iron * n, crystal: how.cost.crystal * n }, lack = short(side, bill);
+      if (lack) return `Not enough ${lack}`;
+      pay(side, bill);
+      take(army, o.kind as never, n);
+      give(army, how.to, n);
       return '';
     }
     case 'hire': {

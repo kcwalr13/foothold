@@ -3,6 +3,7 @@
 // A picture is painted in flat colours, in tiles, standing on the point (0, 0) with up as minus y, and the toy
 // box (../toys.ts) finishes it the way an illustrator would: a little light from the top left and an ink line
 // all the way round. Creatures face right; the screen flips them to face left.
+import { paintBetter } from './better';
 import { K } from '../../kinds';
 import type { Pen } from '../toys';
 import { BRASS, boarRider, boltThrower, catapult, colossus, golem, gyrocopter, harpy, hornback, lich, mortar, raptor, skeleton, skywing, spider, spitter, steamWagon, thunderer, tyrant, wraith } from './bestiary';
@@ -17,6 +18,7 @@ const BELLY = '#ece0ac';
 
 /** Paints a creature of a side, standing on its feet, facing right. `pose` 1 and 2 are the halves of a stride. */
 export function paintCreature(p: Pen, kind: number, team: Banner, pose = 0): void {
+  if (kind > 100) { paintBetter(p, kind, team, pose); return; }
   switch (kind) {
     case K.Swordsman:
       person(p, { tunic: team.main, tunicD: team.dark, hat: 'helm', weapon: 'sword', shield: team, pose });
@@ -218,6 +220,12 @@ const REACH: ReadonlyMap<number, readonly [number, number, number, number]> = ne
   [K.Lancer, [-0.19, 0.71, -0.78, 0.01]], [K.Tank, [-0.69, 0.98, -1.23, 0.01]], [K.Mortar, [-0.67, 0.44, -1.02, 0.01]],
   [K.Jugger, [-0.79, 1.42, -2.02, 0.01]], [K.Captain, [-0.74, 1.07, -1.63, 0.01]], [K.Runner, [-0.55, 0.81, -1.21, 0.01]],
   [K.Flak, [-0.67, 0.79, -1.08, 0.01]], [K.Gunship, [-0.98, 0.73, -1.42, -0.18]],
+  [K.ManAtArms, [-0.37, 0.39, -1.15, 0.02]], [K.Longbowman, [-0.37, 0.5, -0.97, 0.02]], [K.Halberdier, [-0.23, 0.56, -1.31, 0.03]],
+  [K.Paladin, [-0.56, 0.9, -1.66, 0.02]], [K.Trebuchet, [-1.02, 0.66, -1.84, 0.03]], [K.ElderDragon, [-2.08, 1.73, -2.18, -0.21]],
+  [K.Razorclaw, [-0.81, 0.82, -1.1, 0.02]], [K.Venomspitter, [-0.79, 0.65, -1.5, 0.02]], [K.Ironback, [-1.19, 1.31, -1.21, 0.02]],
+  [K.Stormwing, [-1.11, 1.35, -1.61, -0.5]], [K.Earthshaker, [-2.29, 1.63, -2.32, 0.02]], [K.TyrantKing, [-1.97, 1.74, -2.32, 0.02]],
+  [K.Ironbreaker, [-0.32, 0.58, -1.03, 0.02]], [K.Grenadier, [-0.21, 0.53, -0.85, 0.02]], [K.Marksman, [-0.32, 0.77, -0.85, 0.02]],
+  [K.Ironclad, [-0.77, 1.15, -1.35, 0.02]], [K.Bombard, [-0.81, 0.58, -1.29, 0.02]], [K.RuneColossus, [-0.87, 1.53, -2.19, 0.02]],
 ] as [number, [number, number, number, number]][]);
 const reachOf = (kind: number) => REACH.get(kind) ?? [-0.5, 0.5, -0.95, 0.02];
 

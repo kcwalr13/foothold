@@ -1,8 +1,8 @@
 // A creature, looked at: a picture as large as the card allows, what it is made of, and who it is a match for.
 // Whom it beats and whom it falls to is not anybody's opinion: it is read from battles the game fought with it
 // (./lore.ts, made by lab/_lore.ts), gold for gold, and only of those that this realm has in it.
-import { K, def } from '../../kinds';
-import { DWELLINGS, PEOPLES, PLAYABLE, people } from '../../realm/data';
+import { K, betterOf, def, plainOf } from '../../kinds';
+import { DWELLINGS, PEOPLES, PLAYABLE, levelSays, people } from '../../realm/data';
 import { TRICKS, hexDef } from '../../hex/data';
 import { ST } from '../../realm/types';
 import { creatureIcon, creatureLarge } from './bits';
@@ -27,15 +27,15 @@ const WILD_SAYS: Readonly<Record<number, string>> = {
 /** What is said of a creature: by the place that raises it, by the dwelling that hires it out, or by whoever met it in the wild. */
 export function saysOf(kind: number): string {
   for (const f of PLAYABLE) {
-    const P = PEOPLES[f]!, slot = P.creatures.findIndex((c) => c.kind === kind);
-    if (slot >= 0) { const s = P.buildings.find((B) => B.dwelling === slot)!.says.replace(/^[^:]*: /, ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+    const P = PEOPLES[f]!, slot = P.creatures.findIndex((c) => c.kind === plainOf(kind));
+    if (slot >= 0) { const s = levelSays(P.buildings.find((B) => B.dwelling === slot)!, plainOf(kind) === kind ? 1 : 2).replace(/^[^:]*: /, ''); return s.charAt(0).toUpperCase() + s.slice(1); }
   }
   return DWELLINGS.find((d) => d.kind === kind)?.says ?? WILD_SAYS[kind] ?? '';
 }
 
 /** Whose it is, in a word or two. */
 function folkOf(kind: number): string {
-  for (const f of PLAYABLE) if (PEOPLES[f]!.creatures.some((c) => c.kind === kind)) return people(f).name.replace(/^the /, 'Of the ');
+  for (const f of PLAYABLE) if (PEOPLES[f]!.creatures.some((c) => c.kind === plainOf(kind))) return people(f).name.replace(/^the /, 'Of the ');
   return WILD_SAYS[kind] || kind === K.Wolf || kind === K.Ogre || kind === K.Harpy ? 'A wild thing' : 'For hire';
 }
 
@@ -47,12 +47,13 @@ export function CreatureCard({ m, kind }: { m: RealmGame; kind: number; rev: num
   const marks: string[] = [];
   if (d.shoots) marks.push('Shoots');
   if (d.fly) marks.push('Flies');
-  if (d.great) marks.push(kind === K.Knight || kind === K.Runner ? 'Mounted: pikes are its bane' : 'A great beast: pikes are its bane');
+  if (d.great) marks.push(kind === K.Knight || kind === K.Paladin || kind === K.Runner ? 'Mounted: pikes are its bane' : 'A great beast: pikes are its bane');
   if (d.breaks) marks.push('Breaks walls');
   // Of whoever may be met in this realm: the two peoples, what is for hire here, and the wild.
   const met = new Set<number>([...g.sides.flatMap((s) => people(s.people).creatures.map((c) => c.kind as number)), ...g.towns.flatMap((t) => people(t.people).creatures.map((c) => c.kind as number)), ...g.sites.filter((s) => s.kind === ST.Dwelling).map((s) => DWELLINGS[s.tier % DWELLINGS.length]!.kind as number), K.Goblin, K.Wolf, K.Brigand, K.Ogre, ...(g.map.regions.length > 0 ? Object.keys(WILD_SAYS).map(Number) : [])]);
   const lore = LORE[kind], some = (a: readonly number[] = []) => a.filter((k) => met.has(k)).slice(0, 6);
-  const beats = some(lore?.best), falls = some(lore?.worst), owner = [...g.sides].some((s) => people(s.people).creatures.some((c) => c.kind === kind)) ? m.me : -1;
+  const beats = some(lore?.best), falls = some(lore?.worst), owner = [...g.sides].some((s) => people(s.people).creatures.some((c) => c.kind === plainOf(kind))) ? m.me : -1;
+  const other = betterOf(kind) ?? (plainOf(kind) !== kind ? plainOf(kind) : undefined);
   const row = (label: string, a: readonly number[], cls: string) => a.length > 0 && (
     <div class={`cc-vs ${cls}`}>
       <span class="r-lbl">{label}</span>
@@ -74,6 +75,11 @@ export function CreatureCard({ m, kind }: { m: RealmGame; kind: number; rev: num
             <span><i>Pace</i><em class="pace"><u style={{ width: `${d.pace * 10}%` }} /></em><b>{d.pace} hexes</b></span>
           </div>
           {marks.length > 0 && <span class="cc-marks">{marks.map((s) => <i key={s}>{s}</i>)}</span>}
+          {other !== undefined && (
+            <button class="cc-form" aria-label={`About ${def(other).plural}`} onClick={() => { m.creature.value = other; }}>
+              <img src={creatureIcon(other, owner)} alt="" /><span><small>{other > kind ? 'Its better form' : 'Made over from'}</small><b>{def(other).plural}</b></span>
+            </button>
+          )}
           {row('Best against', beats, 'good')}
           {row('Worst against', falls, 'bad')}
         </div>

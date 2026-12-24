@@ -271,6 +271,11 @@ export type Order =
    * `hero` says which, when more than one of yours is in town (the first of them otherwise).
    */
   | { t: 'shift'; p: number; town: number; kind: number; n: number; to: number; hero?: number }
+  /**
+   * Make `n` of a kind over into its better form, in a town whose dwelling raises that form, for the difference in
+   * price: those a hero standing there leads (`hero`), or the garrison's.
+   */
+  | { t: 'makeover'; p: number; town: number; kind: number; n: number; hero?: number }
   /** Hire a hero at a town with a Tavern: `who` says which of those not yet hired (the next in line otherwise). */
   | { t: 'hire'; p: number; town: number; who?: number }
   /** The hero takes the first (0) or second (1) of the two skills its next pick offers. */

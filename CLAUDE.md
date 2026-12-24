@@ -52,10 +52,9 @@ beside gold and crystal, sawmills and iron mines on every map, and the Market (D
 Market" below); and the town as a tree (Dec 21; "The town as a tree" below): what each level needs, the
 hall's fourth level and the walls' third, a Storehouse, and three places where a town takes one building of
 two. It is the first answer to his "nothing to spend on": a Normal ruler's first town had everything by day
-52 and now has it by day 100, and after that gold piles up again. **Next: the eighteen better creatures**
-(a second level for each dwelling, the ones already led made over in town for the difference, and the balance pass
-over the three peoples), **then lists and rounds and each people's great work**, and gate 2's note. The Academy waits for
-gate 3 (research). What the rival still lacks (somebody to
+52 and now has it by day 100, and after that gold piled up again. The third build is in too (Dec 24): **the eighteen
+better creatures** ("Better creatures" below), a second level for each dwelling. **Left of gate 2: lists and rounds, and
+each people's great work**, and gate 2's note. The Academy is gate 3's (research). What the rival still lacks (somebody to
 watch the ways into its home, and parties beside its main army) is gate 4's, with several rulers.
 **Between the second build and the third came the art pass** (Dec 21, at night; Kyle: "Can you do an art /
 style / UX pass? Make everything more polished, detailed, and looking like a real AAA game."): every picture,
@@ -70,8 +69,8 @@ tab, "Battles by turns"; all five of its builds are in ("The battlefield" below)
 out of the build. Between the two came **the second visuals and UX pass** (Dec 23: "Do another pass on making the
 visuals and UX really good"; "The look" and "In the app" say what it made).
 **Now: depth.** "Add more depth" is the rest of what he approved on Dec 16, in its order: the eighteen better
-creatures (gate 2), then trees for the nine hero classes and an Academy with research (gate 3), then what is left
-of gate 2 (lists and rounds, great works), several rulers (gate 4), quests and the long game (gate 5).
+creatures (gate 2; in since Dec 24), then trees for the nine hero classes and an Academy with research (gate 3), then
+what is left of gate 2 (lists and rounds, great works), several rulers (gate 4), quests and the long game (gate 5).
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -651,7 +650,30 @@ this is what was added.
     unfinished; huge 6, 0, 18), except the Castle against the Dwarves, 42 of 144 (48): noise, on top of a
     Castle that is the weakest of the three.
   **A new people needs**, beside what the list under "Peoples" says: seven more places with names and a
-  line each (the storehouse and the three pairs), and three names for its walls' levels.
+  line each (the storehouse and the three pairs), three names for its walls' levels, and six better creatures (`HEX`
+  and a trick for each, a painter in `better.ts`, a name for each dwelling's second level).
+- **Better creatures** (gate 2, build 3, Dec 24). Every dwelling in a town's tree has a second level, and what it raises
+  from then on is the better form of its creature: the same number and a hundred (`betterOf`, `plainOf` in `src/kinds.ts`),
+  a third dearer (`bettered`), a third stronger, and with **one trick its plain form has not**.
+  - **a level** costs what `SECOND` says, the same for every people: the first three want the hall's second level, the
+    fourth and fifth the Smithy's second, the sixth the second circle of the tower. The tree is thirty-four levels long
+    now, and one town can hold thirty-one of them (one of each pair);
+  - **the second level replaces the first**: the dwelling raises the better form alone, and the people waiting in it are
+    better from that morning. `creatureIn(t, slot)` says which it is and at what price in that town; never read
+    `P.creatures[slot]` for a town. Growth is the same;
+  - **the ones you have are made over** (`makeover`, `makeoverIn`): soldiers of the plain form in a town with the second
+    level, a garrison's or a hero's standing there, become the better form for the difference in price, as many as you
+    like on any morning. The rival does it (`makeOver`) with what is left when it has recruited;
+  - whatever reads a kind reads both forms (`forms` in `fight.ts`: a class's gift, an order's or a guild's honing);
+  - six tricks are new: Steady, Too quick, Grace, Great stone, Grenades, Sure eye; the rest of the better forms have a
+    trick another creature had;
+  - **on the screen**: the tree's node shows the better form's face once the first level stands; "Made over here" is a row
+    for each kind that could be, in the Recruit panel and on the dwelling's card; a creature's card has a button to its
+    other form; `better.ts` paints the eighteen (richer arms on the same bodies, so that a kind is known by its shape),
+    and a dwelling's second level has a tower more in the town's valley (`risen` in `townscape.ts`);
+  - **numbers**: `lab/hextune.ts N better` moves the better forms alone until a host that puts its gold into one does no
+    better for it. The rival's build orders have the second levels of its first two dwellings straight after the Smithy's
+    second level, and the others in `TREE`; measured, see `docs/BALANCE.md`.
 - **Kyle's notes of Dec 21** (one build, between gate 2's first and second; `docs/BALANCE.md` has the
   measurements). What is new in the rules is under "The Realm (M7)" where it belongs (a hunt; the lie of the
   land; The Way Home). The rest:
@@ -765,6 +787,12 @@ this is what was added.
   strikes back; your captain ("your captain would lose", "Fight it for me"); a shot is spent after six hexes; woods, a
   bog, a rise, a ford, a ditch, a gate, a ram; each trick by its name in `TRICKS`; a practice battle.
   The lie of the land (what a scout knows of ground it has not seen).
+  A better creature, a dwelling's second level, to be made over ("Made over here", "12 Swordsmen into Men-at-arms");
+  the Castle's Men-at-arms, Longbowmen, Halberdiers, Paladins, Trebuchets, Elder Dragons, from its Drill Yard, Bowyer,
+  Halberd Hall, Tilt Yard, Siege Works and Dragon Spire; the Saurians' Razorclaws, Venomspitters, Ironbacks, Stormwings,
+  Earthshakers, Tyrant Kings, from the Blood Run, Venom Pools, Iron Pen, Storm Eyrie, Quake Wallow and King's Den; the
+  Dwarves' Ironbreakers, Grenadiers, Marksmen, Ironclads, Bombards, Rune Colossi, from the Breaker Hall, Grenade Works,
+  Long Gallery, Ironclad Yard, Great Foundry and Rune Forge.
   A town's tree; a place on it, its levels; "A town has this or its Training Ground, never both"; the
   Castle's Storehouse, Chapel, Training Ground, Muster Field, Royal Mint, Order of the Lance, Guild of
   Archers, and its Palisade, Walls and Citadel; the Saurians' Hoard Pit, Spirit Pool, Proving Ground,
@@ -826,6 +854,11 @@ with the rest, fetched from nowhere). To keep to it:
 - **A battle** (`fieldview.ts`, `fieldart.ts`) is fought in a clearing of the country it was met in, painted once with
   its ground (trees, rocks, bog, rises, a ford, walls), and drawn on the screen's whole face: 88 hexes, seven rows of
   thirteen and twelve, each about 53 px across on the smallest phone. Sparks, embers and dust are `effects.ts`.
+  **What never moves is one picture, laid under every frame** (`floor`, Dec 24): the country, bogs, ditches, the hexes'
+  edges, what stands behind the field, and the shadows of what stands on it; it is painted again only when its `key`
+  changes, so whatever new thing lies still belongs there (`lie`, and `flat`), and in the key if it can change. A frame
+  went from 66 ms to 26 on this machine; at the old cost GitHub's could not answer a tap within five seconds, and the
+  build that was to ship battles by turns did not. `window.__field` is the view, for measuring.
   Nothing in it may flicker (Kyle, Dec 22): every pose is painted before the first frame, a figure turns only for a
   real walk the other way, a wound lights a stack once, and everything goes by the frame's own time. **The view plays
   events; it never decides one**: `play(evs, after, then)` shows what `act` said happened and settles on the battle

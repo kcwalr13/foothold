@@ -1,4 +1,4 @@
-import { K, type Kind } from '../kinds';
+import { K, plainOf, worth, type Kind } from '../kinds';
 import { describe, expect, it } from 'vitest';
 import type { Stack } from '../realm/types';
 import { act, bandAt, bandOf, bare, block, blow, castBlock, clearShot, copyBattle, doing, hashBattle, inside, paceOf, pool, reach, turns } from './battle';
@@ -71,7 +71,10 @@ describe('the field', () => {
 });
 
 describe('a battle is fair, and the same everywhere', () => {
-  const hosts = [CASTLE, SAUR, DWARF, WILD];
+  // (And the better forms of all three peoples, mixed, so that every trick there is has its seats swapped.)
+  const BETTER: Stack[] = [K.ManAtArms, K.Longbowman, K.Halberdier, K.Paladin, K.Trebuchet, K.ElderDragon, K.Razorclaw].map((kind, i) => ({ kind, n: [30, 24, 18, 9, 4, 1, 50][i]! }));
+  const STRANGE: Stack[] = [K.Venomspitter, K.Ironback, K.Stormwing, K.TyrantKing, K.Ironbreaker, K.Grenadier, K.Marksman, K.Ironclad, K.Bombard, K.RuneColossus].map((kind, i) => ({ kind, n: [14, 9, 6, 1, 26, 20, 14, 7, 4, 1][i]! }));
+  const hosts = [CASTLE, SAUR, DWARF, WILD, BETTER, STRANGE];
   const mirrored = (s: HexSetup): HexSetup => ({ ...s, first: 1 - s.first, holds: s.holds < 0 ? -1 : 1 - s.holds, sides: [s.sides[1], s.sides[0]] });
   it('with its seats swapped it is the same battle turned half a circle, to the last blow', () => {
     let n = 0;
@@ -289,6 +292,32 @@ describe('tricks', () => {
     const v = turn(field([[K.Wyvern, 3, LEFT]], [[K.Golem, 40, MID]]), 0, K.Wyvern);
     act(v, { t: 'hit', to: LEFT, at: MID });
     expect(of(v, 1, K.Golem).venom).toBeGreaterThan(0);
+  });
+  it('the better forms: one that strikes back at everyone, one nobody strikes back at, a great stone, grenades, a sure eye, venom from afar', () => {
+    const up = hexAt(11, 1);
+    // Two come at Men-at-arms in a round, and both are struck back; two come at Swordsmen, and one is.
+    const twice = (k: Kind) => { const b = field([[K.Wolf, 9, LEFT], [K.Ogre, 3, up]], [[k, 60, MID]]); let n = 0; for (const s of b.bands.filter((q) => q.side === 0)) { b.now = s.id; n += harms(did(b, { t: 'hit', to: s.at, at: MID })).filter((e) => e.how === 'back').length; } return n; };
+    expect([twice(K.Swordsman), twice(K.ManAtArms)]).toEqual([1, 2]);
+    expect(harms(did(turn(field([[K.Razorclaw, 30, LEFT]], [[K.Golem, 9, MID]]), 0, K.Razorclaw), { t: 'hit', to: LEFT, at: MID })).map((e) => e.how)).toEqual(['strike']);
+    // A Trebuchet's stone is as hard on whoever stands beside as on whoever it was thrown at, where a Catapult's is half.
+    const stone = (k: Kind) => { const b = field([[k, 4, hexAt(2, 2)]], [[K.Goblin, 90, MID], [K.Wolf, 90, RIGHT]]), s = of(b, 0, k), t = b.bands[1]!; return blow(b, s, t, 'burst') / blow(b, s, t, 'shot'); };
+    expect([Math.round(stone(K.Catapult) * 100), Math.round(stone(K.Trebuchet) * 100)]).toEqual([50, 100]);
+    const g = turn(field([[K.Grenadier, 20, hexAt(4, 2)]], [[K.Golem, 40, MID], [K.Goblin, 60, RIGHT]]), 0, K.Grenadier);
+    expect(harms(did(g, { t: 'shoot', at: MID })).map((e) => e.how)).toEqual(['shot', 'scald']);
+    const cover = (k: Kind) => { const b = field([[k, 20, hexAt(4, 2)]], [[K.Golem, 40, MID]]), open = blow(b, of(b, 0, k), of(b, 1, K.Golem), 'shot'); b.ground[MID] = HG.Woods; return blow(b, of(b, 0, k), of(b, 1, K.Golem), 'shot') / open; };
+    expect([cover(K.Lancer) < 0.7, cover(K.Marksman)]).toEqual([true, 1]);
+    const v = turn(field([[K.Venomspitter, 12, hexAt(4, 2)]], [[K.Golem, 40, MID]]), 0, K.Venomspitter);
+    act(v, { t: 'shoot', at: MID });
+    expect(of(v, 1, K.Golem).venom).toBeGreaterThan(0);
+  });
+  it('a better form is better in every number, and does something its plain one does not', () => {
+    for (const [name, k] of Object.entries(K)) {
+      if (k <= 100) continue;
+      const up = HEX[k]!, was = HEX[plainOf(k)]!;
+      expect([name, up.hp > was.hp, up.dmg > was.dmg, up.pace >= was.pace, up.armour >= was.armour, up.shoots, up.fly, up.great, up.breaks]).toEqual([name, true, true, true, true, was.shoots, was.fly, was.great, was.breaks]);
+      expect([name, up.tricks.some((t) => !was.tricks.includes(t))]).toEqual([name, true]);
+      expect([name, worth(k) > worth(plainOf(k))]).toEqual([name, true]);
+    }
   });
   it('a Lich raises a third of those it kills; a Troll mends', () => {
     const b = turn(field([[K.Lich, 3, hexAt(4, 2)]], [[K.Goblin, 90, MID]]), 0, K.Lich), evs = did(b, { t: 'shoot', at: MID }), fell = harms(evs)[0]!.fell;

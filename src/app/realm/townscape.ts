@@ -509,9 +509,35 @@ const LISTS = [CASTLE, SAURIAN, DWARF] as const;
 /** How far from its middle each place's picture reaches, in tiles (`REACH` of the townscape): the hall and the towers are tall. */
 export const reachOf = (b: number): number => (b === TB.tower ? 3.45 : b === TB.hall ? 3.05 : b === TB.chapel || b === TB.order || b === TB.stable || b === TB.lair ? 2.45 : 1.85);
 
+/**
+ * What a dwelling has besides, once it has its second level (M8, gate 2): a tower of its own behind it, on the side
+ * where there is room, tall enough to be seen over the roof.
+ */
+function risen(p: Pen, m: Marks, look: number, b: number, t: Banner): void {
+  const s = b === TB.range || b === TB.pikeyard ? -1 : 1, x = s * (b === TB.stable || b === TB.lair ? 0.98 : 0.66), top = b === TB.lair ? -1.5 : -1.18;
+  if (look === 0) {
+    wall(p, x - 0.21, top, x + 0.21, 0.0, STONE_COOL, 600 + b, true); merlons(p, x - 0.25, x + 0.25, top, STONE, 0.09);
+    spire(p, x, top - 0.06, 0.29, 0.52, t.main, 610 + b); p.l(GOLD, 0.03, [x - 0.23, top + 0.05, x + 0.23, top + 0.05]);
+    slit(p, m, x, top + 0.34, 0.9); hanging(p, x, top + 0.5, 0.17, 0.34, t); m.flags.push([x, top - 0.6, 0.6]);
+  } else if (look === 1) {
+    // Tusks bound together into a mast, with a nest of reeds at the top and a skull to watch from it.
+    for (const q of [-0.2, 0.2]) { p.s('#a8946a', [x + q * 1.25, 0.02, x + q * 1.5, -0.6, x + q * 0.7, top - 0.02, x + q * 0.2, top - 0.1, x + q * 0.9, -0.6, x + q * 0.75, 0.02]); p.s(BONE, [x + q * 1.15, 0.0, x + q * 1.35, -0.58, x + q * 0.6, top + 0.02, x + q * 0.95, -0.58, x + q * 0.85, 0.0]); }
+    for (const y of [-0.28, -0.62, -0.92]) { p.l('#5b3d22', 0.07, [x - 0.24, y, x + 0.24, y]); p.l('#a87b48', 0.034, [x - 0.23, y - 0.012, x + 0.23, y - 0.012]); }
+    pitched(p, x - 0.34, x + 0.34, top + 0.02, 0.3, 0.27, REED, 620 + b, true); skull(p, x, top + 0.12, 0.85); hanging(p, x, -0.56, 0.17, 0.36, t); m.flags.push([x, top - 0.3, 0.6]);
+  } else {
+    wall(p, x - 0.24, top + 0.12, x + 0.24, 0.0, STONE_COOL, 630 + b, true, 0.13); p.b(css(STONE_DARK, 1), x, top + 0.1, 0.58, 0.1, 0.01); p.l(BRASS, 0.035, [x - 0.28, top + 0.1, x + 0.28, top + 0.1]);
+    p.s('#85601c', [x - 0.25, top + 0.05, x - 0.2, top - 0.16, x, top - 0.28, x + 0.2, top - 0.16, x + 0.25, top + 0.05]); p.s(BRASS, [x - 0.19, top + 0.03, x - 0.15, top - 0.12, x - 0.02, top - 0.21, x + 0.1, top - 0.1, x + 0.12, top + 0.03]);
+    slit(p, m, x, top + 0.4, 0.9); hanging(p, x, top + 0.56, 0.18, 0.32, t); bowl(p, m, x, top - 0.28, 0.6);
+  }
+}
+
 /** A place in a town of `look` (0 the Castle's, 1 the Saurians', 2 the Dwarves'), at a level from 1 up. */
 export function paintPlace(p: Pen, m: Marks, look: number, b: number, lvl: number, t: Banner): void {
+  const second = b >= TB.barracks && b <= TB.lair && lvl > 1;
+  if (second) risen(p, m, look, b, t);
   LISTS[look]?.[b]?.(p, m, t, lvl);
+  // And gilt poles with its colours before the door.
+  if (second) for (const q of [-1, 1]) { const x = q * 1.28; p.l('#6b4a14', 0.05, [x, 0.1, x, -0.78]); p.l(GOLD, 0.028, [x, 0.1, x, -0.78]); p.o(GOLD, x, -0.81, 0.045); hanging(p, x, -0.72, 0.2, 0.4, t); }
 }
 
 /**

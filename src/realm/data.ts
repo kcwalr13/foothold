@@ -1,5 +1,5 @@
 // The Realm's numbers: every balance figure of the slow game lives here, as src/sim/data.ts holds the battlefield's.
-import { K, worth, type Faction, type Kind } from '../kinds';
+import { K, betterOf, worth, type Faction, type Kind } from '../kinds';
 import { SK } from './skills';
 import { HEX_SPELLS } from '../hex/data';
 import { GR, RES, ST, type Purse, type Res, type Stack } from './types';
@@ -181,16 +181,53 @@ export interface TownBuilding {
   or?: number;
   /** A name for each level, where the levels have names of their own (a palisade, walls, a citadel). */
   levels?: readonly string[];
+  /** A line for each level, where one will not do for all. */
+  sayings?: readonly string[];
   /** The level that only one town of a ruler's may be built up to. */
   only?: number;
   /** The creature it is the dwelling of (an index into the people's creatures), or -1. */
   dwelling: number;
 }
 
+/**
+ * The better form of a creature (M8, gate 2): what the second level of its dwelling raises in its place. A third
+ * more gold, and a crystal more where it asked for three; as many a week, and as much iron.
+ */
+export function bettered(c: Creature): Creature {
+  const kind = betterOf(c.kind);
+  return kind === undefined ? c : { ...c, kind, gold: Math.trunc((c.gold * 4 + 2) / 3), crystal: c.crystal + (c.crystal >= 3 ? 1 : 0) };
+}
+/**
+ * What the second level of each of the six dwellings asks, the least creature's first: the same for every people.
+ * The first three want a town that has grown (the hall's second level), the next two arms (the Smithy's second), and
+ * the greatest creature of all a circle of magic beyond the first.
+ */
+const SECOND: readonly { gold: number; timber: number; iron: number; crystal: number; needs: readonly (readonly [number, number])[] }[] = [
+  { gold: 1200, timber: 10, iron: 0, crystal: 0, needs: [[0, 2]] },
+  { gold: 1500, timber: 10, iron: 0, crystal: 0, needs: [[0, 2]] },
+  { gold: 2000, timber: 5, iron: 5, crystal: 0, needs: [[0, 2]] },
+  { gold: 3500, timber: 10, iron: 8, crystal: 0, needs: [[9, 2]] },
+  { gold: 3500, timber: 10, iron: 10, crystal: 2, needs: [[9, 2]] },
+  { gold: 8000, timber: 15, iron: 15, crystal: 15, needs: [[10, 2]] },
+];
+/** Gives a people's six dwellings their second level: its name, and a line on who comes out of it then. */
+function second(P: People, up: readonly (readonly [string, string])[]): People {
+  return {
+    ...P,
+    buildings: P.buildings.map((B) => {
+      const q = SECOND[B.dwelling], n = up[B.dwelling];
+      if (B.dwelling < 0 || !q || !n) return B;
+      return { ...B, gold: [...B.gold, q.gold], timber: [...B.timber, q.timber], iron: [...B.iron, q.iron], crystal: [...B.crystal, q.crystal], levels: [B.name, n[0]], sayings: [B.says, n[1]], needsAt: [[], q.needs] };
+    }),
+  };
+}
+
 /** Everything that must stand before the next level of a building (it has `level` already) can be built. */
 export const needsOf = (B: TownBuilding, level: number): readonly (readonly [number, number])[] => [...B.needs, ...(B.needsAt?.[level] ?? [])];
 /** What a building is called at a level (1 is its first): the level's own name, or the building's. */
 export const levelName = (B: TownBuilding, level: number): string => B.levels?.[Math.max(0, level - 1)] ?? B.name;
+/** What is said of it at a level. */
+export const levelSays = (B: TownBuilding, level: number): string => B.sayings?.[Math.max(0, level - 1)] ?? B.says;
 
 /** A creature a people can recruit. */
 export interface Creature {
@@ -247,7 +284,16 @@ export function marketLot(give: Res, take: Res): readonly [number, number] {
 /** Gold a town's hall pays each morning, by its level. */
 export const HALL_PAY: readonly number[] = [0, 300, 600, 900, 1300];
 
-const CASTLE: People = {
+const CASTLE_UP: readonly (readonly [string, string])[] = [
+  ['Drill Yard', 'Men-at-arms: they strike back at everyone, however many come'],
+  ['Bowyer', 'Longbowmen: full harm at any distance'],
+  ['Halberd Hall', 'Halberdiers: braced as Pikemen are, and a blow takes two'],
+  ['Tilt Yard', 'Paladins: Knights whose wounds close, and some of whose fallen get up'],
+  ['Siege Works', 'Trebuchets: their stones hurt all about where they land as hard as whoever they were thrown at'],
+  ['Dragon Spire', 'An Elder Dragon: nobody it burns dares strike back'],
+];
+
+const CASTLE: People = second({
   key: 'knight',
   name: 'the Castle',
   says: 'Steel in ranks: a line of Swordsmen, bows behind it, riders on the wing',
@@ -286,7 +332,16 @@ const CASTLE: People = {
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
-};
+}, CASTLE_UP);
+
+const SAURIAN_UP: readonly (readonly [string, string])[] = [
+  ['Blood Run', 'Razorclaws: a hex faster, and gone before anyone strikes back'],
+  ['Venom Pools', 'Venomspitters: what they hit goes on being hurt'],
+  ['Iron Pen', 'Ironbacks: thicker plates, and they strike back at everyone'],
+  ['Storm Eyrie', 'Stormwings: they strike and are away again'],
+  ['Quake Wallow', 'Earthshakers: a blow falls on everyone about them'],
+  ["King's Den", 'A Tyrant King: a blow falls on everyone about it, and nobody dares answer'],
+];
 
 /**
  * The Saurians, re-cast from the old game's Dino Pack: lizardfolk and the beasts they herd. Packs, speed and
@@ -296,7 +351,7 @@ const CASTLE: People = {
  * same thing: a hall, six dwellings from the least creature to the greatest, walls, where heroes are found,
  * where arms are made, where magic is taught.
  */
-const SAURIAN: People = {
+const SAURIAN: People = second({
   key: 'dino',
   name: 'the Saurians',
   says: 'Lizardfolk and the beasts they herd: packs, speed and teeth, and almost nothing that shoots',
@@ -334,14 +389,23 @@ const SAURIAN: People = {
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Raptor, n: 12 }, { kind: K.Spitter, n: 4 }, { kind: K.Horn, n: 2 }],
-};
+}, SAURIAN_UP);
+
+const DWARF_UP: readonly (readonly [string, string])[] = [
+  ['Breaker Hall', 'Ironbreakers: armour is no help against their axes'],
+  ['Grenade Works', 'Grenadiers: every enemy beside the one they shoot at is hurt'],
+  ['Long Gallery', 'Marksmen: woods and walls are no cover from them'],
+  ['Ironclad Yard', 'Ironclads: they fire with an enemy at the wheels'],
+  ['Great Foundry', 'Bombards: their shells hurt all about where they land as hard as in the middle'],
+  ['Rune Forge', 'A Rune Colossus: full harm at any distance'],
+];
 
 /**
  * The Dwarven artificers, re-cast from the old game's Green Army: guns and engines. Slow, armoured, dear, and
  * deadly from far off; nothing of theirs flies. Six of the Green Army's nine soldiers have a dwelling: Boar
  * Riders, Bolt Throwers and Gyrocopters wait for dwellings out on the map.
  */
-const DWARF: People = {
+const DWARF: People = second({
   key: 'green',
   name: 'the Dwarves',
   says: 'Guns and engines: slow, armoured, dear, and deadly from far off',
@@ -379,7 +443,7 @@ const DWARF: People = {
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Bayonet, n: 10 }, { kind: K.Trooper, n: 7 }],
-};
+}, DWARF_UP);
 
 export const PEOPLES: Partial<Record<Faction, People>> = { knight: CASTLE, dino: SAURIAN, green: DWARF };
 export const people = (f: Faction): People => PEOPLES[f] ?? CASTLE;

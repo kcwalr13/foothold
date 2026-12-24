@@ -45,7 +45,7 @@ export interface Person {
   legs?: string;
   hat?: 'helm' | 'hood' | 'kettle' | 'hair' | 'bare' | 'crown' | 'skull' | 'feathers';
   hatC?: string;
-  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'staff' | 'blade' | 'axe' | 'gun' | 'rifle' | 'rock' | 'none';
+  weapon?: 'sword' | 'bow' | 'pike' | 'club' | 'spear' | 'lance' | 'halberd' | 'staff' | 'blade' | 'axe' | 'gun' | 'rifle' | 'rock' | 'none';
   /** A plume on a helm, in this colour. */
   plume?: string;
   shield?: Banner;
@@ -329,13 +329,19 @@ export function person(p: Pen, o: Person): void {
         arm(0.225, -0.49);
         break;
       }
-      case 'pike': case 'spear': {
-        const top = o.weapon === 'pike' ? -1.16 : -0.96;
+      case 'pike': case 'spear': case 'halberd': {
+        const top = o.weapon === 'spear' ? -0.96 : -1.16;
         p.l(WOOD_D, 0.036, [-0.03, -0.0, 0.29, top + 0.1]);
         p.l(tone(WOOD, 1.25), 0.013, [-0.035, -0.02, 0.28, top + 0.1]);
         p.p(STEEL_D, [0.225, top + 0.1, 0.33, top + 0.13, 0.35, top + 0.03, 0.33, top - 0.09, 0.26, top + 0.01]);
         p.p('#eef3f7', [0.27, top + 0.1, 0.315, top + 0.1, 0.33, top - 0.05, 0.285, top + 0.03]);
-        p.l(o.weapon === 'pike' ? '#c8443a' : LEATHER, 0.045, [0.245, top + 0.17, 0.27, top + 0.12]);
+        p.l(o.weapon === 'spear' ? LEATHER : '#c8443a', 0.045, [0.245, top + 0.17, 0.27, top + 0.12]);
+        if (o.weapon === 'halberd') {
+          // An axe's blade below the point, and a hook behind it.
+          p.p(STEEL_D, [0.27, top + 0.13, 0.4, top + 0.03, 0.52, top + 0.07, 0.55, top + 0.22, 0.48, top + 0.36, 0.36, top + 0.33, 0.26, top + 0.21]);
+          p.p('#eef3f7', [0.42, top + 0.06, 0.5, top + 0.1, 0.52, top + 0.21, 0.47, top + 0.32, 0.42, top + 0.29, 0.45, top + 0.19]);
+          p.p(STEEL, [0.24, top + 0.2, 0.12, top + 0.2, 0.07, top + 0.3, 0.17, top + 0.26, 0.23, top + 0.27]);
+        }
         arm(0.13, -0.44);
         break;
       }

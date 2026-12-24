@@ -2,7 +2,7 @@
 // moment to stop at, so each is dressed for it; and none keeps you longer than one tap.
 import { SK, SKILLS } from '../../realm/skills';
 import { ARTIFACTS, REALM, RES, SKILL_SAYS, SPELLS, people } from '../../realm/data';
-import { growthIn, learntOf, offer, picksWaiting, skillOf } from '../../realm/state';
+import { creatureIn, growthIn, learntOf, offer, picksWaiting, skillOf } from '../../realm/state';
 import { ST, type DayEvent, type Hero, type Realm } from '../../realm/types';
 import { RES_ICON, creatureIcon, portrait } from './bits';
 import type { RealmGame } from './game';
@@ -110,7 +110,7 @@ export function newcomers(g: Realm, me: number): { kind: number; n: number }[] {
   for (const t of g.towns) {
     if (g.sites[t.site]!.owner !== me) continue;
     const P = people(t.people);
-    P.creatures.forEach((c, slot) => { if ((t.built[P.buildings.findIndex((B) => B.dwelling === slot)] ?? 0) > 0) out.set(c.kind, (out.get(c.kind) ?? 0) + growthIn(t, slot)); });
+    P.creatures.forEach((c, slot) => { if ((t.built[P.buildings.findIndex((B) => B.dwelling === slot)] ?? 0) > 0) { const kind = creatureIn(t, slot)?.kind ?? c.kind; out.set(kind, (out.get(kind) ?? 0) + growthIn(t, slot)); } });
   }
   return [...out].map(([kind, n]) => ({ kind, n }));
 }
