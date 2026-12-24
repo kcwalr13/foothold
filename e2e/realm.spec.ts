@@ -513,7 +513,7 @@ test('a town is a place you stand in: what it has built can be tapped, what it c
   await card.getByRole('button', { name: 'About Swordsmen' }).tap();
   const lore = p.getByRole('dialog', { name: 'Swordsmen' });
   await expect(lore).toContainText('Health');
-  await expect(lore).toContainText('Beats, gold for gold');
+  await expect(lore).toContainText(/(Best|Worst) against/);
   await expect(lore.getByRole('button', { name: 'About Pikemen' })).toBeVisible();
   await noSmallButtons(p);
   await p.waitForTimeout(500);

@@ -9,7 +9,7 @@ page.on('pageerror', (e) => console.log('page error:', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 300)); });
 await page.goto('http://localhost:5199/');
 const ms = await page.evaluate(async ([set, u]) => {
-  const art = await import('/src/app/realm/art.ts'), toys = await import('/src/app/toys.ts'), types = await import('/src/sim/types.ts');
+  const art = await import('/src/app/realm/art.ts'), toys = await import('/src/app/toys.ts'), types = await import('/src/kinds.ts');
   const K = types.K, B = art.BANNERS, box = new toys.ToyBox();
   document.body.innerHTML = '<canvas id="c" width="1400" height="760" style="position:fixed;inset:0;z-index:99"></canvas>';
   const x = document.getElementById('c').getContext('2d');

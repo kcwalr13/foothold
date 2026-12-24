@@ -1,4 +1,92 @@
-# Balance report: M8 · The Deep Realm, gate 2, build 2: the town as a tree (Dec 21)
+# Balance report: battles by turns (Dec 24)
+
+Kyle, Dec 22: "I'd like to make combat turn based so that battlefield strategy, spells, etc become important."
+Dec 24: "Implement turn based battles." The Realm's battles were fought by the old toy-soldier engine in real
+time; they are now fought on hexes, a stack for each kind of creature, turn by turn, with no dice. Every number
+of a creature on the field is new (`src/hex/data.ts`). Prices, growth and everything on the map are what they were.
+
+## How the numbers were found
+
+- **A creature is worth its price** when a host that puts twice as much of its gold into it does as well as one
+  that spreads its gold evenly, against the even hosts of all three peoples, early (three creatures, 1,500 gold)
+  and late (six, 14,000). `lab/hextune.ts` moves health and harm until that is so; the wild things after, against
+  each people's hosts.
+- **How long a battle takes** is how hard blows are against how much health there is. At the first numbers an even
+  battle took 10 to 14 rounds; with blows made more than half as hard again it was over in 6 to 8, and whoever came
+  first had too much of the winning of it. Now it is 9 to 12 between even hosts of captains, and 3 or 4 where one side
+  brings more. A round is three to seven turns of yours: three to five minutes, for a battle that matters.
+- **Harming spells were halved** on the way: with a Fireball at 50 and 18 a level, two level-7 heroes had decided a
+  battle by the second round.
+
+## The three peoples
+
+Even hosts at equal gold, 24 battles over 12 fields, each coming to the other in turn: won by the first, and how
+many points more of its host it had left.
+
+| | three weeks' creatures | six weeks' | ten weeks' |
+|---|---|---|---|
+| Castle against Saurians | 9 of 24, -2 | 16, +15 | 0, -18 |
+| Castle against Dwarves | 8, -18 | 13, 0 | 7, -13 |
+| Saurians against Dwarves | 17, +5 | 21, +16 | 17, +7 |
+
+Between rivals of one level (Normal, Greywater Vale, 144 games a pair, each at each end):
+
+| | was, on the old engine | now |
+|---|---|---|
+| Castle against Saurians | 49 of 144 | **73** |
+| Castle against Dwarves | 42 | **76** |
+| Dwarves against Saurians | 61 | **80** |
+
+The Castle had been the weakest by a clear margin since the Market. **What moved these most was not a creature's
+number but what a rival builds first**: with creatures even on the field, the Saurian rival won 36 games of 144
+until it built its Spitting Pools second instead of sixth, and 74 after; the Castle's won 58 against the Dwarves
+until its Pike Yard came before its Stable. Something that stands and something that shoots, before anything else,
+is what a battle by turns asks of an army.
+
+## The wild
+
+At the first numbers a den cost its beater what it had under the old rules, and that was too little: a careful
+ruler in a large country came to a battle worth stopping the day for six times in a hundred days. Wild things have a
+fifth more health and harm than the tuner gave them, and small bands are not parted into stacks of two: ten times
+now, about one a week for the first seven.
+
+| Worth of the guards against the army | lost by the army |
+|---|---|
+| a tenth to a third | 1 to 3% |
+| a half | 9% |
+| three quarters | 12 to 19% |
+| as much | 15% (these are the fights a rival judged worth taking) |
+
+## Sieges
+
+Even hosts, one of them behind walls: a first level of walls is worth about 30% more soldiers to whoever is inside,
+a second about 50%, a third 70 to 100%. The Dwarves storm best (engines, and guns that do full harm at any
+distance), the Saurians by what flies.
+
+## The rival
+
+| Normal against Easy | won | lost | unfinished | before |
+|---|---|---|---|---|
+| Greywater Vale, 144 games | 122 | 21 | 1 | 129, 15, 0 |
+| A large country, 72 | **47** | 0 | 25 | 43, 0, 29 |
+| A huge country, 24 | **9** | 0 | 15 | 6, 0, 18 |
+
+- In countries half the unfinished games were one mistake: the other ruler's home was taken, it ruled on from a town
+  that had been nobody's, and nobody went to look for it. Now that is what the leader does (`hidden`).
+- A Normal rival's heroes fight you with a better head than a captain's: it tries its likeliest commands two rounds
+  on before it gives one (about 3 ms a turn here, 40 at the worst). Easy's, and wild things, fight as a captain does.
+  Between two rivals both fight as captains, so the leagues do not show it. In the lab it wins every even battle
+  (120 of 120), and evens up a battle with 15% fewer soldiers (21 of 36); with a quarter fewer it loses (3 of 36). So
+  a card's forecast against a Normal rival's hero is rosy by about that much, if you fight no better than a captain.
+
+## Known
+
+- Late (ten weeks) the Castle is behind both others on an open field at equal gold; it makes up for it in bodies.
+  That is looked at again with the better creatures, which come next.
+- A shell is easily walked out from under, so a captain keeps it for the end of a round; a person may do better.
+- Whether battles are the right length, and whether a Normal rival is a match on the field, are Kyle's to say.
+
+# M8 · The Deep Realm, gate 2, build 2: the town as a tree (Dec 21)
 
 "Today a town is eleven places and seventeen levels, built in almost any order. In the Deep Realm it is
 eighteen places and thirty-four levels, drawn as a tree on the town's screen." This build is the tree itself
