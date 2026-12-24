@@ -7,7 +7,7 @@ import { GR, RES, ST, type Purse, type Res, type Stack } from './types';
 export const REALM = {
   /** A day is played out in this many ticks: heroes with more movement take more steps in the same day. */
   dayTicks: 120,
-  /** Movement a hero has each day: ten tiles of open ground, fifteen of road. */
+  /** Movement a hero has each day: ten tiles of open ground, twenty of road. */
   mp: 1500,
   /** What a week is. Creatures grow on the first morning of each. */
   week: 7,
@@ -94,7 +94,7 @@ export const REALM = {
    * fight must be won for some of the fallen to get up, and how many in a hundred; the level a hero hired at
    * a Training Ground begins at; percent more of its first three creatures a Muster Field's town grows;
    * percent more gold a Mint's hall pays; percent less an order's or a guild's creature costs in its town
-   * (how much harder it hits is the battlefield's: `RULES.honed`); and a citadel's watch: so many in a
+   * (how much harder it hits is in src/realm/fight.ts); and a citadel's watch: so many in a
    * hundred of a week's growth of the town's first three creatures join its garrison as a week begins,
    * free, while it holds fewer of them than so many weeks' growth.
    */
@@ -264,12 +264,12 @@ const CASTLE: People = {
   buildings: [
     { key: 'hall', name: 'Town Hall', says: 'More gold every morning', gold: [0, 2000, 4500, 8000], crystal: [0, 0, 4, 25], timber: [0, 10, 15, 20], iron: [0, 0, 5, 10], needs: [], needsAt: [[], [[TB.tavern, 1]], [[TB.market, 1]], [[TB.walls, 3]]], only: 4, dwelling: -1 },
     { key: 'barracks', name: 'Barracks', says: 'Swordsmen: sturdy, and they hold a line', gold: [400], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 0 },
-    { key: 'range', name: 'Archery Range', says: 'Archers: long reach, and they shoot at flyers', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
-    { key: 'pikeyard', name: 'Pike Yard', says: 'Pikemen: they break armour and riders', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
-    { key: 'stable', name: 'Stable', says: 'Knights: armoured, fast, and they trample', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
-    { key: 'workshop', name: 'Workshop', says: 'Catapults: they outrange everything and flatten crowds', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
-    { key: 'lair', name: "Dragon's Lair", says: 'Dragons: they fly, and they burn what is under them', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
-    { key: 'walls', name: 'Walls', says: 'Arrow towers stand with whoever defends the town, two a level; a citadel keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Palisade', 'Walls', 'Citadel'], needs: [], dwelling: -1 },
+    { key: 'range', name: 'Archery Range', says: 'Archers: long reach, and an answer for whoever shoots at them', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
+    { key: 'pikeyard', name: 'Pike Yard', says: 'Pikemen: they strike first at whoever comes up to them, and riders twice as hard', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'stable', name: 'Stable', says: 'Knights: armoured, fast, and the further they ride the harder they hit', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'workshop', name: 'Workshop', says: 'Catapults: their stones burst among a crowd, and break walls', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'lair', name: "Dragon's Lair", says: 'Dragons: they fly, and burn whoever they strike and whoever stands behind', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
+    { key: 'walls', name: 'Walls', says: 'A wall and a gate before whoever defends the town, and a tower a level; then a ditch; a citadel keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Palisade', 'Walls', 'Citadel'], needs: [], dwelling: -1 },
     { key: 'tavern', name: 'Tavern', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Smithy', says: 'Blades and mail: every soldier hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
     // (New buildings go at the end: a town kept by an older build has no level for them, which is none.)
@@ -312,13 +312,13 @@ const SAURIAN: People = {
   ],
   buildings: [
     { key: 'hall', name: 'Sun Stone', says: 'More gold every morning', gold: [0, 2000, 4500, 8000], crystal: [0, 0, 4, 25], timber: [0, 10, 15, 20], iron: [0, 0, 5, 10], needs: [], needsAt: [[], [[TB.tavern, 1]], [[TB.market, 1]], [[TB.walls, 3]]], only: 4, dwelling: -1 },
-    { key: 'run', name: 'Raptor Run', says: 'Raptors: cheap, quick, and never alone', gold: [400], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 0 },
-    { key: 'pools', name: 'Spitting Pools', says: 'Spitters: the only ones that strike from afar, and at flyers', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
-    { key: 'pen', name: 'Hornback Pen', says: 'Hornbacks: armoured, and they charge', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
-    { key: 'eyrie', name: 'Eyrie', says: 'Skywings: they fly over a line and fall on what is behind it', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
-    { key: 'wallow', name: 'Wallow', says: 'Thunderers: slow, and they trample whatever stands close together', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
-    { key: 'den', name: "Tyrant's Den", says: 'A Tyrant: it tears through riders and engines, and pikes are its end', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
-    { key: 'walls', name: 'Thorn Wall', says: 'Watch posts stand with whoever defends the town, two a level; a bone ring keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Thorn Hedge', 'Thorn Wall', 'Bone Ring'], needs: [], dwelling: -1 },
+    { key: 'run', name: 'Raptor Run', says: 'Raptors: cheap, quick, and gone again before the dust settles', gold: [400], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 0 },
+    { key: 'pools', name: 'Spitting Pools', says: 'Spitters: the only ones that strike from afar, and their acid lasts', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
+    { key: 'pen', name: 'Hornback Pen', says: 'Hornbacks: armoured, and they shove whatever they hit', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'eyrie', name: 'Eyrie', says: 'Skywings: they fly over a line and fall on whoever shoots behind it', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'wallow', name: 'Wallow', says: 'Thunderers: slow, and they walk over whatever is smaller', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'den', name: "Tyrant's Den", says: 'A Tyrant: nobody it strikes dares strike back', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
+    { key: 'walls', name: 'Thorn Wall', says: 'A wall and a gate before whoever defends the town, and a watch post a level; then a ditch; a bone ring keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Thorn Hedge', 'Thorn Wall', 'Bone Ring'], needs: [], dwelling: -1 },
     { key: 'tavern', name: "Hunters' Fire", says: 'A second and a third hero can be called here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Bone-carver', says: 'Claws and hide: every beast hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
     { key: 'tower', name: "Shaman's Circle", says: 'Heroes in town learn its spells, a circle a level, and wake with their mana whole', gold: [800, 2500, 4500], crystal: [1, 4, 10], timber: [5, 5, 5], iron: [0, 0, 0], needs: [], needsAt: [[], [], [[TB.hall, 3]]], dwelling: -1 },
@@ -357,13 +357,13 @@ const DWARF: People = {
   ],
   buildings: [
     { key: 'hall', name: 'Great Hall', says: 'More gold every morning', gold: [0, 2000, 4500, 8000], crystal: [0, 0, 4, 25], timber: [0, 10, 15, 20], iron: [0, 0, 5, 10], needs: [], needsAt: [[], [[TB.tavern, 1]], [[TB.market, 1]], [[TB.walls, 3]]], only: 4, dwelling: -1 },
-    { key: 'axehall', name: 'Axe Hall', says: 'Axemen: a line that stands, in mail', gold: [400], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 0 },
-    { key: 'gunsmith', name: 'Gunsmith', says: 'Handgunners: they shoot over a line, and at flyers', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
-    { key: 'gallery', name: 'Rifle Gallery', says: 'Longrifles: they outrange any bow, and their shot goes through armour', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
-    { key: 'shed', name: 'Engine Shed', says: 'Steam Wagons: armoured, and their shot bursts among a crowd', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
-    { key: 'foundry', name: 'Foundry', says: 'Mortars: they drop shells from further off than anything else can reach', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
-    { key: 'forge', name: 'Colossus Forge', says: 'An Iron Colossus: a walking engine with a gun the size of a tree', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
-    { key: 'walls', name: 'Rampart', says: 'Gun towers stand with whoever defends the town, two a level; a bastion keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Earthwork', 'Rampart', 'Bastion'], needs: [], dwelling: -1 },
+    { key: 'axehall', name: 'Axe Hall', says: 'Axemen: a line that stands, shield to shield', gold: [400], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 0 },
+    { key: 'gunsmith', name: 'Gunsmith', says: 'Handgunners: they shoot over a line, and straight through armour', gold: [700], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: 1 },
+    { key: 'gallery', name: 'Rifle Gallery', says: 'Longrifles: they do full harm at any distance', gold: [1100], crystal: [0], timber: [5], iron: [2], needs: [[TB.barracks, 1]], dwelling: 2 },
+    { key: 'shed', name: 'Engine Shed', says: 'Steam Wagons: armoured, and their steam scalds a crowd', gold: [2200], crystal: [0], timber: [5], iron: [5], needs: [[TB.smithy, 1]], dwelling: 3 },
+    { key: 'foundry', name: 'Foundry', says: 'Mortars: a shell comes down a round later, on whoever is still there; they break walls', gold: [2000], crystal: [0], timber: [10], iron: [6], needs: [[TB.smithy, 1]], dwelling: 4 },
+    { key: 'forge', name: 'Colossus Forge', says: 'An Iron Colossus: a walking engine that no spell can touch', gold: [5000], crystal: [8], timber: [10], iron: [8], needs: [[TB.stable, 1], [TB.hall, 3]], dwelling: 5 },
+    { key: 'walls', name: 'Rampart', says: 'A wall and a gate before whoever defends the town, and a gun tower a level; then a ditch; a bastion keeps a watch of its own', gold: [1000, 2200, 4000], crystal: [0, 0, 12], timber: [10, 5, 15], iron: [0, 6, 12], levels: ['Earthwork', 'Rampart', 'Bastion'], needs: [], dwelling: -1 },
     { key: 'tavern', name: 'Mead Hall', says: 'A second and a third hero can be hired here', gold: [600], crystal: [0], timber: [5], iron: [0], needs: [], dwelling: -1 },
     { key: 'smithy', name: 'Armoury', says: 'Every soldier and engine hits harder and takes less, a level', gold: [1000, 2000, 3500], crystal: [0, 0, 3], timber: [5, 0, 0], iron: [3, 5, 8], needs: [], dwelling: -1 },
     { key: 'tower', name: 'Rune Hall', says: 'Heroes in town learn its spells, a circle a level, and wake with their mana whole', gold: [800, 2500, 4500], crystal: [1, 4, 10], timber: [5, 5, 5], iron: [0, 0, 0], needs: [], needsAt: [[], [], [[TB.hall, 3]]], dwelling: -1 },
@@ -430,7 +430,7 @@ export interface HeroClass {
 }
 export const CLASSES: readonly HeroClass[] = [
   { key: 'knight', name: 'Knight', known: 'Swordsmen, Pikemen and Knights under this banner hit an eighth harder.', spec: 1, sight: 0, mend: 0, march: 0, mana: 0 },
-  { key: 'ranger', name: 'Ranger', known: 'Archers under this banner shoot a tile further, and the Ranger sees two tiles further through the fog.', spec: 2, sight: 2, mend: 0, march: 0, mana: 0 },
+  { key: 'ranger', name: 'Ranger', known: 'Archers under this banner do full harm two hexes further, and the Ranger sees two tiles further through the fog.', spec: 2, sight: 2, mend: 0, march: 0, mana: 0 },
   { key: 'healer', name: 'Healer', known: 'After a fight won, one in five of the fallen under this banner get up again.', spec: 3, sight: 0, mend: 20, march: 0, mana: 0 },
 ];
 /** The Saurians' three: a Hunt-lord for the pack's teeth, a Stalker for the road, a Shaman for the morning after. */
@@ -613,12 +613,12 @@ export interface Dwelling {
   says: string;
 }
 export const DWELLINGS: readonly Dwelling[] = [
-  { kind: K.Runner, gold: 75, growth: 5, says: 'Quick, and they throw from the saddle: the bane of pikes and of engines' },
-  { kind: K.Flak, gold: 190, growth: 3, says: 'They shoot at nothing but what flies, and little that flies gets past them' },
-  { kind: K.Gunship, gold: 380, growth: 2, says: 'They fly: nothing on foot can touch them but what shoots' },
-  { kind: K.Wolf, gold: 55, growth: 6, says: 'Fast and cheap, and many' },
-  { kind: K.Ogre, gold: 450, growth: 2, says: 'Armoured, and a blow that lands on everyone close' },
-  { kind: K.Harpy, gold: 140, growth: 4, says: 'They fly, and only what shoots can touch them' },
+  { kind: K.Runner, gold: 75, growth: 5, says: 'Quick, and they shoot at the end of a ride: the bane of pikes' },
+  { kind: K.Flak, gold: 190, growth: 3, says: 'They shoot at anything, and twice as hard at what flies' },
+  { kind: K.Gunship, gold: 380, growth: 2, says: 'They fly, and shoot wherever they come down' },
+  { kind: K.Wolf, gold: 55, growth: 6, says: 'Fast and cheap, and worse in a pack' },
+  { kind: K.Ogre, gold: 450, growth: 2, says: 'A blow that lands on everyone close' },
+  { kind: K.Harpy, gold: 140, growth: 4, says: 'They strike from the air and are gone' },
 ];
 /** The most of its creatures a dwelling keeps waiting. */
 export const dwellingHolds = (d: Dwelling): number => d.growth * 2;

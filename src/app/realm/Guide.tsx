@@ -2,6 +2,7 @@
 // time. Nobody reads a wall; somebody who wants to know about roads reads about roads.
 import { K, def, type Faction } from '../../kinds';
 import { useState } from 'preact/hooks';
+import { TRICKS, hexDef } from '../../hex/data';
 import { PLAYABLE, people } from '../../realm/data';
 import { creatureIcon } from './bits';
 import { icon } from './icons';
@@ -22,7 +23,7 @@ const CHAPTERS: readonly Chapter[] = [
   { icon: 'keep', name: 'The town', text: [
     'You stand looking over it. Every place it has built is there: tap one to see what it does, and to recruit, trade or hire where it stands. A hammer in a ring marks ground where something can be built this morning. Drag to look along the valley.',
     'One building a morning. A dwelling brings its creatures at once and more every week (seven days): they wait in its yard until you recruit them, into a hero standing in town or into the garrison. Recruit, at the side, takes everyone you can pay for at one tap.',
-    'Walls put arrow towers beside whoever defends, two a level. The Smithy makes every soldier hit harder and take less.'] },
+    'Walls put a wall and a gate before whoever defends, and a tower for each level. The Smithy makes every soldier hit harder and take less.'] },
   { icon: 'hammer', name: 'The town’s tree', text: [
     'Build, at the side, opens a town’s places as a tree: each stands after what it needs. Tap one to see what its next level costs and what stands in its way; the bar under the tree builds it.',
     'The hall wants its tavern, then its market, then the third level of walls, and its fourth level may stand in only one of your towns. A storehouse brings timber and iron.',
@@ -32,25 +33,34 @@ const CHAPTERS: readonly Chapter[] = [
     'Your town pays gold every morning, and a mine pays whoever’s flag flies on it.',
     'A town’s first buildings are made of timber, from a sawmill; arms and engines want iron, from an iron mine; the best buildings and creatures want crystal, from a crystal mine or a cleared bridge. You begin with a little timber and iron, and a sawmill stands near your town with nobody over it.',
     'A Market in a town of yours trades any of the four for another, at twice its worth.'] },
-  { icon: 'swords', name: 'Fights', text: [
-    'Send a hero at wild things, a town or another hero and the card says how the fight would go if it were fought now, and what you would lose. The battle then fights itself: watch it, hurry it, or skip to the end. Losses don’t come back.',
-    'An easy win over wild things goes past without stopping the day: the menu can show you every battle, or none.',
-    'When an army is too big for the field, each figure on it stands for several soldiers, and the number beside it says how many are still on their feet.',
-    'Tap the picture of any creature, in a town, on a hero’s sheet or on the card of a place it guards, to see what it is made of and whom it beats.'] },
+  { icon: 'swords', name: 'A battle', text: [
+    'When your hero meets an enemy the day stops, and you command the field. Each kind of creature is one figure with its number at its feet. A round gives every one of them a turn, the fastest first: the row along the top is who comes next.',
+    'On its turn a stack goes somewhere, or goes and strikes, or shoots, or waits until later in the round, or stands on guard: hurt a third less, and whoever steps beside it is stopped. Tap an enemy and you see what the blow would do, to the last soldier, for there is no luck in it. Tap again, or the gold button, and it is done. To strike from another side, tap the hex you want to stand on.',
+    'What is struck strikes back, once a round. So send in first whoever can bear it, and the rest strike free.',
+    'Fight it for me, under More, hands the rest to your captains. Fall back ends a battle that is lost: whoever has an enemy beside them takes a last blow, and the rest get home.',
+    'An easy win over wild things goes past without stopping the day. The menu can give you every battle, or leave them all to your captains.'] },
+  { icon: 'map', name: 'The ground', text: [
+    'The field is the place on the map where you met, and it is the same field whenever anybody fights there. Rocks stop feet and arrows. In woods, shots do a third less. A bog takes twice the pace. From a rise, a shot carries three hexes further.',
+    'A shot does full harm within six hexes and half beyond. With an enemy beside it a stack cannot shoot at all, and has only its knives: so guard your bows, and get to theirs.',
+    'A place’s card says how the fight would go if your captain fought it. With your own hand on it, it should go better.'] },
+  { icon: 'keep', name: 'Sieges', text: [
+    'A town with walls is fought at its walls. The first level is a wall, a gate and a tower. The second adds a ditch, which stops whoever steps in it, and another tower. The third has three.',
+    'Every attacker brings a ram, which strikes the gate each round from the second: it takes two, three or four blows. Catapults, Mortars, Thunderers, Tyrants and a Colossus break the wall itself. What flies goes over.',
+    'Towers shoot as each round begins. Whoever shoots from behind the wall is in cover and does full harm at any distance.'] },
   { icon: 'flag', name: 'Going after a rival', text: [
     'Tap a rival hero you can see and yours goes after it: its road ends wherever that hero stands, all through the day and on the mornings after, for as long as it is in sight. Out of sight, yours makes for where it was last seen.',
     'One that goes to ground behind its own walls is not followed in: your hero draws up beside the town.'] },
   { icon: 'star', name: 'Heroes', text: [
-    'A hero goes on levelling for as long as it fights: every level is one of two skills to pick. Each is known for one thing: under a Knight, blades hit harder; under a Ranger, Archers shoot further, and she sees further through the fog; after a fight a Healer wins, some of the fallen get up again. Tap a hero’s face to see it.',
+    'A hero goes on levelling for as long as it fights: every level is one of two skills to pick. Each is known for one thing: under a Knight, blades hit harder; under a Ranger, Archers do full harm further off, and she sees further through the fog; after a fight a Healer wins, some of the fallen get up again. Tap a hero’s face to see it.',
     'A beaten hero is back in your town two days later with nobody under its banner. The Tavern hires a second and a third.',
-    'Your heroes may stand in one town or on one tile, and walk past each other; tell one to travel with another and they march as one, as far as the slower can, and fight side by side, each leading its own army.'] },
+    'Your heroes may stand in one town or on one tile, and walk past each other; tell one to travel with another and they march as one, as far as the slower can, and fight as one host: the best of what each knows counts for all, and any of them casts the round’s spell.'] },
   { icon: 'chalice', name: 'Treasure', text: [
     'An old grave holds an artifact, and its card says which before you fight for it: a trinket, a treasure or a relic. A hero carries four, and each does one thing while it is carried.',
     'Tap a hero’s face to see what it carries; heroes standing together can hand things to each other, and in your own town a hero can leave something for another to take up. A fifth thing stays in its grave until a hand is free. A beaten hero keeps what it carries.'] },
   { icon: 'book', name: 'Magic', text: [
-    'A Mages’ Tower in your town teaches spells to heroes standing in it, and shrines on the map teach others to any hero who comes by. A hero knows four. A blue mark on a hero’s face says there is a spell to be learnt where it stands.',
+    'A Mages’ Tower in your town teaches spells to heroes standing in it, a circle for each of its three levels, and shrines on the map teach others to any hero who comes by. A hero knows eight. A blue mark on a hero’s face says there is a spell to be learnt where it stands.',
     'Spells of the road are cast in the morning from the hero’s sheet: a Tailwind to march further, a Hawk’s Eye to see further, and, from a tower’s second level, The Way Home, which sets a hero down in a town of yours at once, with any hero that travels with it (a hero that knows it has it among its orders too: two taps).',
-    'A spell of battle is made ready, and the hero casts it itself in every fight: a boon for its army (Fury, Stoneskin, Mending), or one that strikes the enemy, a Fireball where they stand thickest or a Thunderbolt on their dearest soldier. A fight’s card counts it.',
+    'Spells of battle are cast on the field, one a round, on any of your turns. Fire, lightning and thorns; Fury, Stoneskin and Haste for one of yours; Mire and Daze for one of theirs; Mending for the fallen; Blink, to be somewhere else; and Wolves, if you call them. They grow with the hero’s level.',
     'Spells cost mana, which comes back a little every night, all of it in a town with a tower, and at a well.'] },
   { icon: 'map', name: 'The map and its countries', text: [
     'Parchment covers what nobody has seen. Take the rival’s town to win. Lose your last town and you have lost. Greywater Vale is small: three bridges cross the river between the two towns, and wild things hold each.',
@@ -63,22 +73,15 @@ const CHAPTERS: readonly Chapter[] = [
     'In the deeps stand towns of the three peoples with garrisons of their own, which grow by the week as wild things do. Take one and it is yours: to build, to draw income from, and to recruit its builders’ creatures in, whatever your own people. That is how a Castle ruler comes to lead Hornbacks.',
     'The name beside a town’s own takes you from one town of yours to the next. You have lost only when your last town has.'] },
   { icon: 'scales', name: 'Dwellings', text: [
-    'In the marches stand dwellings whose creatures serve whoever pays: the Dwarves’ Boar Riders, Bolt Throwers (which shoot at nothing but what flies) and Gyrocopters, and Wolves, Ogres and Harpies. Wild things hold each at first.',
+    'In the marches stand dwellings whose creatures serve whoever pays: the Dwarves’ Boar Riders, Bolt Throwers (twice as hard on what flies) and Gyrocopters, and Wolves, Ogres and Harpies. Wild things hold each at first.',
     'After that a hero standing there in the morning hires what waits, from its own sheet: a few come every week, and no more wait than two weeks’ worth. A dwelling is nobody’s and stays so.'], kinds: [K.Runner, K.Flak, K.Gunship, K.Wolf, K.Ogre, K.Harpy] },
   { icon: 'banner', name: 'Peoples', text: [
     'You choose yours before a realm begins, and your rival is of another. Each has its own town, its own six creatures and its own three heroes; the rules are the same for all. A town recruits its builders’ creatures whoever holds it.'] },
-  { icon: 'shield', name: 'The Castle’s creatures', folk: 'knight', text: [
-    'Swordsmen hold a line. Archers shoot over them, and at flyers. Pikemen break Knights and Ogres. Knights trample foot soldiers. Catapults flatten crowds from far off. A Dragon flies over everything but arrows.'] },
-  { icon: 'skull', name: 'The Saurians’ creatures', folk: 'dino', text: [
-    'Raptors are cheap and run at whatever shoots; a line of Swordsmen cuts them down. Spitters are their only bows, and reach flyers. Hornbacks shrug off arrows, break Knights and stand up to Swordsmen, and fall to pikes.',
-    'Skywings fly over a line: only arrows, spit and fire reach them. Thunderers trample crowds, Swordsmen among them. A Tyrant tears through Knights, and pikes are its end.'] },
-  { icon: 'anvil', name: 'The Dwarves’ creatures', folk: 'green', text: [
-    'Axemen hold a line against bows and pikes, and Swordsmen cut through them. Handgunners shoot over them, and bring down flyers. Longrifles outrange any bow and their shot goes through armour (Knights, Hornbacks, a Tyrant, a Colossus); anything on foot in numbers overruns them.',
-    'Steam Wagons burst shells among Swordsmen, Archers, Knights and Raptors, and fall to pikes and Hornbacks. Mortars shell bows and guns from further than those can answer, and are helpless once anything reaches them. An Iron Colossus breaks most things that walk; pikes, Longrifles and anything that flies are its end.'] },
+  { icon: 'shield', name: 'The Castle’s creatures', folk: 'knight', text: [] },
+  { icon: 'skull', name: 'The Saurians’ creatures', folk: 'dino', text: [] },
+  { icon: 'anvil', name: 'The Dwarves’ creatures', folk: 'green', text: [] },
   { icon: 'crown', name: 'Wild things', kinds: [K.Goblin, K.Wolf, K.Brigand, K.Ogre, K.Spider, K.Troll, K.Harpy, K.Wraith, K.HillGiant, K.Wyvern, K.Golem, K.Skeleton, K.Lich, K.Wyrm], text: [
-    'Goblins, Wolves and Brigands are everywhere, and at home Giant Spiders with them: Spiders come in numbers at bows and pikes, and a line of blades cuts them down.',
-    'In the marches, Trolls throw rocks from far off and fall to pikes; Harpies fly, and only what shoots can touch them; Wraiths keep old graves and go through armour, so keep your Knights from them.',
-    'In the deeps, Giants are Ogres and more; Wyverns fly; Stone Golems hold passes, shrug off blades and arrows, and fall to pikes and to whatever flies. At the heart an old Dragon sleeps on each hoard, and a Lich with its dead burns bows from further than they shoot. The great ones grow slowly: one Dragon is not two a week later.'] },
+    'Goblins, Wolves, Brigands and Giant Spiders are about every home; Ogres, Trolls, Harpies and Wraiths hold the marches; Giants, Wyverns, Stone Golems and Skeletons the deeps; and at the heart are a Lich with its dead, and an old Dragon asleep on each hoard. The great ones grow slowly: one Dragon is not two a week later.'] },
 ];
 
 export function Guide() {
@@ -91,8 +94,10 @@ export function Guide() {
       </div>
       <div class="how" key={at}>
         <b class="g-title">{c.name}</b>
-        {kinds.length > 0 && <div class="g-folk">{kinds.map((k) => <span key={k}><img src={creatureIcon(k, c.folk ? 0 : -1)} alt="" /><small>{def(k as never).plural}</small></span>)}</div>}
         {c.text.map((t, i) => <p key={i}>{t}</p>)}
+        {kinds.length > 0 && <div class="g-tricks">{kinds.map((k) => (
+          <div key={k}><img src={creatureIcon(k, c.folk ? 0 : -1)} alt="" /><p><b>{def(k).plural}.</b> {hexDef(k).tricks.map((q) => <span key={q}><i>{TRICKS[q].name}.</i> {TRICKS[q].says}. </span>)}{hexDef(k).fly ? 'It flies. ' : ''}{hexDef(k).great ? 'Pikes hurt it twice.' : ''}</p></div>
+        ))}</div>}
       </div>
     </div>
   );

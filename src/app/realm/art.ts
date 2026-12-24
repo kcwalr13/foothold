@@ -240,8 +240,10 @@ export function fieldScale(kind: number): number {
   const [l, r, t] = reachOf(kind), k = Math.max(0.5, Math.min(1.36, Math.min(-1.36 / t, 1.55 / (r - l))));
   return 0.55 * k + 0.5;
 }
+/** How far off the ground whatever flies is painted: the field brings it down to its hex. */
+export const fieldGap = (kind: number): number => Math.max(0, -reachOf(kind)[3]) * fieldScale(kind);
 /** How tall it stands there, in hexes. */
-export const fieldTall = (kind: number): number => -reachOf(kind)[2] * fieldScale(kind);
+export const fieldTall = (kind: number): number => -reachOf(kind)[2] * fieldScale(kind) - fieldGap(kind) * 0.8;
 /** The same for a hero, whatever it rides. */
 export const HERO_HALF = 1.92;
 

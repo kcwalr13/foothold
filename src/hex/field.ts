@@ -100,17 +100,23 @@ export function layGround(place: number, ground: number, holds: number, walls: n
   return g;
 }
 
-/** The rows a host fills, the middle first. */
-const FROM_MIDDLE = [3, 2, 4, 1, 5, 0, 6];
-/** The places a host is drawn up on, for side 0: the front line, those behind it, and room for whoever is left over. */
-const line = (c: number): number[] => FROM_MIDDLE.map((r) => hexAt(2 * c + (r & 1), r));
-const FRONT = line(1), REAR = line(0), THIRD = line(2);
+/**
+ * The rows so many stacks are drawn up in, the middle ones first: spread out while there is room, since a crowd is
+ * what fire and swords are for. (The same rows from either end of the field.)
+ */
+const ROWS_FOR: readonly (readonly number[])[] = [[], [3], [2, 4], [3, 1, 5], [2, 4, 0, 6], [3, 2, 4, 0, 6], [2, 4, 1, 5, 0, 6], [3, 2, 4, 1, 5, 0, 6]];
+/** The places so many stacks of a line stand on, for side 0: `c` hexes in from the edge, and further in again for more than seven. */
+const drawnUp = (n: number, c: readonly number[]): number[] => {
+  const out: number[] = [];
+  for (let i = 0; n > 0 && i < c.length; i++, n -= 7) for (const r of ROWS_FOR[Math.min(7, n)]!) out.push(hexAt(2 * c[i]! + (r & 1), r));
+  return out;
+};
 
-/** Wild things drawn up: the biggest stack parted in two until there are five, or nobody is worth parting. */
+/** Wild things drawn up: the biggest stack parted in two until there are five, or nobody is worth parting: four of anything great, eight of anything else. */
 function parted(army: { kind: number; n: number; w: number }[]): { kind: number; n: number; w: number }[] {
   const out = army.map((s) => ({ ...s }));
   while (out.length < 5) {
-    const s = out.filter((q) => q.n >= 4).sort((p, q) => q.w - p.w || p.kind - q.kind)[0];
+    const s = out.filter((q) => q.n >= (hexDef(q.kind).hp >= 200 ? 4 : 8)).sort((p, q) => q.w - p.w || p.kind - q.kind)[0];
     if (!s) break;
     const n = Math.trunc(s.n / 2), w = Math.trunc((s.w * n) / s.n);
     out.push({ kind: s.kind, n, w });
@@ -135,10 +141,11 @@ export function begin(setup: HexSetup, evs?: Ev[]): Battle {
     // The strongest in the middle; whoever shoots behind whoever does not.
     let army = setup.sides[side]!.army.filter((s) => s.n > 0).map((s) => ({ kind: s.kind as number, n: s.n, w: s.n * hexDef(s.kind).hp })).sort((p, q) => q.w - p.w || p.kind - q.kind).slice(0, ROOM);
     if (setup.sides[side]!.wild) army = parted(army);
-    const taken = new Set<number>();
-    const place = (order: readonly number[]): number => { const h = order.find((q) => !taken.has(q))!; taken.add(h); return side === 1 ? turnedHex(h) : h; };
-    for (const s of army.filter((q) => !hexDef(q.kind).shoots)) b.bands.push(newBand(0, side, s.kind as Kind, s.n, place([...FRONT, ...THIRD, ...REAR])));
-    for (const s of army.filter((q) => hexDef(q.kind).shoots)) b.bands.push(newBand(0, side, s.kind as Kind, s.n, place([...REAR, ...THIRD, ...FRONT])));
+    const near = army.filter((q) => !hexDef(q.kind).shoots), far = army.filter((q) => hexDef(q.kind).shoots);
+    // Whoever strikes in front, whoever shoots behind; more than seven of either stand in a line of their own.
+    const front = drawnUp(near.length, near.length > 7 ? [1, 2] : [1]), rear = drawnUp(far.length, far.length > 7 && near.length <= 7 ? [0, 2] : [0]);
+    const taken = new Set([...front, ...rear.slice(0, 7)]), spare = drawnUp(21, [2, 1, 0]).filter((h) => !taken.has(h));
+    for (const [line, at] of [[near, front], [far, rear]] as const) line.forEach((s, i) => { const h = at[i] ?? spare.shift()!; b.bands.push(newBand(0, side, s.kind as Kind, s.n, side === 1 ? turnedHex(h) : h)); });
   }
   // Numbers of their own, side by side: side 0's from 0, side 1's from 100, whoever is called after from 200.
   let i = 0, j = 100;

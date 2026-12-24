@@ -326,7 +326,8 @@
 .b-seat small { display: flex; align-items: center; gap: 3px; font: 700 13px/1 var(--text); color: #bcd6ff; }
 .b-seat.right small { justify-content: flex-end; }
 .b-screen i.drop { display: inline-block; width: 9px; height: 12px; background: radial-gradient(circle at 40% 62%, #a8d2ff, #3b7de0 60%, #1b4692); clip-path: path('M4.5 0 C5.5 3 9 5 9 8 A4.5 4 0 0 1 0 8 C0 5 3.5 3 4.5 0 Z'); }
-.b-queue { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 2px; overflow: hidden; pointer-events: auto; }
+.b-queue { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; pointer-events: auto; }
+.b-queue::before, .b-queue::after { content: ''; margin: auto; }
 .b-chip { position: relative; flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border-radius: 9px; border: 2px solid #8a6a34; background: linear-gradient(180deg, #30466f, #16213c); overflow: hidden; }
 .b-chip.s1 { background: linear-gradient(180deg, #70342c, #3a1512); }
 .b-chip.wild { background: linear-gradient(180deg, #54525a, #2a282e); }
@@ -363,6 +364,17 @@
 .b-spell b { font: 700 13.5px/1.1 var(--name); color: #ffe7ae; }
 .b-spell small { font: 500 12px/1.18 var(--text); color: #ddcfee; }
 .b-spell em { display: flex; align-items: center; gap: 3px; font: 700 14px/1 var(--text); color: #bcd6ff; }
+/* The practice field: which battle it is to be. */
+.b-practice { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 20%, #4a3a52, #17101c 75%); }
+.b-practice .r-card { width: min(600px, 90vw); display: flex; flex-direction: column; gap: 9px; }
+.b-sorts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.b-sorts .r-btn { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 5px 10px; text-align: left; }
+.b-sorts img { width: 36px; height: 36px; }
+.b-sorts span { display: flex; flex-direction: column; gap: 1px; }
+.b-sorts b { font: 700 15px/1.1 var(--name); }
+.b-sorts small { font: 500 12.5px/1.2 var(--text); opacity: 0.85; }
+.r-pair { display: flex; gap: 8px; }
+.r-pair .r-btn { flex: 1 1 0; }
 .b-primer { width: min(520px, 86vw); }
 .b-primer ul { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .b-primer li { display: flex; align-items: center; gap: 10px; font: 500 14.5px/1.25 var(--text); }

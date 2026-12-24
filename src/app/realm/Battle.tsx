@@ -10,7 +10,7 @@ import { BESIDE, HEXES, distance } from '../../hex/grid';
 import { HG, type Band, type Battle, type Cmd, type Ev } from '../../hex/types';
 import { SPELLS, classOf } from '../../realm/data';
 import { outcomeOf, stage } from '../../realm/fight';
-import type { FightReport, FightSetup, Outcome, Stack } from '../../realm/types';
+import { GR, type FightReport, type FightSetup, type Outcome, type Stack } from '../../realm/types';
 import { sfx } from '../sound';
 import { Army, creatureIcon, portrait, spellIcon } from './bits';
 import { FieldView, NOTHING, type Overlay, type Who } from './fieldview';
@@ -135,7 +135,7 @@ export class Fight {
       if (!t) continue;
       const mine = t.side === this.mine;
       heads.push({ id, text: f.n >= t.n ? 'all fall' : f.n > 0 ? `\u2212${f.n}` : 'hurt', bad: mine });
-      lines.push(id === s.id && f.back ? (f.n > 0 ? `you lose ${f.n} of ${t.n}` : 'you lose nobody') : f.n >= t.n ? `${t.n === 1 ? `the ${many(t.kind, 1)} falls` : `all ${t.n} ${many(t.kind, 2)} fall`}` : f.n > 0 ? `${f.n} of ${t.n} ${many(t.kind, t.n)} fall` : `${many(t.kind, t.n)} hurt`);
+      lines.push(id === s.id && f.back ? (f.n > 0 ? `you lose ${f.n} of ${t.n}` : 'you lose nobody') : f.n >= t.n ? `${t.n === 1 ? `the ${many(t.kind, 1)} falls` : t.n === 2 ? `both ${many(t.kind, 2)} fall` : `all ${t.n} ${many(t.kind, 2)} fall`}` : f.n > 0 ? `${f.n} of ${t.n} ${many(t.kind, t.n)} fall` : `${many(t.kind, t.n)} hurt`);
     }
     if (did.some((e) => e.t === 'push')) lines.push('and are driven back');
     for (const e of did) if (e.t === 'mend') { const t = bandOf(this.b, e.id); if (t) { lines.push(e.up > 0 ? `${e.up} ${many(t.kind, e.up)} get up` : 'it is mended'); heads.push({ id: e.id, text: `+${e.up}`, bad: false }); } }
@@ -384,7 +384,7 @@ export function BattleScreen({ setup, mine, wise, cmds = [], seats, seed, biome,
   const rev = f.rev.value;
   useEffect(() => {
     const who = (k: 0 | 1): Who => { const s = setup.seats[k], l = s.lead; return { owner: s.owner, people: s.people, ...(l ? { hero: { cls: Math.max(0, classOf(l.kind, l.who ?? 0).spec - 1) } } : {}) }; };
-    const v = new FieldView(canvas.current!, f.b, [who(0), who(1)], biome, seed);
+    const v = new FieldView(canvas.current!, f.b, [who(0), who(1)], biome, seed, setup.ground === GR.Bridge);
     v.siege(f.b);
     v.speed = speed;
     f.view = v;

@@ -20,7 +20,11 @@ async function build(town: Locator, place: RegExp) {
 }
 // The battles these tests look at are mostly won easily, and an easy one goes past without its scene: here every one is shown.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { if (!localStorage.getItem('foothold.realm.watch')) localStorage.setItem('foothold.realm.watch', '2'); });
+  // (And whoever plays these has fought before: the page that says how is one test's to look at.)
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('foothold.realm.watch')) localStorage.setItem('foothold.realm.watch', '2');
+    if (!localStorage.getItem('foothold.battle.known')) localStorage.setItem('foothold.battle.known', '1');
+  });
 });
 /** Picks a hero by its face and opens the tray over the faces, where its army and its orders are. */
 async function orders(p: Page, name: string) {
@@ -72,25 +76,34 @@ async function tapTile(p: Page, tx: number, ty: number) {
   }
   await p.locator('.realm canvas').tap({ position: { x: at.x, y: at.y } });
 }
-/** Lets the day run to its dusk, quickly, answering any battle on the way. */
-/** Waits until a watched battle is `tick` ticks in and slows it to a crawl there, so that a slow machine cannot
- *  let it end by itself while the test is still looking at it (the Skip button would be gone, and the tap wait
- *  for ever: it happened once on GitHub, in the build of Dec 17). Skip steps the fight to its end whatever the pace. */
-async function holdBattle(p: Page, tick: number) {
-  await p.waitForFunction((t) => {
-    const b = (window as Any).__battle;
-    if (!b || b.g.tick <= t) return false;
-    b.speed = 0.01;
-    return true;
-  }, tick);
+const field = (p: Page): Locator => p.getByRole('dialog', { name: 'The battle' });
+/** The captains take a battle from where it stands, to its end. */
+async function captains(p: Page) {
+  await field(p).getByRole('button', { name: 'Orders for the whole battle' }).tap({ timeout: 5000 });
+  await p.getByRole('button', { name: 'Fight it for me' }).tap({ timeout: 5000 });
 }
+/** Waits until a battle on the field has come to a turn of yours. */
+async function yourTurn(p: Page) {
+  await p.waitForFunction(() => { const f = (window as Any).__fight; return !!f && !!f.view && f.yours; }, null, { timeout: 30_000 });
+}
+/** Taps a hex of the field, where the screen has drawn it. */
+async function tapHex(p: Page, h: number) {
+  const [x, y] = await p.evaluate((q) => (window as Any).__fight.view.at(q), h);
+  await field(p).locator('canvas').tap({ position: { x, y } });
+}
+/** What the field was left with is what the realm was told: the same soldiers, stack for stack. */
+const sameField = (p: Page): Promise<boolean> => p.evaluate(() => {
+  const b = (window as Any).__fight.b, f = (window as Any).__realm.battle.value;
+  const stood = (k: number) => { const n: Record<number, number> = {}; for (const s of b.bands) if (s.side === k && s.n > 0 && !s.called) n[s.kind] = (n[s.kind] ?? 0) + s.n; return n; };
+  const told = (k: number) => { const n: Record<number, number> = {}; for (const st of f.after[k]) n[st.kind] = (n[st.kind] ?? 0) + st.n; if (f.winner === k) for (const st of f.mended) n[st.kind] = n[st.kind]! - st.n; for (const q of Object.keys(n)) if (n[Number(q)] === 0) delete n[Number(q)]; return n; };
+  return [0, 1].every((k) => JSON.stringify(stood(k)) === JSON.stringify(told(k)));
+});
 
+/** Lets the day run to its dusk, quickly, with the captains fighting any battle on the way. */
 async function dusk(p: Page) {
   await ask(p, '(m) => { m.speed.value = 30; }');
   for (let i = 0; i < 60; i++) {
-    // (A button seen may be gone by the time it is tapped, on a slow machine: the battle fought itself out. The
-    // next turn of the loop finds what took its place.)
-    if (await p.getByRole('button', { name: 'Skip to the end' }).count()) await p.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 2000 }).catch(() => {});
+    if (await field(p).count()) await captains(p).catch(() => {});
     if (await p.getByRole('button', { name: 'Go on' }).count()) await p.getByRole('button', { name: 'Go on' }).tap({ timeout: 2000 }).catch(() => {});
     if ((await ask<string>(p, '(m) => m.phase.value')) !== 'day') return;
     await p.waitForTimeout(150);
@@ -138,24 +151,18 @@ test('the Realm: a fight is fought for what wild things guard, and a chest is go
   for (let d = 0; d < 4 && !(await ask<number>(p, '(m) => m.g.heroes[0].chests.length')); d++) {
     await p.getByRole('button', { name: 'Begin the day' }).tap();
     await ask(p, '(m) => { m.speed.value = 30; }');
-    await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
-    if (await p.getByRole('dialog', { name: 'The battle' }).count()) {
-      // The battle fights itself on the screen: both sides are counted above it, and it can be hurried or skipped.
-      const battle = p.getByRole('dialog', { name: 'The battle' });
-      await holdBattle(p, 8);
-      await expect(battle.locator('.r-bside.s0')).toContainText('Sir Aldric');
-      await expect(battle.locator('.r-bside.s1')).toContainText('Wild things');
+    await p.waitForFunction(() => (window as Any).__realm.field.value || (window as Any).__realm.phase.value !== 'day');
+    if (await field(p).count()) {
+      // The day stops for it, and it is yours to fight: who stands on each side, and whose turns come next.
+      await yourTurn(p);
+      await expect(field(p).locator('.b-seat').first()).toContainText('Sir Aldric');
+      await expect(field(p).locator('.b-seat.right')).toContainText('Wild things');
+      expect(await field(p).locator('.b-chip').count()).toBeGreaterThan(3);
       await noSmallButtons(p);
       await p.screenshot({ path: info.outputPath('realm-battle.png') });
-      await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+      await captains(p);
       await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
-      // What the screen fought is what the rules fought: the same soldiers are left.
-      expect(await p.evaluate(() => {
-        const b = (window as Any).__battle, f = (window as Any).__realm.battle.value;
-        const left = (k: number) => b.g.ents.filter((e: Any) => e.owner === k && e.hp > 0 && e.lead === 0).length;
-        const said = (k: number) => f.after[k].reduce((s: number, st: Any) => s + st.n, 0) - f.mended.reduce((s: number, st: Any) => s + st.n, 0) * (f.winner === k ? 1 : 0);
-        return [left(0) === said(0), left(1) === said(1), b.g.tick === f.ticks];
-      })).toEqual([true, true, true]);
+      expect(await sameField(p)).toBe(true);
       await noSmallButtons(p);
       await p.screenshot({ path: info.outputPath('realm-fight.png') });
     }
@@ -230,7 +237,7 @@ test('the Realm: two heroes share a town, either takes the recruits, and one can
   await about(p, 'Maren');
   const sheet = p.getByRole('dialog', { name: 'Maren' });
   await expect(sheet).toContainText('Ranger of the Greywood');
-  await expect(sheet).toContainText('Archers under this banner shoot a tile further');
+  await expect(sheet).toContainText('Archers under this banner do full harm two hexes further');
   await expect(sheet).toContainText('Nothing yet');
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-hero-sheet.png') });
@@ -324,7 +331,7 @@ test('the Realm: an old grave holds an artifact for the hero who gets to it, and
   await expect(p.getByRole('dialog', { name: 'Aldermere' })).toContainText('Kept here');
 });
 
-test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and another made ready for the fight', async ({ page: p }, info) => {
+test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning, and a shrine teaches another', async ({ page: p }, info) => {
   await realm(p);
   await ask(p, "(m) => { m.g.sides[0].gold = 9000; m.g.sides[0].crystal = 9; m.give({ t: 'build', p: 0, town: 0, b: 10 }); }");
   await p.getByRole('button', { name: 'Open Aldermere' }).tap();
@@ -335,30 +342,31 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   // A hero in town learns what the tower teaches from its own sheet.
   await about(p, 'Sir Aldric');
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
-  await expect(sheet).toContainText('12 of 12 mana');
+  await expect(sheet).toContainText('15 of 15 mana');
   await expect(sheet).toContainText('Taught here');
-  // Two spells dealt by the game, and the Fireball that every tower teaches.
-  await expect(sheet.getByRole('button', { name: /^Learn / })).toHaveCount(3);
+  // Three spells dealt by the game, and the Fireball that every tower teaches.
+  await expect(sheet.getByRole('button', { name: /^Learn / })).toHaveCount(4);
   await expect(sheet.getByRole('button', { name: 'Learn Fireball' })).toBeVisible();
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-tower.png') });
-  for (let i = 0; i < 3; i++) await sheet.getByRole('button', { name: /^Learn / }).first().tap();
-  await expect(sheet).toContainText('Knows 3 of 4 spells');
+  for (let i = 0; i < 4; i++) await sheet.getByRole('button', { name: /^Learn / }).first().tap();
+  await expect(sheet).toContainText('Knows 4 of 8 spells');
   await expect(sheet).not.toContainText('Taught here');
   // Whatever this game's tower teaches, here it knows a Tailwind and Fury.
-  await ask(p, '(m) => { const h = m.g.heroes[0]; h.spells = [0, 2]; h.ready = -1; m.bump(); }');
+  await ask(p, '(m) => { const h = m.g.heroes[0]; h.spells = [0, 2]; m.bump(); }');
   await sheet.getByRole('button', { name: 'Cast Tailwind', exact: true }).tap();
-  await expect(sheet).toContainText('7 of 12 mana');
+  await expect(sheet).toContainText('10 of 15 mana');
   expect(await ask(p, '(m) => [m.g.heroes[0].wind, m.g.heroes[0].mpMax]')).toEqual([33, 1995]);
   await expect(sheet.getByRole('button', { name: 'Cast Tailwind: cast already today' })).toBeDisabled();
-  await sheet.getByRole('button', { name: 'Make Fury ready' }).tap();
-  await expect(sheet.getByRole('button', { name: /^Fury is ready/ })).toHaveAttribute('aria-pressed', 'true');
+  // A spell of battle is cast on the field: there is nothing to do with it in the morning but forget it.
+  await expect(sheet.getByRole('button', { name: 'Forget Fury' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /Cast Fury/ })).toHaveCount(0);
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-spells.png') });
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
   await orders(p, 'Sir Aldric');
   await expect(p.locator('.r-plate .r-mana')).toHaveCount(1);
-  // A shrine's card says what it teaches; a fight's card says what will be cast, and the fight pays for it.
+  // A shrine's card says what it teaches.
   const at = await ask<{ sx: number; sy: number; bx: number; by: number }>(p, `(m) => {
     const s = m.g.sites.find((q) => q.name === 'the Wayside Shrine'), b = m.g.sites.find((q) => q.name === 'Alder Barrow');
     m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
@@ -371,46 +379,66 @@ test('the Realm: a Mages\' Tower teaches spells, one is cast in the morning and 
   await ask(p, '(m) => { m.cam.x = 7; m.cam.y = 17; m.clamp(); m.undo(); }');
   await tapTile(p, at.bx, at.by);
   await expect(p.locator('.r-site')).toContainText('Alder Barrow');
-  await expect(p.locator('.r-site')).toContainText('Sir Aldric will cast Fury.');
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   await dusk(p);
-  // Five for the Tailwind, five for Fury, three back in the night; and the wind has dropped.
-  expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].wind, m.g.heroes[0].items.length]')).toEqual([5, 0, 1]);
+  // Five for the Tailwind, whatever its captain cast on the field, four back in the night; and the wind has dropped.
+  const [mana, wind, items] = await ask<number[]>(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].wind, m.g.heroes[0].items.length]');
+  expect([wind, items]).toEqual([0, 1]);
+  expect(mana).toBeLessThanOrEqual(14);
 });
 
-test('the Realm: a spell that strikes is cast in the battle you watch, and the fight pays for it', async ({ page: p }, info) => {
+test('a spell on the field: the book, the aim, the cast, one a round; and the fight pays for it', async ({ page: p }, info) => {
   await realm(p);
-  // Sir Aldric knows a Fireball and has it ready; Alder Barrow's goblins are a day's march away.
+  // Sir Aldric knows a Fireball; Alder Barrow's goblins are a day's march away.
   const b = await ask<{ x: number; y: number }>(p, `(m) => {
     const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
     m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
-    h.spells = [6]; h.ready = 6;
+    h.spells = [6];
     m.cam.x = 7; m.cam.y = 17; m.cam.zoom = 30; m.clamp(); m.bump();
     return { x: b.x, y: b.y };
   }`);
   await about(p, 'Sir Aldric');
   const sheet = p.getByRole('dialog', { name: 'Sir Aldric' });
   await expect(sheet).toContainText('Fireball');
-  await expect(sheet.getByRole('button', { name: /^Fireball is ready/ })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
   await tapTile(p, b.x, b.y);
-  await expect(p.locator('.r-site')).toContainText('Sir Aldric will cast Fireball.');
   await p.getByRole('button', { name: 'Begin the day' }).tap();
   await ask(p, '(m) => { m.speed.value = 30; }');
-  // The battle is shown, and in it the hero throws its fire: the rules say when it has landed.
-  await p.waitForFunction(() => {
-    const show = (window as Any).__battle;
-    return !!show && show.g.ents.some((e: Any) => e.spell === 1 && e.spellAt === -1);
-  });
-  expect(await p.evaluate(() => (window as Any).__battle.g.ents.filter((e: Any) => e.owner === 1 && e.hp < 45).length)).toBeGreaterThan(0);
+  await yourTurn(p);
+  const battle = field(p);
+  await battle.getByRole('button', { name: 'Spells', exact: true }).tap();
+  const book = p.getByRole('dialog', { name: 'Spells' });
+  await expect(book).toContainText('15 mana');
+  await expect(book).toContainText('One spell a round');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-spellbook.png') });
+  const costs = Number(/, (\d+) mana$/.exec((await book.getByRole('button', { name: /^Fireball, / }).getAttribute('aria-label'))!)![1]);
+  await book.getByRole('button', { name: /^Fireball, / }).tap();
+  await expect(battle.locator('.b-line')).toContainText('Tap where the fire is to fall');
+  // The first tap says what it would do; nothing is cast until the second, or the button beside it.
+  const foe = await p.evaluate(() => { const f = (window as Any).__fight; return f.b.bands.find((s: Any) => s.side !== f.mine && s.n > 0).at; });
+  await tapHex(p, foe);
+  await expect(battle.locator('.b-line')).toContainText(/fall|hurt/);
+  expect(await p.evaluate(() => (window as Any).__fight.cmds.length)).toBe(0);
+  await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-fireball.png') });
-  // (On a slow machine the battle may have fought itself out while the picture was taken: then there is nothing to skip.)
-  await p.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
-  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Sir Aldric cast Fireball.');
+  const before = await p.evaluate(() => { const f = (window as Any).__fight; return { id: f.b.now, n: f.b.bands.filter((s: Any) => s.side !== f.mine).reduce((q: number, s: Any) => q + s.n * 1000 + s.hp, 0) }; });
+  await battle.getByRole('button', { name: 'Cast', exact: true }).tap();
+  await yourTurn(p);
+  // It is the same stack's turn still, the enemy is the worse for it, and there is no second spell this round.
+  const after = await p.evaluate(() => { const f = (window as Any).__fight; return { id: f.b.now, n: f.b.bands.filter((s: Any) => s.side !== f.mine).reduce((q: number, s: Any) => q + s.n * 1000 + s.hp, 0) }; });
+  expect(after.id).toBe(before.id);
+  expect(after.n).toBeLessThan(before.n);
+  await expect(battle.getByRole('button', { name: 'Spells: you have cast this round' })).toBeDisabled();
+  await captains(p);
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('mana spent');
+  const spent = await ask<number>(p, '(m) => m.battle.value.spent[0][0]');
+  expect(spent % costs).toBe(0);
+  expect(spent).toBeGreaterThan(0);
   await p.getByRole('button', { name: 'Go on' }).tap();
   await dusk(p);
-  // Six for the Fireball, three back in the night.
-  expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].items.length]')).toEqual([9, 1]);
+  // What was cast is paid for, and four come back in the night (and three for a level, if the fight was worth one).
+  expect(await ask(p, '(m) => [m.g.heroes[0].mana, m.g.heroes[0].items.length]')).toEqual([Math.min(15, 15 - spent + 4), 1]);
 });
 
 test('the Realm: the whole map can be looked over, drawn near and far with nothing going wrong', async ({ page: p }, info) => {
@@ -618,7 +646,7 @@ test("a town is a tree: a tap says what a place is, the bar builds it, and one o
   await noSmallButtons(p);
 });
 
-test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a big battle is fought by figures, and the way home is to the town you say", async ({ page: p }, info) => {
+test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a battle of hundreds is a few stacks, and the way home is to the town you say", async ({ page: p }, info) => {
   await realm(p);
   // Three heroes, each with seven kinds in hundreds and things carried, a road, and a skill waiting.
   await ask(p, `(m) => {
@@ -629,7 +657,7 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
     m.give({ t: 'hire', p: 0, town: town.id, who: 1 });
     m.give({ t: 'hire', p: 0, town: town.id, who: 2 });
     g.heroes.filter((q) => q.owner === 0).forEach((q, i) => {
-      q.army = [{ kind: 60, n: 140 + i }, { kind: 61, n: 96 }, { kind: 62, n: 48 }, { kind: 63, n: 24 }, { kind: 64, n: 12 }, { kind: 65, n: 3 }, { kind: 21, n: 30 }];
+      q.army = [{ kind: 61, n: 140 + i }, { kind: 62, n: 96 }, { kind: 63, n: 48 }, { kind: 64, n: 24 }, { kind: 65, n: 12 }, { kind: 66, n: 3 }, { kind: 11, n: 30 }];
       q.items = [0, 1, 2].slice(0, 3 - i);
       q.lvl = 14 + i;
       q.spells = [0, 5];
@@ -678,7 +706,7 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
     for (const q of g.heroes) if (q.owner === 0 && q.id !== 0) { q.x = 3; q.y = 21; }
     Object.assign(a, { x: 11, y: 20, gx: -1, gy: -1, then: [] });
     Object.assign(foe, { x: 16, y: 21, gx: -1, gy: -1 });
-    foe.army = [{ kind: 60, n: 150 }, { kind: 61, n: 110 }, { kind: 62, n: 60 }];
+    foe.army = [{ kind: 61, n: 150 }, { kind: 62, n: 110 }, { kind: 63, n: 60 }];
     m.plot = [];
     m.sel.value = 0;
     m.centreOn(13, 20);
@@ -702,47 +730,49 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
   expect(five!.height).toBeLessThan(100);
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-hunt.png') });
-  // Three hundred a side: watched, the field holds figures that each stand for several, and it ends.
+  // Three hundred a side: the field holds a stack for each kind, with its count beside it, and it ends.
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  await p.waitForFunction(() => (window as Any).__realm.battle.value !== null, null, { timeout: 30000 });
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  if ((await battle.count()) === 0) await p.getByRole('button', { name: /Watch/ }).tap();
-  await expect(battle.locator('.r-bscale')).toContainText('Each figure stands for 5 at the most');
-  await holdBattle(p, 12);
-  const figures = await p.evaluate(() => {
-    const b = (window as Any).__battle;
-    return { n: b.g.ents.length, most: Math.max(...b.g.ents.map((e: Any) => e.many)), off: b.g.ents.filter((e: Any) => e.x < 0 || e.y < 0 || e.x >= 45 * 256 || e.y >= 27 * 256).length };
-  });
-  expect(figures.n).toBeLessThan(170);
-  expect([figures.most, figures.off]).toEqual([5, 0]);
+  await p.waitForFunction(() => (window as Any).__realm.field.value !== null, null, { timeout: 30000 });
+  await yourTurn(p);
+  const stacks = await p.evaluate(() => (window as Any).__fight.b.bands.map((q: Any) => ({ side: q.side, n: q.n, at: q.at })));
+  expect(stacks.filter((q: Any) => q.side === 0).length).toBe(7);
+  expect(stacks.filter((q: Any) => q.side === 1).length).toBe(3);
+  expect(new Set(stacks.map((q: Any) => q.at)).size).toBe(10);
+  await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-big-battle.png') });
-  await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toBeVisible();
   await p.getByRole('button', { name: 'Go on' }).tap();
 });
 
-test('an easy fight goes past without its scene, and one that was ever in doubt is shown', async ({ page: p }) => {
-  await realm(p);
+test('an easy fight goes past without its scene, and one that was ever in doubt is yours to fight', async ({ page: p }) => {
   const set = (n: number) => ask<{ x: number; y: number }>(p, `(m) => {
     m.setWatch(1);
     const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
     m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
-    h.army = [{ kind: 60, n: ${n} }, { kind: 61, n: ${n} }]; h.x = 8; h.y = 19;
+    h.army = [{ kind: 61, n: ${n} }, { kind: 62, n: ${n} }]; h.x = 8; h.y = 19;
     m.sel.value = 0; m.bump(); m.give({ t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
     return { x: b.x, y: b.y };
   }`);
+  // Two of each, and the Goblins would cost them something: the day stops for it.
+  await realm(p);
+  await set(2);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await p.waitForFunction(() => (window as Any).__realm.phase.value !== 'day' || (window as Any).__realm.field.value, null, { timeout: 30000 });
+  await expect(field(p)).toBeVisible();
+  await realm(p);
   await set(90);
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  await p.waitForFunction(() => (window as Any).__realm.phase.value !== 'day' || (window as Any).__realm.battle.value, null, { timeout: 30000 });
+  await p.waitForFunction(() => (window as Any).__realm.phase.value !== 'day' || (window as Any).__realm.field.value, null, { timeout: 30000 });
   // Ninety Swordsmen and ninety Archers against a few Goblins: no scene, a line at the top, a line at dusk.
-  expect(await ask(p, '(m) => [m.battle.value, m.phase.value]')).toEqual([null, 'dusk']);
+  expect(await ask(p, '(m) => [m.field.value, m.battle.value, m.phase.value]')).toEqual([null, null, 'dusk']);
   await expect(p.locator('.r-dusk')).toContainText('A fight at Alder Barrow: won');
   expect(await ask(p, '(m) => m.toast.value.text.length > 0')).toBe(true);
-  // The menu says which battles are shown, and every one can be.
+  // The menu says which battles are yours to fight: every one can be, or none.
   await p.getByRole('button', { name: 'Next morning' }).tap();
   await p.getByRole('button', { name: 'Menu' }).tap();
-  await p.getByRole('button', { name: 'Battles: shown, but for the easy ones' }).tap();
-  await expect(p.getByRole('button', { name: 'Battles: every one shown' })).toBeVisible();
+  await p.getByRole('button', { name: 'Battles: you fight all but the easy ones' }).tap();
+  await expect(p.getByRole('button', { name: 'Battles: you fight every one' })).toBeVisible();
   await noSmallButtons(p);
 });
 
@@ -859,7 +889,7 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('saurian-hero.png') });
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
-  // A battle with every beast in it is watched to its end, and what the screen fought is what the rules fought.
+  // A battle with every beast in it, and what the field was left with is what the realm is told.
   await ask(p, `(m) => {
     const h = m.g.heroes[0], den = m.g.sites.find((s) => s.name === 'the Great Bridge');
     m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
@@ -869,18 +899,14 @@ test('the Realm: you choose your people, and the Saurians have a town, creatures
     m.give({ t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
   }`);
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  await expect(battle.locator('.r-bside.s0')).toContainText('Ssarak');
-  await holdBattle(p, 12);
+  const battle = field(p);
+  await yourTurn(p);
+  await expect(battle.locator('.b-seat').first()).toContainText('Ssarak');
+  await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('saurian-battle.png') });
-  await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
-  expect(await p.evaluate(() => {
-    const b = (window as Any).__battle, f = (window as Any).__realm.battle.value;
-    const left = (k: number) => b.g.ents.filter((e: Any) => e.owner === k && e.hp > 0 && e.lead === 0).length;
-    const said = (k: number) => f.after[k].reduce((s: number, st: Any) => s + st.n, 0) - f.mended.reduce((s: number, st: Any) => s + st.n, 0) * (f.winner === k ? 1 : 0);
-    return [left(0) === said(0), left(1) === said(1), b.g.tick === f.ticks];
-  })).toEqual([true, true, true]);
+  expect(await sameField(p)).toBe(true);
   await dusk(p);
   await p.getByRole('button', { name: 'Next morning' }).tap();
   // Back at the menu the choice is remembered, and the realm kept says whose it is.
@@ -954,7 +980,7 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dwarf-hero.png') });
   await sheet.getByRole('button', { name: 'Back to the map' }).tap();
-  // A battle with every soldier and engine in it is watched to its end, and what the screen fought is what the rules fought.
+  // A battle with every soldier and engine in it, and what the field was left with is what the realm is told.
   await ask(p, `(m) => {
     const h = m.g.heroes[0], den = m.g.sites.find((s) => s.name === 'the Great Bridge');
     m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
@@ -964,18 +990,14 @@ test('the Realm: the Dwarves have a hold, guns and engines, and heroes of their 
     m.give({ t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
   }`);
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  await expect(battle.locator('.r-bside.s0')).toContainText('Dorrin Hammerfell');
-  await holdBattle(p, 30);
+  const battle = field(p);
+  await yourTurn(p);
+  await expect(battle.locator('.b-seat').first()).toContainText('Dorrin Hammerfell');
+  await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dwarf-battle.png') });
-  await battle.getByRole('button', { name: 'Skip to the end' }).tap();
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
-  expect(await p.evaluate(() => {
-    const b = (window as Any).__battle, f = (window as Any).__realm.battle.value;
-    const left = (k: number) => b.g.ents.filter((e: Any) => e.owner === k && e.hp > 0 && e.lead === 0).length;
-    const said = (k: number) => f.after[k].reduce((s: number, st: Any) => s + st.n, 0) - f.mended.reduce((s: number, st: Any) => s + st.n, 0) * (f.winner === k ? 1 : 0);
-    return [left(0) === said(0), left(1) === said(1), b.g.tick === f.ticks];
-  })).toEqual([true, true, true]);
+  expect(await sameField(p)).toBe(true);
   await noSmallButtons(p);
 });
 
@@ -1066,7 +1088,7 @@ test('a country made from a seed: chosen on the menu, new every time, found by t
   await expect(p.locator('.r-dusk')).toBeVisible();
 });
 
-test('a country is held by wilder things the deeper it goes: a card names them, and a fight with them is watched to its end', async ({ page: p }, info) => {
+test('a country is held by wilder things the deeper it goes: a card names them, and a fight with them is yours to fight', async ({ page: p }, info) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -1102,7 +1124,7 @@ test('a country is held by wilder things the deeper it goes: a card names them, 
   // Trolls keep something in the marches or the deeps, never at home; and home has Giant Spiders somewhere.
   expect(at.trolls).toBeTruthy();
   expect(at.spiders, 'Giant Spiders at home').toBeTruthy();
-  // A fight with them, watched: the hero is stood beside the Spiders with a host, and sent in.
+  // A fight with them: the hero is stood beside the Spiders with a host, and sent in.
   const sent = await ask<string>(p, `(m) => {
     const g = m.g, h = g.heroes[0], w = g.map.w, x = ${at.spiders!.x}, y = ${at.spiders!.y};
     h.army = [{ kind: 61, n: 24 }, { kind: 62, n: 16 }];
@@ -1116,14 +1138,11 @@ test('a country is held by wilder things the deeper it goes: a card names them, 
   }`);
   expect(sent).toBe('');
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  if (await battle.count()) {
-    await expect(battle.locator('.r-bside.s1')).toContainText('Wild things');
-    await p.waitForFunction(() => !(window as Any).__battle || (window as Any).__battle.g.tick > 20 || (window as Any).__battle.g.winner !== -1);
-    await p.screenshot({ path: info.outputPath('wild-battle.png') });
-    await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
-  }
+  await p.waitForFunction(() => (window as Any).__realm.field.value || (window as Any).__realm.phase.value !== 'day');
+  await yourTurn(p);
+  await expect(field(p).locator('.b-seat.right')).toContainText('Wild things');
+  await p.screenshot({ path: info.outputPath('wild-battle.png') });
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
   await dusk(p);
   // The Spiders are gone from the place, and nothing went wrong on the way.
@@ -1187,9 +1206,9 @@ test('a band at the crossroads: its card says which mine it has marked, the mine
   expect(sent).toBe('');
   const gold = await ask<number>(p, '(m) => m.g.sides[0].gold');
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  if (await battle.count()) await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
+  await p.waitForFunction(() => (window as Any).__realm.field.value || (window as Any).__realm.phase.value !== 'day');
+  await yourTurn(p);
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
   await dusk(p);
   // The band is broken, it paid, and the crossroads is a crossroads again; the mine still flies your flag.
@@ -1239,9 +1258,9 @@ test('a town that is nobody\'s: its card says whose it was and who holds it; tak
   }`);
   expect(sent).toBe('');
   await p.getByRole('button', { name: 'Begin the day' }).tap();
-  await p.waitForFunction(() => (window as Any).__realm.battle.value || (window as Any).__realm.phase.value !== 'day');
-  const battle = p.getByRole('dialog', { name: 'The battle' });
-  if (await battle.count()) await battle.getByRole('button', { name: 'Skip to the end' }).tap({ timeout: 3000 }).catch(() => {});
+  await p.waitForFunction(() => (window as Any).__realm.field.value || (window as Any).__realm.phase.value !== 'day');
+  await yourTurn(p);
+  await captains(p);
   await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Victory');
   await dusk(p);
   expect(await ask(p, `(m) => m.g.sites.find((s) => s.x === ${at.x} && s.y === ${at.y}).owner`)).toBe(0);
@@ -1337,4 +1356,135 @@ test('a huge country: the ground is painted a piece at a time as it comes into v
   await info.attach('huge', { body: await p.screenshot(), contentType: 'image/png' });
   expect(errors).toEqual([]);
   await noSmallButtons(p);
+});
+
+test('a battle by turns, fought with a finger: a tap says what would happen, a second does it, and a word is said the first time of all', async ({ page: p }, info) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript(() => { if (!sessionStorage.getItem('begun')) { sessionStorage.setItem('begun', '1'); localStorage.removeItem('foothold.battle.known'); } });
+  await p.goto('./?nosw&battle=open&people=knight&seed=2');
+  const battle = field(p), primer = p.getByRole('dialog', { name: 'How a battle is fought' });
+  await expect(primer).toContainText('You command the field');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('battle-primer.png') });
+  await primer.getByRole('button', { name: 'To the field' }).tap();
+  await yourTurn(p);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('battle-turn.png') });
+  const now = () => p.evaluate(() => { const f = (window as Any).__fight; return { id: f.b.now as number, cmds: f.cmds.length as number, over: f.b.over as number }; });
+  // To wait is to have the turn later in the round: the same stack comes up again before the round is out.
+  const first = await now();
+  await battle.getByRole('button', { name: 'Wait until later in the round' }).tap();
+  await p.waitForFunction((n) => (window as Any).__fight.cmds.length > n, first.cmds);
+  await yourTurn(p);
+  // A stack in the row along the top is looked at with a tap: what it is made of and what it does.
+  await battle.locator('.b-chip.s1').first().tap();
+  await expect(battle.locator('.b-info')).toContainText('health');
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('battle-look.png') });
+  await battle.getByRole('button', { name: 'Put this away' }).tap();
+  // Eight turns by hand: at an enemy if one can be reached, or toward them; and the last of them on guard.
+  let struck = 0, went = 0;
+  for (let i = 0; i < 8; i++) {
+    await yourTurn(p);
+    const was = await now();
+    const at = await p.evaluate(() => {
+      const f = (window as Any).__fight, s = f.band, t = [...f.targets(s).keys()] as number[];
+      if (t.length > 0) return { h: t[0]!, strike: true };
+      const foes = f.b.bands.filter((q: Any) => q.side !== s.side && q.n > 0), v = f.view.over.reach as number[];
+      const far = (a: number, b: number) => { const [x, y] = f.view.at(a), [u, w] = f.view.at(b); return Math.hypot(x - u, y - w); };
+      const best = [...v].sort((a, b) => Math.min(...foes.map((q: Any) => far(a, q.at))) - Math.min(...foes.map((q: Any) => far(b, q.at))))[0];
+      return { h: best ?? -1, strike: false };
+    });
+    if (at.h < 0 || i === 7) await battle.getByRole('button', { name: 'Stand on guard until its next turn' }).tap();
+    else {
+      await tapHex(p, at.h);
+      await expect(battle.locator('.b-line.pick')).toContainText(at.strike ? /fall|hurt|stand|down/ : 'Go there');
+      expect((await now()).cmds).toBe(was.cmds);
+      await expect(battle.getByRole('button', { name: at.strike ? /^(Strike|Shoot)$/ : 'Go', exact: !at.strike })).toBeVisible();
+      if (at.strike && struck++ === 0) { await noSmallButtons(p); await p.screenshot({ path: info.outputPath('battle-aim.png') }); }
+      if (!at.strike) went++;
+      // By the button once, by a second tap on the same hex after that.
+      if (i % 2) await tapHex(p, at.h); else await battle.locator('.b-do').tap();
+    }
+    await p.waitForFunction((n) => (window as Any).__fight.cmds.length > n || (window as Any).__fight.done, was.cmds);
+    if ((await now()).over >= 0) break;
+  }
+  expect(struck + went).toBeGreaterThan(4);
+  expect(struck).toBeGreaterThan(0);
+  await yourTurn(p);
+  await captains(p);
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText(/The field is (yours|theirs)/);
+  await noSmallButtons(p);
+  // The page that says how is shown once.
+  await p.reload();
+  await yourTurn(p);
+  await expect(primer).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a practice battle from the menu: a town is stormed through its gate, and held from inside', async ({ page: p }, info) => {
+  await p.goto('./?nosw');
+  await p.getByRole('button', { name: 'A practice battle' }).tap();
+  const sheet = p.getByRole('dialog', { name: 'A practice battle' });
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('practice.png') });
+  await sheet.getByRole('button', { name: 'Fight for the Dwarves' }).tap();
+  await sheet.getByRole('button', { name: 'Storm a town' }).tap();
+  await yourTurn(p);
+  const walls = await p.evaluate(() => { const b = (window as Any).__fight.b; return { walls: b.walls, holds: b.holds, up: b.wall.filter((n: number) => n > 0).length, gate: b.ground.findIndex((g: number, h: number) => g === 6 && b.wall[h] > 0), at: b.wall.findIndex((n: number) => n > 0) }; });
+  expect([walls.walls, walls.holds]).toEqual([2, 1]);
+  expect(walls.up).toBeGreaterThan(3);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('battle-storm.png') });
+  await captains(p);
+  const end = p.getByRole('dialog', { name: 'A battle' });
+  await expect(end).toContainText('rounds');
+  await end.getByRole('button', { name: 'Another' }).tap();
+  await sheet.getByRole('button', { name: 'Hold a town' }).tap();
+  await yourTurn(p);
+  expect(await p.evaluate(() => { const b = (window as Any).__fight.b; return [b.walls, b.holds]; })).toEqual([2, 0]);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('battle-hold.png') });
+  // It can be left at any time: nothing hangs on it.
+  await field(p).getByRole('button', { name: 'Orders for the whole battle' }).tap();
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: 'Leave the practice field' }).tap();
+  await expect(p.getByRole('button', { name: 'A new realm' })).toBeVisible();
+});
+
+test('a battle put down in the middle is taken up where it was, and an army can fall back from one', async ({ page: p }) => {
+  await p.goto('./?nosw');
+  await begin(p, { rival: 'Easy' });
+  await ask(p, `(m) => {
+    const b = m.g.sites.find((s) => s.name === 'Alder Barrow'), h = m.g.heroes[0];
+    m.g.sides[0].seen.fill(1); m.seen.fill(1); m.fogRev++;
+    h.army = [{ kind: 61, n: 12 }, { kind: 62, n: 9 }];
+    m.sel.value = 0; m.bump(); m.give({ t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+  }`);
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await ask(p, '(m) => { m.speed.value = 30; }');
+  for (let i = 0; i < 3; i++) {
+    await yourTurn(p);
+    await field(p).getByRole('button', { name: 'Stand on guard until its next turn' }).tap();
+    await p.waitForFunction((n) => (window as Any).__fight.cmds.length > n, i);
+  }
+  await yourTurn(p);
+  const look = () => p.evaluate(() => { const f = (window as Any).__fight; return { cmds: f.cmds.length, round: f.b.round, now: f.b.now, bands: f.b.bands.map((s: Any) => [s.kind, s.n, s.hp, s.at]) }; });
+  const was = await look();
+  expect(was.cmds).toBeGreaterThan(2);
+  await p.reload();
+  await p.getByRole('button', { name: /^Go on with your realm: / }).tap();
+  await yourTurn(p);
+  expect(await look()).toEqual(was);
+  // Falling back is asked for twice: the battle is lost, and whoever got away is home with its hero.
+  await field(p).getByRole('button', { name: 'Orders for the whole battle' }).tap();
+  await p.getByRole('button', { name: 'Fall back', exact: true }).tap();
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: /^Yes, fall back/ }).tap();
+  await expect(p.getByRole('dialog', { name: 'A battle' })).toContainText('Your army fell back');
+  await p.getByRole('button', { name: 'Go on' }).tap();
+  await dusk(p);
+  expect(await ask(p, '(m) => m.g.sites.find((s) => s.name === "Alder Barrow").gone ?? false')).toBe(false);
 });

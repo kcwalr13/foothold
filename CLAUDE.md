@@ -11,8 +11,9 @@ Classic**, that the peoples are the old three sides re-cast, and that a town gro
 The toy-soldier games it grew out of, Classic and Frenzy, came out of the build when Kyle passed the Realm's
 second gate (Dec 13, 2026), as he had decided. Their screens, opponents, labs and tests are in the repository's
 history: `efbc37e` is the last commit with them, and its `CLAUDE.md` and `docs/BALANCE.md` say everything that
-was learnt building them. Their rules engine (`src/sim`) stays: it is the Realm's battlefield, and "The
-battlefield" below says what of it is still alive.
+was learnt building them. Their rules engine (`src/sim`, in real time) fought the Realm's battles until Dec 24,
+2026, when battles by turns took its place: `cd5ef2a` is the last commit with it, and "The battlefield" below
+is about what is there now, `src/hex`.
 
 Kyle is the visionary; Claude builds. The design doc is the source of truth:
 https://claude.ai/artifact/MSPJQ9Ur2J2PK3sCuKWHcF. Its tab "The Realm (M7)" is the Realm's design, with
@@ -52,32 +53,25 @@ Market" below); and the town as a tree (Dec 21; "The town as a tree" below): wha
 hall's fourth level and the walls' third, a Storehouse, and three places where a town takes one building of
 two. It is the first answer to his "nothing to spend on": a Normal ruler's first town had everything by day
 52 and now has it by day 100, and after that gold piles up again. **Next: the eighteen better creatures**
-(a second level for each dwelling, the ones already led made over in town for the difference, the balance
-pass over the three peoples, in which the Castle is the weakest by a clear margin, and Catapults and Mortars
-mended), **then lists and rounds and each people's great work**, and gate 2's note. The Academy and the
-Mages' Tower's third and fourth levels wait for gate 3 (research). What the rival still lacks (somebody to
+(a second level for each dwelling, the ones already led made over in town for the difference, and the balance pass
+over the three peoples), **then lists and rounds and each people's great work**, and gate 2's note. The Academy waits for
+gate 3 (research). What the rival still lacks (somebody to
 watch the ways into its home, and parties beside its main army) is gate 4's, with several rulers.
 **Between the second build and the third came the art pass** (Dec 21, at night; Kyle: "Can you do an art /
 style / UX pass? Make everything more polished, detailed, and looking like a real AAA game."): every picture,
 the ground, the fog, battles, the panels, the title. It changed no rule: `src/sim`, `src/realm` and `src/ai`
 are what they were. "The look" below is what it made and how to keep to it.
-**Kyle's notes of Dec 22**, having played that build ("Overall looks much better!"), are four. Three are built:
-"Combat visuals sometimes blink or flash, especially when there are a lot of units" ("The look", a battle);
-"If you would enter battle against a trivial enemy, the battle scene is skipped" (`walkover` in `game.ts`); and
-"Navigating the overworld is still very clunky when you have 3 heroes recruited, since they take up so much of
-the screen" (the row of faces, "In the app" below). The fourth is the next milestone's worth of work: **"I'd like
-to make combat turn based so that battlefield strategy, spells, etc become important."** Asked, he chose the
-classic Heroes style (a stack for each kind on hexes, turns by speed, a spell a round), 3 to 5 minutes for a
-battle that matters, and all four of spells, ground, creature abilities and sieges. The design is the doc's fourth
-tab, "Battles by turns": five builds, the first a practice battle from the menu.
-**Then, Dec 23: "The combat is good for now and doesn't need luck. Do another pass on making the visuals and UX
-really good."** So battles have no dice (his, and settled), and before any battle by turns came **the second
-visuals and UX pass** ("The look" and "In the app" below say what it made: a town is a painted valley you stand
-in, creatures have cards, the ground is repainted, the small map is a page of an atlas, and levels, chests, dusk,
-weeks and endings are occasions). Like the first it changed no rule: `src/sim`, `src/realm` and `src/ai` are what
-they were. "Good for now" can be read two ways (the design is approved, or leave battles be for a while): **he has
-been asked which; build nothing of the battles by turns until he says.** When they are built they go before the
-better creatures, which would otherwise be balanced twice.
+**Then battles by turns** (Dec 24). Kyle, Dec 22: "I'd like to make combat turn based so that battlefield strategy,
+spells, etc become important." Asked, he chose the classic Heroes style (a stack for each kind on hexes, turns by
+speed, a spell a round), 3 to 5 minutes for a battle that matters, and all four of spells, ground, creature
+abilities and sieges. Dec 23: "The combat is good for now and doesn't need luck": **battles have no dice**, his and
+settled. Dec 24: **"Implement turn based battles. Also, add more depth to the game."** The design is the doc's fourth
+tab, "Battles by turns"; all five of its builds are in ("The battlefield" below), and the old real-time engine is
+out of the build. Between the two came **the second visuals and UX pass** (Dec 23: "Do another pass on making the
+visuals and UX really good"; "The look" and "In the app" say what it made).
+**Now: depth.** "Add more depth" is the rest of what he approved on Dec 16, in its order: the eighteen better
+creatures (gate 2), then trees for the nine hero classes and an Academy with research (gate 3), then what is left
+of gate 2 (lists and rounds, great works), several rulers (gate 4), quests and the long game (gate 5).
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -90,14 +84,14 @@ stack up waiting for him.
 
 ## The Realm (M7)
 
-- `src/realm` is the slow game's rules, pure and deterministic like `src/sim`: whole numbers only, no DOM, no
+- `src/realm` is the slow game's rules, pure and deterministic like `src/hex`: whole numbers only, no DOM, no
   `Date`, no `Math.random`, no `Math.sin` (the map is drawn with whole-number strokes; `speck` is its noise). A
   game is a seed and the orders of each morning. `types.ts` (the realm, orders, the day's events), `data.ts`
   (every number: `REALM`, a people's creatures and buildings, `GUARDS`, heroes' names), `map.ts`, `path.ts`,
   `state.ts`, `day.ts` (`order`, `runDay`, `forecast`), `fight.ts`.
 - **A morning** is orders, applied at once and each checked (`order` returns why not): `go`, `then`, `undo`,
   `halt`, `with`, `stance`, `build`, `recruit`, `shift`, `hire`, `skill`, `chest`, `hand`, `drop`, `pick`,
-  `learn`, `forget`, `ready`, `cast`. An order touches only its own side, so the two sides' mornings can't
+  `learn`, `forget`, `cast`. An order touches only its own side, so the two sides' mornings can't
   interfere. **A day** is `runDay`: 120 ticks in which every hero with
   somewhere to go steps when its movement allows (a step is due when `(spent + cost) * 120 <= mpMax * tick`),
   all judged by where everyone stood when the tick began; then heroes of different sides that stand next to
@@ -154,30 +148,27 @@ stack up waiting for him.
   (the rival reckons that way). A step on a road or a bridge costs 75, half a meadow's (`STEP`; it was 100).
   No step cuts a corner past water or mountain. `from(g, x, y)` is the realm as a road sees it from a stop
   that is a place: ground like any other, since the hero will be standing on it.
-- **Fights are fought on the rules engine**: `src/sim/battle.ts` stages two armies on a small open field
-  (`mode: 'battle'`), every soldier a unit while neither side has more than `FIGURES` (72) and **figures**
-  beyond that ("Kyle's notes of Dec 21" below), and `step` plays it. `seek` in `step.ts` sends whoever has nothing
-  to do at the middle of what is left of the other army; a side with towers waits by them until pressed.
-  A battle has no dice: the same setup is the same fight, so `forecast` (what the card shows before you
-  commit) is the fight itself, fought ahead of time, and the screen's battle is the fight staged again and
-  stepped to `FightReport.ticks`. Seat 0 stands on the left: side 0 always takes it, side 1 the other, and
-  wild things whichever is free. A hero on the battlefield is a leader (`lead`), as the old game's heroes were: its level and its
-  Offence, Defence and Vitality count there; the rest of its skills are for the road (`SKILL_SAYS`). A side
-  of a battle is `parts` (`BattlePart`): each led company is an army of its own (groups 0 to 2, so a hero's
-  aura is for its own soldiers) and everyone without a hero is group 3 (`groupsOf`); `survivors(g, p, group)`
-  reads a company back.
-  `src/sim/battle.test.ts` pins the winner, length and checksum of five set battles: they change only when
-  the battlefield's rules do, and a change to them is to be said out loud (and the league run again).
+- **A fight stops the day** (Dec 24). `dayPlay` in `day.ts` is the day as a generator: whenever a fight has to be
+  fought it hands out a `FightAsk` (the `FightSetup`, where, and on what tick) and goes on from the `Outcome` it is
+  given. `runDay` answers each with `fought` (`fight.ts`: both captains, at once, remembered by what was asked);
+  the screen lets the player fight it on the field and hands back what came of it. Everything after a fight goes by
+  the outcome and nothing else, so a day is the same day whoever fought it. A `FightSetup` is two `seats` (`army`,
+  `parts`, `lead` with its mana and spells, `arms`, `walls`, `stance`), who comes to whom (`first`: whoever walked
+  up has the first turn at equal pace; two who met half way, by the day's number), and the field (`place`, `ground`,
+  `biome`). Seat 0 stands on the left: side 0 always takes it, side 1 the other, and wild things whichever is free.
+  `forecast` is the fight as **your captain** would fight it, and the card says so: with your own hand on the field
+  it should go better. A stance of -1 is a seat that cannot fall back (behind its own walls, or wild).
+- **An army of parts.** Each led company is a part of its own (its hero's skills, Sorcery and spells are for all of
+  the side, its First aid for its own), and `settle` shares what fell among the parts that brought that kind.
 - Wild things (`K.Goblin`, `K.Wolf`, `K.Brigand`, `K.Ogre`) are units nobody trains; `cost` is their worth in a
   fight. Guards grow 12% a week.
 - **Heroes with character** (gate 3, build 1). A side's three heroes are a Knight, a Ranger and a Healer, in
   that order (`CLASSES`, `classOf(hero.kind, hero.who)`), each with a name and title of its own (`heroCard`) and one thing
-  it is known for, which is data: `spec` (how the battlefield knows it: `SPECS` in `src/sim/data.ts`, read by
-  `known()` in `step.ts` for `reach` and `damage`: the Knight's Swordsmen, Pikemen and Knights hit 12% harder,
-  the Ranger's Archers shoot a tile further, each only for its own company and only while it stands),
+  it is known for, which is data: `spec` (how the battlefield knows it: `SPECS` in `src/realm/skills.ts`, read into a side's
+  `Backing` by `backingOf` in `fight.ts`: the Knight's Swordsmen, Pikemen and Knights hit 12% harder, the Ranger's
+  Archers shoot two hexes further),
   `sight` (the Ranger sees two tiles further: `sightOf`, which the screen's `liftFog` uses too) and `mend` (a
-  fifth of a Healer's own fallen get up after a fight won: `settle`, on top of First aid). A fight without a
-  `spec` keeps the checksum it had. The Tavern hires whichever hero is asked for (`hire` with `who`,
+  fifth of a Healer's own fallen get up after a fight won: `settle`, on top of First aid). The Tavern hires whichever hero is asked for (`hire` with `who`,
   `unhired`); the rival's are Lady Isolde, Corwin and Sister Edda, by the same rules.
 - **Peoples** (gate 4, builds 2 and 3; Kyle, Dec 14: "Both peoples sound good. Proceed with both."). A people is data
   (`PEOPLES` in `src/realm/data.ts`: `knight` the Castle, `dino` the Saurians, `green` the Dwarves; `PLAYABLE` is the order a menu
@@ -195,46 +186,33 @@ stack up waiting for him.
     peoples)` names each first town as its people call it;
   - **a class belongs to a people**: `classOf(kind, who)`, where `kind` is what the hero is on a battlefield.
     A class's `spec` is its own and no other's, across all peoples (the Castle's are 1 to 3, the Saurians' 4 to
-    6, the Dwarves' 7 to 9), because it is three things at once: the battlefield's entry in `SPECS`,
+    6, the Dwarves' 7 to 9), because it is three things at once: the entry in `SPECS`,
     the picture it rides in (`paintHero(p, spec - 1, ...)`) and its portrait. `march` is percent more of a
     day's march (`mpOf`): the Stalker's sixteen; `mana` is mana beyond its level's (`manaOf`): the Runesmith's
     ten. The Saurians' three are a Hunt-lord (Raptors, Hornbacks and Tyrants bite 12% harder), a Stalker
     (marches and sees further) and a Shaman (a fifth of the fallen get up); the Dwarves', a Thane (Axemen,
     Handgunners and Longrifles hit 12% harder), an Engineer (Steam Wagons, Mortars and the Colossus do) and a
     Runesmith (the mana);
-  - **the Dwarves' creatures are the Green Army's units, untouched likewise** (Axeman is the old Bayonet,
-    Handgunner the Trooper, Longrifle the Lancer, Steam Wagon the Tank, Iron Colossus the Juggernaut), and
-    their hero is the old Captain, who shoots. **Six of the nine in the proposal Kyle approved have a
-    dwelling**: Boar Riders (`K.Runner`), Bolt Throwers (`K.Flak`) and Gyrocopters (`K.Gunship`) are left for
-    dwellings out on the map; that is Claude's call, logged, and a question put to Kyle. Nothing of theirs
-    flies; Handgunners are their answer to what does. Mortars must set up and cannot shoot close (`setup`,
-    `minRange`), which the seat-swap test covers;
-  - **the Saurians' creatures are the Dino Pack's units, and their battlefield numbers were not touched**:
-    only what they are called (Hornback, Skywing, Thunderer, Tyrant), what they cost and how they grow. What
-    the battlefield made of them, measured (`lab/_peoples.ts`): Raptors beat bows and pikes and are cut down
-    by Swordsmen, whose blades catch three at a time; Hornbacks break Knights and bows, are an even fight for
-    Swordsmen, and fall to pikes; Skywings fly, and only Archers, Spitters, Dragons and other Skywings reach
-    them; Thunderers trample anything on foot in numbers; a Tyrant falls to pikes. A retinue of Raptors and
-    Spitters alone fared much worse against the guards than the Castle's, so it has two Hornbacks in it;
-  - **what a Saurian creature costs was set by open fights, not by the league** (`docs/BALANCE.md`): equal
-    gold of each people's first creatures, each led, on an open field. At the first prices tried the Castle
-    won every one of them, most with two thirds of its army left; at these prices the early ones are close and the
-    late ones the Saurians', who also grow more beasts a week. A league between two rivals swings twenty games
-    in a hundred on a change of four gold a Raptor, and not always the way the change points (cheaper
-    Hornbacks lost it games): it is run to see that nothing is broken, not to set a price;
-  - **the rival builds as its people build** (`BotLevel.builds`, by the town's people): a Saurian one raises
-    its Hornback Pen first and its Spitting Pools late. With the Castle's order it won 14 games of 48 against
-    the Castle; with its own, 34 of 48 (at the first prices tried). It buys the dearest first, so a dwelling
-    built early decides what its gold goes on: Skywings before Spitters, which is right against a Normal
-    Castle rival and wrong against a hoard of Archers. **Known, and next:** a Normal Saurian rival loses to an
-    Easy Castle one more often than not, because Easy hoards cheap soldiers, fights only when sure, and is
-    sure of a Saurian host met on the road. It needs to remember where the other hero was and how strong;
+  - **the Dwarves' and the Saurians' creatures have the numbers of the old armies' units** (`src/kinds.ts`: an
+    Axeman is `K.Bayonet`, a Hornback `K.Horn`), and nothing else of them: what a creature is on the field is
+    `HEX` in `src/hex/data.ts`. Boar Riders, Bolt Throwers and Gyrocopters live in dwellings out on the map.
+    A retinue of Raptors and Spitters alone fared much worse against the guards than the Castle's, so it has two
+    Hornbacks in it;
+  - **prices were set by open fights and are left alone; the field's numbers are made to fit them** (`lab/hextune.ts`:
+    each people's even hosts against the others' at equal gold), and the league between rivals is run after, since
+    what a rival builds first moves it more than any creature's numbers do;
+  - **the rival builds as its people build** (`BotLevel.builds`, by the town's people), and on the hex field that is
+    most of what decides a league: the Saurian one raises its Hornback Pen and its Spitting Pools before anything
+    else (something that stands and something that shoots: 74 games of 144 where, with the pools last, it won 36),
+    the Castle's its Pike Yard before its Stable (78 against the Dwarves where the other way round won 58). It buys
+    the dearest first, so a dwelling built early decides what its gold goes on. **When a league is lopsided, look at
+    the build order and the army it brings before touching a creature**;
   - a new realm is your people against another, drawn by the seed from the rest (`rivalOf(mine, seed)`); the menu keeps the choice
     (`foothold.realm.people`). A link names them with `&people=dino` and `&rival=dino`, and **without them a
     link is the Castle against the Castle**, which the touch tests rely on;
   - **a new people needs**: its `PEOPLES` entry; three classes with `spec`s of their own and their `SPECS`;
     six names (`HEROES`); `paintCreature` cases with `creatureFrame` and `creatureHalf`; `paintHero` and a
-    portrait (`portraits.ts`) for each class; a town look; voices in `battleview.ts`; build orders for both of the rival's
+    portrait (`portraits.ts`) for each class; a town look; voices in `fieldview.ts`; `HEX` numbers and a trick for each creature; build orders for both of the rival's
     levels; two lines in How to play; and the tests in `describe('peoples')`, which go round `PLAYABLE`.
 - **Treasure** (gate 3, build 2). An artifact is data (`ARTIFACTS` in `src/realm/data.ts`): the skill picks it
   is worth (`skills`), tiles further seen (`sight`), gold or crystal every morning, and a `tier` (trinket,
@@ -253,40 +231,24 @@ stack up waiting for him.
   **New places go at the end of a map's list**: `wake` (`save.ts`) wakes a realm kept by an older build onto
   the map as it is now, with the new places as they would stand by then, as long as every place it knew is
   where it was.
-- **Magic** (gate 3, build 3). A spell is data (`SPELLS`): `kind` road or battle, its `cost` in mana, its
-  `circle`, and what it does. A hero has `mana` (`manaOf`: 12 and 2 a level; `REALM.manaNight` back at dusk,
-  all of it in a town of its side with a Mages' Tower, and at a well), knows `REALM.spells` (four) at most,
-  and has one battle spell `ready`. Road spells are cast in the morning (`cast`) and last the day: `Hero.wind`
+- **Magic** (gate 3, build 3; remade for the field Dec 24). A spell is data (`SPELLS`): `kind` road or battle, its
+  `cost` in mana and its `circle`. A battle spell takes its name, words, cost and circle from `HEX_SPELLS`
+  (`src/hex/data.ts`) by its `key`. A hero has `mana` (`manaOf`: 12 and 3 a level, more with Sorcery;
+  `REALM.manaNight` back at dusk, all of it in a town of its side with a Mages' Tower, and at a well) and knows
+  `REALM.spells` (eight) at most. Road spells are cast in the morning (`cast`) and last the day: `Hero.wind`
   (Tailwind: percent more march, read by `mpOf`) and `Hero.eye` (Hawk's Eye: tiles of sight, read by
   `sightOf`) are cleared at dusk, and The Way Home moves the hero to a town of its side at once (`cast` with
   `to`, a town's site; the first town when it names none), **and with it whoever travels with it and stands
-  with it** (Dec 21: a company that crossed a country as one comes home as one). A
-  battle spell is skill picks for one fight: `partOf` adds them to the hero's skills when `castOf(h)` says it
-  has the spell ready and the mana (`FightPart.cast`), so a forecast counts it and the battlefield has no rule
-  for it; `settle` takes the mana, and reads First aid from the company's own skills (so Mending counts).
-  `taught(seed)` deals the first circle: two to a Mages' Tower's first level (`towerSpells`; `TB.tower` is the
-  eleventh building, at the end of the list, so an older town has no level for it), the other two to the
-  shrines (`ST.Shrine`, `Site.spell`, `shrined`); the tower's second level teaches the second circle. A hero
-  arriving at a shrine learns its spell if it has room (`shrine`), and at a well drinks (`ST.Well`, `well`);
-  both stay. `learn` works where `teachesAt` says: a town of its side with a tower, or a shrine it stands on.
-  The first battle spell a hero learns is made ready. Measured: the rival with its tower built before its
-  Stable beat Easy 84 of 144 (at 1200 gold and 2 crystal; 134 at 700 and 1), so it builds it after (142 of
-  144), and the first level is 800 gold and 1 crystal. It uses magic little: not shrines, wells, Hawk's Eye
-  or The Way Home.
-- **Spells that strike** (asked for by Kyle when he passed gate 3: "ones that they cast during battle (ex:
-  fireball)"). A battle spell with `strike` (Fireball, Thunderbolt) is cast on the battlefield itself:
-  `sideOf` hands the hero's ready spell to the battle as `strike` (one of `STRIKES` in `src/sim/data.ts`),
-  and `spells` in `step.ts` has a leader cast it once, when an enemy soldier is within its `range` (not in
-  the first second), to land `delay` ticks later (`Entity.spell`, `spellAt`, `sx`/`sy`, `stgt`; events
-  `spell` and `struck`). A Fireball is aimed at the soldier about whom it would do the most harm (each one
-  caught counted for no more than it has left) and lands where it was thrown; a Thunderbolt at the dearest
-  soldier and of those the healthiest, and follows it. Ties: the nearer to the caster, then the lower id
-  (compared within one side only). Heroes and towers are not struck, and everything landing on a tick lands
-  in one `land`. `battle.test.ts` holds it to the seat swap, and a fight with no spell keeps its checksum.
-  `taught` gives the first-circle strike to every tower's first level (three spells a level now); new spells
-  go at the end of `SPELLS`, since a kept realm knows its spells by their place. The watched battle draws
-  them from the events (`fireball`, `burst`, `bolt`, and the spell's name over the caster). Measured, the
-  four battle spells are of a size, each with its army: `docs/BALANCE.md`.
+  with it** (Dec 21: a company that crossed a country as one comes home as one). Battle spells are cast on the
+  field, one a round for a side, by whichever hero has the mana; nothing is made ready in the morning, and the
+  `Outcome` says what each hero `spent`. `taught(seed)` deals them: Fireball and three more at a Mages' Tower's
+  first level (`towerSpells`; `TB.tower` is the eleventh building), the second circle at its second, the third
+  (Chain Lightning, Daze, Call the Wild) at its third, and three to the shrines (`ST.Shrine`, `Site.spell`,
+  `shrined`). A hero arriving at a shrine learns its spell if it has room (`shrine`), and at a well drinks
+  (`ST.Well`, `well`); both stay. `learn` works where `teachesAt` says: a town of its side with a tower, or a
+  shrine it stands on. New spells go at the end of `SPELLS`, since a kept realm knows its spells by their place.
+  The rival keeps ten mana back for the field once it knows a spell of battle, and builds its tower after its
+  Stable. It uses road magic little: not shrines, wells, Hawk's Eye or The Way Home.
 - **Every fight of a tick is fought by the blades and mail each side had when the tick began** (`forge` in
   `runDay`). Found in the lab when the classes went in: two rivals storming each other's towns on the same
   tick were not mirror images, because the first to be looked at took the other's town, and with it the
@@ -333,7 +295,7 @@ stack up waiting for him.
   came up. It waits for gate 4's sharper rival.
 - **In the app** (`src/app/realm`): `game.ts` (`RealmGame`: selection, camera, and the playback of a day the
   rules have already played), `draw.ts` (the map), `paint.ts` (the ground, painted once), `art.ts` (every
-  picture), `battleview.ts` (a battle, watched), `Realm.tsx` (the panels), `Town.tsx`, `Creature.tsx`, `Occasions.tsx`,
+  picture), `Battle.tsx`, `fieldview.ts`, `fieldart.ts` and `Practice.tsx` (a battle; "The battlefield" below), `Realm.tsx` (the panels), `Town.tsx`, `Creature.tsx`, `Occasions.tsx`,
   `Guide.tsx`, `bits.tsx` (the small pictures and lines they share), `save.ts`, `realm.css`. To keep it so:
   - while a day plays back the realm is already at the next morning, so the screen draws from its own picture of
     it (`shown`, `owners`, `gone`, `guards`, `was`, and its own `seen`/`vis`), changed an event at a time
@@ -356,10 +318,9 @@ stack up waiting for him.
     Take for what lies where it stands. A hero's plate shows small pictures of what it carries; a barrow's card
     says what lies in it before anyone fights for it; a town's sheet says when something is kept there. The
     sheet is the home of magic too: a mana bar under the experience, a line for each spell it knows
-    (`SpellLine`, `paintSpell`, `spellIcon`) with Cast, Make ready or Ready, and Forget, and "Taught here"
+    (`SpellLine`, `paintSpell`, `spellIcon`) with Cast, for one of the road, and Forget, and "Taught here"
     with Learn for what `teachesAt` offers. A hero's plate has a blue mana bar once it knows a spell; a
-    shrine's card says its spell; a fight's card says what the picked hero will cast, and its result who cast
-    what. While a day plays the fog lifts by what each hero saw that morning (`sights`), since a Hawk's Eye
+    shrine's card says its spell. While a day plays the fog lifts by what each hero saw that morning (`sights`), since a Hawk's Eye
     is gone from the realm by dusk;
   - pictures are painted standing on (0, 0), up as minus y, facing right, in flat colours with no shadow of
     their own (`ToyBox` lights and edges everything, shadows included); the screen casts each one's shadow by the
@@ -384,10 +345,10 @@ stack up waiting for him.
     will use;
   - a skill or a chest to choose from can wait (`Picks`, `RealmGame.later`): a gold star on the hero's face keeps
     it, and a tap on the face brings it back;
-  - **an easy fight goes past without its scene** (`walkover`: won against wild things, or a garrison that is
-    nobody's, for a twentieth of the army's worth at the most), with a line at the top and one at dusk; a rival's
-    hero or town is always shown. The menu's "Battles" is one of three (`watch`: 1 all but the easy ones, 2 every
-    one, 0 none). The touch tests ask for every one, but for the test of this;
+  - **an easy fight goes past without its scene** (`walkover`: won by your captain against wild things, or a garrison
+    that is nobody's, for a twentieth of the army's worth at the most), with a line at the top and one at dusk; a
+    fight with the rival is always yours to fight. The menu's "Battles" is one of three (`watch`: 1 all but the easy
+    ones, 2 every one, 0 your captain fights them all). The touch tests ask for every one, but for the test of this;
   - heroes that stand together are drawn side by side (`RealmGame.beside`, which the tap uses too), and a
     town knows every hero of yours in it: recruits go to the one chosen, the picked hero to begin with;
   - **a town is a place you stand in** (Dec 23; `Town.tsx` the panels, `townview.ts` the scene, `townscape.ts` the
@@ -403,10 +364,10 @@ stack up waiting for him.
     `side(town, 'Build')` and `side(town, 'Recruit')`;
   - **a creature can be looked at** (`Creature.tsx`, `RealmGame.creature`): its picture is a button wherever there is
     room for one (`Army` with `onLook`, `.r-look`, guards on a place's card). The card says what it is made of and
-    whom it beats and falls to, **which is read from battles the game fought** (`lore.ts`, made by `npx tsx
-    lab/_lore.ts > src/app/realm/lore.ts` in twenty seconds: every kind against every other, gold for gold, at two
-    sizes, said only where both agree). `lore.test.ts` samples it: **make the table again whenever a unit's numbers
-    or a price change**;
+    whom it is best and worst against, **which is read from battles the game fought** (`lore.ts`, made by `npx tsx
+    lab/_lore.ts > /tmp/lore.ts && cp /tmp/lore.ts src/app/realm/lore.ts` in two seconds: every kind against every
+    other, gold for gold, less how each does against everybody: `matches` in `src/realm/duel.ts`). `lore.test.ts`
+    holds the table to the rules: **make it again whenever a creature's numbers, a price or the captain change**;
   - **an occasion** is in `Occasions.tsx`: `Picks` (a skill or a chest), `Dusk`, `Dawn` (as a week begins, who has
     come), `Ending`. What happens during a day is said where it happens (`RealmGame.spark`, `drawSparks`), counts
     run to what they have become (`Count`), a hero with the day before it and no orders dozes on its face (`idle`),
@@ -434,22 +395,20 @@ stack up waiting for him.
   Runesmith; wild things (Goblins, Wolves, Brigands, Ogres); mines, chests (a chest, a
   strongbox, a hoard), a lookout, a bridge that is held; a hero, its army, its skills (the same eight names as
   ever); an artifact (a trinket, a treasure, a relic) that a hero carries, an old grave (a barrow, a cairn, a
-  tomb) that it lies in; mana, a spell (of the road, of battle), Fireball and Thunderbolt, the Mages' Tower,
+  tomb) that it lies in; mana, a spell (of the road, of battle), the twelve of battle by name, the Mages' Tower,
   a shrine, a well; the rival; the garrison. Places on Greywater Vale: Aldermere and Thornwall (the Castle's
   town, yours and the rival's), Sunstone Hollow and Redfen Hollow (the Saurians'), Anvilgate and Coldforge (the
   Dwarves'), the Greywater, the Upper,
   Lower and Great Bridges.
 - Tools: `npx tsx lab/realm.ts 8 1 0` plays the rival against itself (levels as given; `--trace` prints a
   game day by day, `--first=N` starts at another seed, `--peoples=dino,knight` says who is at each end);
-  `lab/_peoples.ts` sets the peoples against each other and the wild (retinues against the guards, a week's
-  growth, creature against creature at equal gold); `lab/_battle.ts` fights set battles; `lab/matrix.ts`
-  sets every unit the battlefield knows against every other at equal cost; `lab/_realmmap.ts` prints the map
+  `lab/hex.ts` and `lab/hextune.ts` are the field's ("The battlefield"); `lab/_realmmap.ts` prints the map
   as letters (`B` a barrow, `S` a shrine, `W` a well). Links: `?realm=1&seed=7` (the number is the rival's
   level plus one; `&people=dino&rival=knight` for the peoples), `?realm=look`.
   `playRealm` (`src/ai/selfplay.ts`, `window.__realmLab`) is the realm that plays itself: `e2e/same-realm.spec.ts`
   has the browser play five whole games from their seeds (one of them Saurians against the Castle, one Dwarves against Saurians) and holds it to Node's checksum, day and winner; on
-  GitHub it runs in WebKit as well, which is how we know a fight's card on an iPhone is the fight.
-- Not built yet (gate 3 was passed on Dec 14; the later gates): a rival that remembers the other hero and buys for what it has seen (next), Hard and Brutal rivals, dwellings on the map (Boar Riders, Bolt Throwers and Gyrocopters wait for them), neutral towns, a balance pass over the three peoples (late, the Castle is the weakest: Catapults), a second hero for the rival and a
+  GitHub it runs in WebKit as well, which is how we know a day on an iPhone is the day the rules played.
+- Not built yet (gate 3 was passed on Dec 14; the later gates): a rival that remembers the other hero and buys for what it has seen (next), Hard and Brutal rivals, dwellings on the map (Boar Riders, Bolt Throwers and Gyrocopters wait for them), neutral towns, a second hero for the rival and a
   rival that plans roads with stops, the story, music. Known rough edges are listed at the end of the design doc's Realm tab.
 
 ## The Deep Realm (M8)
@@ -506,33 +465,28 @@ this is what was added.
   seven, then 84 over the week's number, never under three: four times what they began as by week twenty,
   where twelve for ever made it nearly nine, more than one town raises). Greywater's games are the same to the checksum
   up to day 49.
-- **Wild things by ring** (gate 1, build 2, Dec 17). Ten kinds beside Greywater's four, each made of rules
-  the battlefield had (`K.Spider` to `K.Skeleton`, 84 to 93, and their `DEFS` in `src/sim/data.ts`; `K.Giant`
-  is the old toy, so a Giant is `K.HillGiant`, and an old Dragon `K.Wyrm`). To keep it so:
+- **Wild things by ring** (gate 1, build 2, Dec 17). Ten kinds beside Greywater's four (`K.Spider` to
+  `K.Skeleton`, 84 to 93; a Giant is `K.HillGiant`, and an old Dragon `K.Wyrm`). To keep it so:
   - **a ring is held by its own kinds and those of the rings before it**: home Goblins, Wolves, Brigands and
     Giant Spiders; the marches Ogres, Trolls, Harpies and Wraiths; the deeps Giants, Wyverns, Stone Golems
     and Skeletons; the heart an old Dragon and a Lich. A test holds eight countries to it. `GUARDS` rows 11
     to 26 are theirs; a `Want`'s `guard` may be two rows, and the dice take one for the place and its twin
     (which throws the dice once more: a change to a list changes every country, and the two pinned checksums);
-  - **`cost` is what a wild thing is worth in a fight** (`worth`): what a hero learns from beating it and what
-    the rival reckons by before it works a battle out; the card's forecast is the fight itself. It is set in
-    the lab, not by health: `npx tsx lab/_wild.ts 3000 --new` (each kind against 3,000 worth of each creature
-    of each people, nobody led) and `--rows` (each row of `GUARDS` against a led host of its worth and of half
-    as much again). A Giant's line in the first is an Ogre's, on purpose. The Troll, the wild's one heavy
-    shot, was worth 400 by its health and beat every mixed army at that; it is 500;
+  - **`worth` (`src/kinds.ts`) is what a wild thing is worth in a fight**: what a hero learns from beating it and what
+    the rival reckons by before it works a battle out; the card's forecast is the fight itself. The field's numbers
+    are made to fit it (`lab/hextune.ts`, `TARGET`), and then a fifth more (Dec 24: at the first numbers a careful
+    ruler in a large country was brought to the field six times in a hundred days, and now it is ten);
   - **the great ones grow by their share** (`growGuards`, `REALM.guardGreat`: worth 400 or more): no "one at
     the least", and what is left of a share is kept with the stack (`Stack.rest`, hundredths of one; in the
     checksum only when there is any, so Greywater's is what it was). One old Dragon is two in the eleventh
     week. A first rule kept nothing and reckoned the odd one from the week's number: two Dragons were five by
     week seven. **Look at the lab's table of a rule before playing leagues on it**;
-  - what flies (Harpies, Wyverns, an old Dragon) is touched only by what shoots; Trolls, Giants and Golems
-    are armoured; Wraiths do double harm to armour. How to play says so in one line ("Who beats whom: wild
-    things"), and `describe('who beats whom')` holds each claim at two sizes of fight;
-  - **a new kind of wild thing needs**: its `K` and `DEFS` (worth from the lab); a row or more at the end of
+  - each has a trick of its own (`TRICKS`), which its chapter in How to play and its card both say in the same words;
+  - **a new kind of wild thing needs**: its `K`, name and worth (`src/kinds.ts`), its `HEX` and a trick; a row or more at the end of
     `GUARDS` and a place in the lists of `gen.ts`; its ring in the test's `OWN`; `paintCreature`,
     `creatureFrame` and `creatureHalf` (a flyer through `drake`, as the Castle's Dragon is); a voice in
-    `battleview.ts` (`SOUND`), and a shot or a crash there if it has one; `GUARD_SIZE` in `draw.ts` if it is
-    big; a pair in the seat-swap test; and its words in How to play;
+    `fieldview.ts`, and a shot there if it has one; `GUARD_SIZE` in `draw.ts` if it is big; and its place in the
+    chapter on wild things in How to play;
   - a card says "one Old Dragon" for one, and the scout's words (a few, several, a pack of) from two.
   Measured (`docs/BALANCE.md`): the new rows sit in the band of the old against led hosts of the three
   peoples, with two meant exceptions (an old Dragon asks for shooters; armour that walks is the Saurians' hard
@@ -588,7 +542,7 @@ this is what was added.
   wait (a week's worth to begin with, never more than two: `dwellingHolds`), filled at the week's turn. A
   hero standing on one whose guards are gone hires in the morning (`hiresAt`, the order `enlist`); arriving
   raises no flag (it is nobody's and stays so). The first three kinds are the Dwarves' units that had no
-  dwelling, **their battlefield numbers untouched** and only their names new (`K.Runner` Boar Riders,
+  dwelling (`K.Runner` Boar Riders,
   `K.Flak` Bolt Throwers, which shoot at nothing but what flies, `K.Gunship` Gyrocopters, which fly); the
   rest are Wolves, Ogres and Harpies. Each kind in its turn from where the seed says (`dwelt`), so a country
   has as many kinds as pairs of dwellings. The rival opens them, walks to one when it could pay for some of
@@ -628,11 +582,7 @@ this is what was added.
   - the rival: a sawmill is worth 3,000 to a ruler with none and an iron mine 2,400 (1,200 and 1,500 after);
     `supply` buys at its Market what the building it means to put up next lacks, when it has gold for that
     and the building too, and `wantsMarket` raises one in that building's place when it has none and the gold
-    for all three. **The Castle's rival builds its Stable before its Pike Yard and its walls, and its Workshop
-    after the Smithy's second level**: its Stable stood four days after the Dwarves' Engine Shed (day 17.6
-    and 13.6; it always had), and with crystal to spare for the first time it put 2,000 gold into a Workshop
-    and Catapults about when the armies met. Measured: the Castle won 42 games of 144 against the Dwarves
-    with the old order and 63 with this (`docs/BALANCE.md`);
+    for all three. (What each people's rival builds first, and why: "Peoples", above.);
   - on the screen: four counts in the top bar and in a town's heading (`.coin`, `.log`, `.ingot`, `.gem`); a
     price is `Cost` (a picture and a number for each part; the words are in the button's label, by
     `costWords`); the Market's counter (`MarketCounter`) takes the place of the town's two lists while it is
@@ -675,12 +625,10 @@ this is what was added.
     as a week begins half a week's growth of each of the town's first three creatures whose dwelling stands
     joins the garrison, free, while it holds fewer of that kind than three weeks' growth (`watch`). **Use
     the helpers, never `P.creatures[slot].gold` or `.growth` or `HALL_PAY` for a town**;
-  - **honed arms are the battlefield's**: `BattleSide.honed` (kinds) becomes `Player.honed`, and `boost`
-    (`src/sim/tech.ts`: the old game's research, which a battle never had) answers for a battle from it:
-    `RULES.honed` percent more harm. It is the hook research will use at gate 3. A side's heroes carry what
-    its towns had honed when the tick began (`Forge` in `day.ts`: arms, honed kinds and where its Chapels
-    stand, taken once a tick as the Smithy's work always was); a town's defenders fight by what that town
-    itself has. In the checksum only when there is any. `battle.test.ts`'s pinned battles did not move;
+  - **honed arms**: a kind a side has honed (`FightSeat.honed`) hits 15% harder on the field (`HONED` in `fight.ts`).
+    A side's heroes carry what its towns had honed when the tick began (`Forge` in `day.ts`: arms, honed kinds and
+    where its Chapels stand, taken once a tick as the Smithy's work always was); a town's defenders fight by what
+    that town itself has. It is the hook research will use at gate 3;
   - **the rival** has the Market before the hall's third level in every order (it builds the first thing
     in its order that it lacks, and waits for it) and `TREE` at the end of each: a Storehouse, a Muster
     Field, an Order, a Chapel, the walls' third level, the hall's fourth. It leaves out what a town can
@@ -712,17 +660,6 @@ this is what was added.
     touch tests' fog (the nearest ground nobody has seen from Aldermere is x = 21 on the town's row);
   - **levels** go to 40 (`REALM.levelMax`; 12 before), which no game reaches: experience for the next level
     is still 500 times the level, and a level is still a pick of two skills, round and round the same pairs;
-  - **figures** (`src/sim/battle.ts`: `FIGURES`, `battleScale`; `Entity.many`, `standing` in `state.ts`).
-    When the bigger side of a battle has more than 72 soldiers, every stack of both sides is drawn up as
-    `ceil(n / scale)` figures of nearly equal `many`: a figure has the health of all it stands for, strikes
-    as hard as those still standing (`damage` in `step.ts`), loses them one at a time (`survivors` counts
-    `standing`), and a Thunderbolt takes one soldier of it at most. Nobody is left out (staging used to stop
-    at 400 a side and stand the rest off the field) and a battle of thousands costs what one of seventy
-    does. A battle of 72 a side or fewer is what it was, to the checksum, and `many` is in the checksum only
-    when it is more than one. Measured: the same fight at eight times the size leaves the winner up to ten
-    points less of its army (what is aimed at a figure is aimed at all its soldiers) and never changed who
-    won. The watched battle writes the number still standing beside each figure and says "Each figure stands
-    for 5 at the most" (`.r-bscale`);
   - **the rival, a Normal one** (`L.guards`), has four new habits, each because of the sight: it takes up
     nothing within a day's march of a host in sight that would beat it in the open, but going home
     (`dread`, `shunned`); on Greywater it marches on the other town only with an army worth 600 and 120 a
@@ -753,8 +690,8 @@ this is what was added.
   - `pick`: everything it might do is put forward with what it would be worth if any fight there went well
     (`top`), and a battle is worked out only for what could still be the best. It chooses exactly what it chose
     before, and a morning of thinking in a large country went from 670 ms for the two rivals to 60;
-  - `fought` remembers the last 400 fights by who was seated (`FOUGHT`): a battle has no dice, so its seed
-    changes nothing, which a test holds it to;
+  - `fought` remembers the last fights by everything that was asked: a battle has no dice, so the same question has
+    the same answer;
   - `looks` (generated countries only): the nearest edge of what it knows is an errand like any other, worth
     half as much again in its own home, and when it goes looking it uses the day: up to three more stops, each
     beyond what the last one will have shown (`then`, the first time the rival uses stops);
@@ -769,6 +706,10 @@ this is what was added.
     slowly), and before that takes up nothing it could not be home from in time. Over 72 large-country games
     and 24 huge: 72 won, 10 lost, 14 unfinished, where it was 68, 16 and 12. Forgetting four days after the
     host could have come saved four games and lost four others a day or two later;
+  - `hidden` (Dec 24): once it holds the other ruler's first town and that ruler still rules from somewhere it has
+    not seen, finding out where is worth more than any errand (a leader of 60,000 went on opening chests for forty
+    days). Large-country games against Easy: 47 won of 72, none lost, 25 unfinished (43, 0 and 29 before battles by
+    turns);
   - `homeLeft` (build 2): it does not march on the other town while there is ground of its own home it has
     not looked at (at day 15 it left with a quarter of its home unseen and never came back; now both rulers
     have seen all of it by week four, and a test asks for 85% by week six); and marching through country it
@@ -819,7 +760,10 @@ this is what was added.
   Gold, timber, iron and crystal, in that order; a sawmill, an iron mine; the Market (the Saurians' Barter
   Ground, the Dwarves' Exchange), where you give one thing and take another, by the lot.
   To go after a rival hero ("Sir Aldric is after it, and follows where it goes for as long as it is in
-  sight"), to call off the hunt; a figure, which stands for several soldiers in a big battle; The Way Home.
+  sight"), to call off the hunt; The Way Home.
+  On the field: a stack and its turn, a round, a hex; to strike, to shoot, to wait, to stand on guard, to fall back; it
+  strikes back; your captain ("your captain would lose", "Fight it for me"); a shot is spent after six hexes; woods, a
+  bog, a rise, a ford, a ditch, a gate, a ram; each trick by its name in `TRICKS`; a practice battle.
   The lie of the land (what a scout knows of ground it has not seen).
   A town's tree; a place on it, its levels; "A town has this or its Training Ground, never both"; the
   Castle's Storehouse, Chapel, Training Ground, Muster Field, Royal Mint, Order of the Lance, Guild of
@@ -830,8 +774,7 @@ this is what was added.
 - Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says
-  what each ruler has as `g`, `t`, `i` and `c`); `lab/_wild.ts` sets
-  the wild things against the peoples' creatures and each row of `GUARDS` against a led host.
+  what each ruler has as `g`, `t`, `i` and `c`).
 
 ## The look (Dec 21, 2026: the art pass; Dec 23: the second)
 
@@ -880,16 +823,13 @@ with the rest, fetched from nowhere). To keep to it:
 - **Fog is an old map** (`fog.ts`): burnt-edged parchment with the lie of the land sketched on it in ink:
   mountains, woods and water, which a scout knows (Dec 21) and roads are planned by. **Never a place, a road, a
   bridge, a hero or a name**: those are for finding out. The small map tints its unseen country by the same rule.
-- **A battle** (`battleview.ts`) is fought in a clearing of the country it was met in (`clearing`: looks only).
-  Sparks, embers and dust are `spray`; `shake` for what is heavy. A soldier's bar shows while it is being hurt and
-  fades; a hero's stays. **Nothing in it may flicker** (Dec 22; measured frame by frame, seven seconds of a battle
-  of hundreds: soldiers turned left and right and back 748 times and changed places front and back 632). So: every
-  pose is painted before the first frame (`warm`; a picture not painted yet is nothing at all for a frame); one
-  figure is drawn before another until it stands a quarter of a tile behind it; a face turns only for a real walk
-  the other way or a target well to that side, and not twice in 420 ms; walking and standing are eased; a wound
-  lights a soldier once in a while and never the whole screen; the more blades in the air the fainter each
-  (`busy`); and everything goes by the frame's own time (`clock`), never `performance.now()`. **Nothing in it feeds back into the fight**: `Math.random` is allowed there and nowhere
-  the rules can see.
+- **A battle** (`fieldview.ts`, `fieldart.ts`) is fought in a clearing of the country it was met in, painted once with
+  its ground (trees, rocks, bog, rises, a ford, walls), and drawn on the screen's whole face: 88 hexes, seven rows of
+  thirteen and twelve, each about 53 px across on the smallest phone. Sparks, embers and dust are `effects.ts`.
+  Nothing in it may flicker (Kyle, Dec 22): every pose is painted before the first frame, a figure turns only for a
+  real walk the other way, a wound lights a stack once, and everything goes by the frame's own time. **The view plays
+  events; it never decides one**: `play(evs, after, then)` shows what `act` said happened and settles on the battle
+  as it stands after. `Math.random` is allowed there and nowhere the rules can see.
 - **Panels** (`style.css` has the colours and the buttons, `realm.css` the panels): dark plates with a gilt edge;
   one gold button to a screen, the one it is about (`.r-go`, `.r-next`, `.r-build`, `.begin`); light text on dark,
   Cinzel for names, Alegreya Sans for the rest, lining figures. `dress()` hands the styles their icons and the
@@ -909,50 +849,60 @@ with the rest, fetched from nowhere). To keep to it:
   dawn, a town, the small map, three heroes and a skill to pick (`W=740 H=360` for another size). Both want the dev
   server on port 5199 (`npx vite --port 5199`) and `CHROME`. **Look before you ship.**
 
-## The battlefield (`src/sim`)
+## The battlefield (`src/hex`)
 
-- `src/sim` is pure and deterministic: no DOM, no `Date`, no `Math.random`, no floating-point results kept in
-  state. Positions are whole sub-units (`TILE` = 256 per tile); distances use `isqrt`. Nothing in it may call
-  `Math.sin`, `cos`, `atan2` or anything else that can differ between devices. The same setup must give the
-  same `hash` everywhere.
-- It is fair to both ends of the field, exactly: the same two armies with their seats swapped fight the same
-  fight turned half a circle, to the tick and the last soldier (`battle.test.ts` holds it to that for led
-  armies, companies and walls). What keeps it so, learnt the hard way in the old games:
-  - while units are being moved, a unit reads another entity's `px`/`py` (where it stood when the tick's moves
-    began), never its `x`/`y`; pushes are summed into `qx`/`qy` and applied afterwards;
-  - anything laid out by offsets (formation slots, the way stacked units part) is turned half a circle for
-    side 1 (`turned(g, owner, x, y)`);
-  - a point exactly on the line between tiles belongs to no fixed side: `blockedAt` and `onLayer` ask every
-    tile it touches, `tileToward` picks by where the walker is heading; never `Math.floor(x / TILE)` for a
-    decision. Nothing is stood exactly on such a line (a battle's ranks are offset for it);
-  - averages and scaled points are rounded away from the middle of the map (`centroid`), never with
-    `Math.round`;
-  - ties are settled by position (nearer the walker, then nearer the middle of the map), never by the order a
-    loop happens to scan in, and never by comparing the ids of units on different sides;
-  - when two sides hurt one thing on the same tick, the kill goes to the side that did the most harm (`land`).
-  The Realm's own rules follow the same habits: ties turned for side 1, and contested ground given to neither.
-- What a battle uses: `battle.ts` (staging, `survivors`), `step.ts` (movement, `acquire`, `damage`, `aura`,
-  `mend`, `seek`, `accounts`), `state.ts`, `nav.ts`, `fog.ts` (a battle sees everything), `data.ts` (`DEFS`:
-  every unit's numbers; `RULES`, `LEADERS`, `SKILLS`). Balance numbers live in `data.ts`, never in code paths.
-- A hero on the field is modest at level 1 and grows (`LEADERS`, `heroHpPer`, `heroDmgPer`); every weapon does
-  a hero its plain harm whatever its class; and `acquire` aims at a hero last (five tiles' handicap), or a
-  melee hero soaks a whole army's fire. Each was the answer to a measured failure in the old game: do not make
-  a hero a strong fighter at level 1, or a target like any other, without measuring again.
-- **Still in `src/sim`, and dead for now:** everything the old games needed that a battle does not. Workers,
-  Blocks and Batteries, buildings and building, research and tiers (`tech.ts`), the Dino Pack's eggs and
-  nesting ground, camps and Watchtower flags, Frenzy's bases, Collectors, abilities and overtime (`frenzy.ts`),
-  the old maps (`map.ts`), and the `Command`s that drove them. Nothing calls them, and nothing tests them
-  since the toy box came out. They are left in place because the peoples of gate 4 are made of their units:
-  the Saurians are the Dino Pack's (`K.Raptor` to `K.Rex` and `K.Alpha`) and the Dwarves the Green Army's
-  (`K.Bayonet`, `K.Trooper`, `K.Lancer`, `K.Tank`, `K.Mortar`, `K.Jugger` and `K.Captain`), all alive again;
-  `K.Runner`, `K.Flak` and `K.Gunship` wait for dwellings on the map. Their numbers were tuned against each
-  other over six milestones: `lab/matrix.ts` still sets them against each other at equal cost. The rest
-  (workers, buildings, research, Frenzy) can be cut when gate 4 closes.
+Battles by turns, by the doc's tab of that name: every creature stands in one stack with a count, stacks take turns
+by pace, and what decides a battle is who goes first, at whom, from where, and which spell. **No dice anywhere.**
+
+- `src/hex` is pure and deterministic: whole numbers, no DOM, no `Date`, no `Math.random`, nothing that can differ
+  between devices. `grid.ts` (the 88 hexes: `hexAt`, `BESIDE`, `distance`, `line`, `behind`, `turnedHex`), `types.ts`
+  (`Battle`, `Band` a stack, `Backing` what a side brings, `Cmd` what can be ordered, `Ev` what happened), `data.ts`
+  (**every number**: `HEX` a creature's health, harm, pace, armour and tricks; `TRICKS` their names and words;
+  `HEXR` the rules'; `HEX_SPELLS`), `battle.ts` (`act(b, cmd, evs?)` does one thing or says why not; `block`,
+  `castBlock` say it without doing it; `reach`, `pathTo`, `blow`, `turns`), `field.ts` (`begin`: the ground laid from a
+  number, walls, who stands where), `captain.ts`.
+- **A turn** is `go`, `hit` (with the hex to strike from), `shoot`, `wait` (later in the round, once), `guard`, or
+  `flee`; `cast` is beside the turn, one a round for a side. Whoever is struck strikes back once a round. A shot is
+  good for six hexes and does half beyond, and needs a clear line past rocks and walls. The fastest have their turn first;
+  at equal pace, whoever came to the other. **What a creature does that others do not is a trick** (`Trick`), and
+  each is an answer to somebody else's: add one there, with its words, and the card and How to play say it.
+- **Sieges**: `walls` 1 is a palisade with a gate, 2 adds a ditch and towers, 3 a citadel. Walls stand so many blows;
+  a ram strikes the gate each round and whatever `breaks` can strike or shoot a wall. The storming side comes from
+  its own end like any other. A level of walls is worth about 30, 50 and 70 to 100 percent more to whoever is inside.
+- **It is fair to both ends of the field, exactly**: the same two hosts with their seats swapped, and `first` with
+  them, fight the same battle turned round, spells and sieges included (`hex.test.ts`). What keeps it so: ties are
+  settled by `asSeen(side, hex)`, never by a hex's own number or a stack's id across sides; the ground is laid with
+  its own half-turn.
+- **Captains**: `think` is a plain one (looks at every command it could give and takes the best by a few rules of
+  thumb), and `plan(b, rounds)` a wiser one, which plays the best few on for so many rounds with `think` on both sides.
+  Wild things and an Easy rival's heroes fight as `think` does, a Normal rival's as `plan(b, 2)`; `fought` (every
+  forecast, every fight between rivals) is `think` against `think`, about two milliseconds. `choices` gives only what
+  `block` allows, which a test holds it to.
+- **Wild things** come in up to five stacks, so that a den is not one heap (`parted`: four of anything great or eight
+  of anything else are worth parting). More than seven stacks of a side draw up in two lines; more than 21 stand off it.
+- `hex.test.ts` pins three set battles: they change whenever a number does (`npx vitest run src/hex -u`), and a change
+  nobody meant is what the pin is for.
+- **The screen** (`Battle.tsx`): `Fight` is a battle being fought by somebody. A first tap says what would happen, in
+  words and over their heads, by doing it on a copy (`foresee`: there are no dice, so it is the truth); the same tap
+  again, or the gold button, does it. A tap on another hex beside the target strikes from there. The row along the
+  top is `turns(b)`. A tap while things are being shown brings them to their end. "More": the captains take it
+  from here (`auto`), the pace, falling back, how a battle is fought. `Primer` is shown once (`foothold.battle.known`).
+- **A battle put down is taken up where it was**: the day's outcomes and the battle's commands are kept as they are
+  given (`saveDay`, `foothold.realm.day`), and the realm as the day began (`playing`): the same commands are the same
+  battle.
+- `Practice.tsx` is a battle with nothing hanging on it, from the menu or by a link (`?battle=open`, `storm`, `hold` or
+  `wild`, `&people=`, `&seed=`). `window.__fight` is the battle on the screen, for the tests.
+- **Balance** (`docs/BALANCE.md`): `npx tsx lab/hextune.ts 20` moves every creature's health and harm until a host that
+  puts more of its gold into any one of them does no better for it, the peoples first and then the wild, and prints
+  numbers to put into `HEX`; `lab/hex.ts armies 6` sets six weeks of each people against the others at equal gold;
+  `lab/hex.ts show` prints a battle; `speed` says what a captain costs. Then the leagues.
+- `src/kinds.ts` is every kind of creature: its number, names and worth. **A number is never used again**: kept realms
+  know their creatures by it. The better form of a kind is its number and a hundred. `src/realm/skills.ts` has the eight
+  skills (Sorcery is where Vitality was) and `SPECS`.
 - `src/app/toys.ts` (`ToyBox`, `Pen`) finishes every picture the Realm paints: flat colours in, a lit sprite
-  out ("The look"). `src/app/sound.ts` makes every sound in code (Web Audio; no sound files), started by the first tap; the
-  Realm still borrows the old game's voices.
-- Nothing is fetched at runtime and there are no art or sound files (three typefaces are bundled). Every control is at least 44 px
-  (`noSmallButtons` in the e2e suite, on three screen sizes, the smallest 740 by 360).
+  out ("The look"). `src/app/sound.ts` makes every sound in code (Web Audio; no sound files), started by the first tap.
+- Nothing is fetched at runtime and there are no art or sound files (three typefaces are bundled). Every control is at
+  least 44 px (`noSmallButtons` in the e2e suite, on three screen sizes, the smallest 740 by 360).
 
 ## Checks before a build goes to Kyle
 
@@ -961,11 +911,10 @@ serves `dist`**), then `npx tsx lab/realm.ts 72 1 0`, `72 0 1` and `12 1 1` (for
 stopped fighting every battle it knew of every morning: twelve games between Normal and Easy were too few to
 see a change of a few games in a hundred), `36 1 0 --country=L`, the same with `--first=36`, and
 `24 1 0 --country=H` when anything a country, the wild things or the rival in one is made of has changed
-(three minutes each; 36 games in countries are too few to see anything by), `npx tsx lab/_wild.ts --rows` and
-`3000 --new` when a wild thing's numbers or a row of `GUARDS` have, and, when anything a
+(two to four minutes each; 36 games in countries are too few to see anything by), and, when anything a
 people is made of has changed, `72 1 1 --peoples=dino,knight` and `--peoples=knight,dino` and the same for each
-other pair (`green` is the Dwarves; two minutes each, two at a time on two cores and no more), and
-`npx tsx lab/_peoples.ts`, the open fights that prices are set by. A build that leaves the Castle's games the same to the checksum (compare
+other pair (`green` is the Dwarves; fifteen seconds each, two at a time on two cores and no more), and
+`npx tsx lab/hex.ts armies 3`, `6` and `10`. After any change to a creature's numbers: the lore table, the pinned battles. A build that leaves the Castle's games the same to the checksum (compare
 a few games' `hash` with the commit before) need not play the Castle's league again. The unit tests take
 twenty seconds and the touch tests about twenty minutes (99 runs; over the ten-minute limit of a command
 in the foreground, so run them in the background to a log and poll it). Look at the screen, too: start the dev

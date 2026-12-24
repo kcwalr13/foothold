@@ -11,11 +11,10 @@ import { cloneRealm, creatureIn, heroAt, heroesAt, heroesOf, inOwnTown, mpOf, of
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /**
- * What the humans' opponent builds, in order: [building, level]. It builds the first of these it lacks and can.
- * The Stable before the Pike Yard and the walls, and the Workshop late (M8, gate 2): with the Stable seventh
- * it stood four days after a Dwarven rival's Engine Shed, and once crystal was no longer scarce this one put
- * 2,000 gold into a Workshop and Catapults about when the armies met. The Castle won 42 games of 144 against
- * the Dwarves that way, and 63 this way (`docs/BALANCE.md`).
+ * What the Castle's opponent builds, in order: [building, level]. It builds the first of these it lacks and can.
+ * The Pike Yard before the Stable: with the Stable first, which was right while battles fought themselves, it won
+ * 58 games of 144 against the Dwarves on the hex field, and this way 78 (`docs/BALANCE.md`). The Workshop late:
+ * early, it put 2,000 gold into Catapults about when the armies met.
  */
 /**
  * The top of the tree, the same for every people and both levels (M8, gate 2, build 2): a storehouse, the
@@ -25,7 +24,7 @@ import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../
 const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster, 1], [TB.order, 1], [TB.chapel, 1], [TB.walls, 3], [TB.tower, 3], [TB.hall, 4]];
 
 const BUILD: readonly (readonly [number, number])[] = [
-  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 1], [TB.tower, 1],
+  [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.pikeyard, 1], [TB.stable, 1], [TB.walls, 1], [TB.tower, 1],
   [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
@@ -43,14 +42,13 @@ const BUILD_EASY: readonly (readonly [number, number])[] = [
 /**
  * What it builds in a Saurian town. The places in a town's list mean the same for every people (`TB`), so these
  * read in the Castle's names: the pike yard is the Hornback Pen, the stable the Eyrie, the workshop the Wallow,
- * the range the Spitting Pools. Hornbacks first, since nothing else it has early stands up to Swordsmen; then its
- * income, then Skywings; Spitters late, since it buys the dearest first and gold spent on them is Raptors not
- * bought. (Measured at the first prices tried: with the Castle's order it won 14 games of 48 against the
- * Castle; with the pools before the walls, 23; with this, 34. A league between rivals swings on such things
- * far more than on what a creature costs: `docs/BALANCE.md`.)
+ * the range the Spitting Pools. Hornbacks and Spitters before anything else: something that stands and something
+ * that shoots, which is what a battle by turns asks of an army. (Measured, of 144 games against the other two: with
+ * the pools last, as it was while battles fought themselves, 36 won; with them fifth, 43; with them second, 74.
+ * With the Castle's order, 41.)
  */
 const BUILD_SAURIAN: readonly (readonly [number, number])[] = [
-  [TB.pikeyard, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.range, 1], [TB.tower, 1],
+  [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.tower, 1],
   [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
@@ -556,9 +554,12 @@ function choose(
   const looks: { x: number; y: number }[] = [];
   if (g.map.regions.length > 0) {
     const near = frontier(f.cost, () => true, true) ?? edge;
+    // The other ruler's first town is taken and it rules on, from somewhere nobody here has seen: there is nothing
+    // left worth as much as finding out where. (A leader of 60,000 went on opening chests for forty days.)
+    const hidden = leader && g.sites.some((s) => s.kind === ST.Town && s.x === fx && s.y === fy && s.owner === p) && !g.sites.some((s) => s.kind === ST.Town && known(s) && s.owner >= 0 && s.owner !== p);
     if (near) {
       looks.push(near);
-      offerUp(near.x, near.y, g.map.region[near.y * w + near.x] === homeAt ? Math.trunc((L.looks * 3) / 2) : L.looks, false);
+      offerUp(near.x, near.y, hidden ? 4000 : g.map.region[near.y * w + near.x] === homeAt ? Math.trunc((L.looks * 3) / 2) : L.looks, false);
     }
   }
   const best = pick();

@@ -9,6 +9,7 @@ import { creatureIcon, placeIcon, portrait } from './realm/bits';
 import { townLook } from './realm/art';
 import { Guide } from './realm/Guide';
 import { dress, icon } from './realm/icons';
+import { Practice } from './realm/Practice';
 import { RealmScreen } from './realm/Realm';
 import { clearRealm, loadRealm, wake, type SavedRealm } from './realm/save';
 import { TitleArt } from './title';
@@ -64,7 +65,8 @@ const LANDS: readonly { key: string; name: string; says: string }[] = [
 ];
 const LEVEL_SAYS = ['Builds more slowly, and picks only fights it is sure of', 'Builds every morning, takes a fair fight, and looks to its own town'];
 
-function Menu({ onNew, onLook, saved, onResume, note }: {
+function Menu({ onNew, onLook, onPractice, saved, onResume, note }: {
+  onPractice: () => void;
   onNew: (level: number, mine: Faction, land: string) => void; onLook: (land: string) => void; saved: SavedRealm | null; onResume: () => void; note: string;
 }) {
   const [help, setHelp] = useState(false);
@@ -124,6 +126,7 @@ function Menu({ onNew, onLook, saved, onResume, note }: {
             )}
             <button class="chip big wide" aria-label="A new realm" onClick={() => setSetup(true)}>A new realm</button>
             <div class="pair">
+              <button class="chip wide" onClick={onPractice}>A practice battle</button>
               <button class="chip wide" onClick={() => setHelp(true)}>How to play</button>
               <button class="chip wide" onClick={() => onLook(land)}>Look over a map</button>
             </div>
@@ -179,9 +182,12 @@ export function App() {
   );
   const [saved, setSaved] = useState<SavedRealm | null>(() => (params.has('realm') ? null : loadRealm()));
   const [note, setNote] = useState('');
+  // (?battle=open, storm, hold or wild opens a practice battle directly, &people= and &seed= as for a realm.)
+  const sort = (['open', 'storm', 'hold', 'wild'] as const).find((s) => s === params.get('battle'));
+  const [practice, setPractice] = useState<{ mine: Faction; seed: number; sort?: 'open' | 'storm' | 'hold' | 'wild' } | null>(sort ? { mine: named('people'), seed: Number(params.get('seed') || 7), sort } : null);
   return (
     <>
-      {realm
+      {practice ? <Practice {...practice} onQuit={() => setPractice(null)} /> : realm
         ? <RealmScreen key={realm.n} seed={realm.seed} look={realm.look} level={realm.level} peoples={realm.peoples} land={realm.land} saved={realm.saved} onQuit={() => { setSaved(loadRealm()); setRealm(null); }} />
         : <Menu saved={saved} note={note}
             onNew={(level, mine, land) => {
@@ -190,6 +196,7 @@ export function App() {
               setNote('');
               setRealm({ seed, look: false, level, n: 1, peoples: [mine, rivalOf(mine, seed)], land: land || undefined });
             }}
+            onPractice={() => setPractice({ mine: lastPeople(), seed: (Date.now() % 9973) + 1 })}
             onLook={(land) => setRealm({ seed: land ? (Date.now() % 100000) + 1 : 7, look: true, level: 1, n: 1, land: land || undefined })}
             onResume={() => {
               if (saved && wake(saved)) setRealm({ seed: saved.realm.seed, look: false, level: saved.level, n: 1, saved });

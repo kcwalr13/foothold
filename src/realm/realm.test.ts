@@ -335,7 +335,7 @@ describe('heroes with character', () => {
     const g = createRealm(7), h = g.heroes[0]!;
     g.sides[0]!.seen.fill(1);
     h.who = 2;
-    h.army = [{ kind: K.Swordsman, n: 30 }, { kind: K.Archer, n: 14 }, { kind: K.Pikeman, n: 10 }];
+    h.army = [{ kind: K.Swordsman, n: 24 }, { kind: K.Archer, n: 8 }];
     const den = g.sites.find((s) => s.kind === ST.Den && s.tier === 2)!;
     h.x = den.x - 1;
     h.y = den.y;
@@ -1385,16 +1385,16 @@ describe('the town tree (M8, gate 2, build 2)', () => {
       const { g, t } = rich(), h = g.heroes[0]!, s = g.sites[t.site]!;
       if (chapel) for (const [b, lvl] of [[TB.tavern, 1], [TB.chapel, 1]] as const) expect(raise(g, t, b, lvl)).toBe('');
       g.sides[0]!.seen.fill(1);
-      h.army = [{ kind: K.Swordsman, n: 40 }];
+      h.army = [{ kind: K.Swordsman, n: 60 }];
       // Wild things on open ground so many tiles east of the town, and the hero beside them.
       const den = g.sites.find((q) => q.kind === ST.Den)!;
       let x = s.x + dx;
       while (!passable(g.map.ground[s.y * g.map.w + x]!) || !passable(g.map.ground[s.y * g.map.w + x - 1]!) || g.sites.some((q) => q !== den && !q.gone && q.y === s.y && (q.x === x || q.x === x - 1))) x++;
-      Object.assign(den, { x, y: s.y, guards: [{ kind: K.Ogre, n: 6 }] });
+      Object.assign(den, { x, y: s.y, guards: [{ kind: K.Ogre, n: 17 }] });
       Object.assign(h, { x: x - 1, y: s.y });
       expect(chapelNear(g, 0, h.x, h.y)).toBe(chapel && h.x - s.x <= REALM.chapelReach);
       order(g, { t: 'go', p: 0, hero: 0, x, y: s.y });
-      const f = fightOf(g), fell = 40 - ((f.after[0]![0]?.n ?? 0) - (f.mended[0]?.n ?? 0));
+      const f = fightOf(g), fell = 60 - ((f.after[0]![0]?.n ?? 0) - (f.mended[0]?.n ?? 0));
       return { near: h.x - s.x <= REALM.chapelReach, winner: f.winner, fell, mended: f.mended[0]?.n ?? 0 };
     };
     const near = fight(3, true), far = fight(12, true), none = fight(3, false);

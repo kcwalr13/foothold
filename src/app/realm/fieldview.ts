@@ -9,7 +9,7 @@ import { HG, type Battle, type Ev } from '../../hex/types';
 import { GR, type RealmMap } from '../../realm/types';
 import { buzz, sfx, type Voice } from '../sound';
 import { Pen, ToyBox, kick, puff, type Light, type Sprite, type Stage } from '../toys';
-import { HERO_HALF, INK, bannerOf, creatureHalf, fieldScale, fieldTall, paintBrush, paintCreature, paintHero, paintRock, paintTown, paintTree } from './art';
+import { HERO_HALF, INK, bannerOf, creatureHalf, fieldGap, fieldScale, fieldTall, paintBrush, paintCreature, paintHero, paintRock, paintTown, paintTree } from './art';
 import { SHARP, propsOf, type Prop } from './draw';
 import { Effects, type Fx } from './effects';
 import { paintGate, paintRise, paintRubble, paintThorns, paintWallPiece } from './fieldart';
@@ -136,7 +136,7 @@ export class FieldView {
   private thorns: number[];
   private shells: number[];
 
-  constructor(private readonly canvas: HTMLCanvasElement, b: Battle, private readonly who: [Who, Who], private readonly biome: number, seed: number, private readonly inset = { top: 50, bottom: 8 }) {
+  constructor(private readonly canvas: HTMLCanvasElement, b: Battle, private readonly who: [Who, Who], private readonly biome: number, seed: number, private readonly ford = false, private readonly inset = { top: 50, bottom: 8 }) {
     this.x = canvas.getContext('2d')!;
     this.pen = new Pen(this.x);
     const land = clearing(biome, seed & 1023);
@@ -478,11 +478,14 @@ export class FieldView {
     for (let h = 0; h < ROW.length; h++) {
       const g = this.ground[h]!, px = sx(hexX(h)), py = sy(hexY(h));
       if (g === HG.Marsh) {
-        const s = this.thing(`bog${h % 3}${look}`, 0.72, 'flat', (p) => {
-          p.o(snow ? '#8fa9c4' : '#2f3d22', 0, 0.02, 0.52, 0.4); p.o(snow ? '#c3d6e8' : '#4c5a2e', -0.02, 0, 0.47, 0.35); p.o(snow ? '#eaf3fb' : '#39502f', 0.06, 0.02, 0.36, 0.25); p.o(snow ? '#ffffff' : '#6f8a55', -0.1, -0.06, 0.2, 0.07);
-          if (!snow) for (let i = 0; i < 7; i++) { const a = -0.42 + i * 0.13 + hashAt(i, h % 3, 5) * 0.06, y = 0.18 - hashAt(i, h % 3, 6) * 0.3; p.l('#6d7a30', 0.022, [a, y, a + 0.03, y - 0.24]); p.b('#6b4526', a + 0.03, y - 0.26, 0.035, 0.1, 0.015); }
-        });
-        this.put(s, px, py, 1);
+        // A bog, deep snow, or where the field is a river's ford, the river.
+        const c4 = this.ford ? (snow ? ['#5f86a8', '#8fb4cf', '#cfe6f4'] : ['#24506e', '#3a7899', '#7fb8cf']) : snow ? ['#9db4cc', '#cddcea', '#ffffff'] : look === 2 ? ['#4a3c1e', '#655428', '#8a7a3e'] : ['#2c3a20', '#42522a', '#66804a'];
+        x.fillStyle = c4[0]!; this.hexPath(px, py, 1.02); x.fill();
+        x.fillStyle = c4[1]!; this.hexPath(px, py + 0.03 * z, 0.84); x.fill();
+        x.strokeStyle = c4[2]!; x.lineWidth = 1.6; x.globalAlpha = 0.75;
+        for (let i = 0; i < 3; i++) { const u = STILL ? 0.5 : (Math.sin(now / 900 + h * 1.7 + i * 2.1) + 1) / 2, ax = px + (hashAt(h, i, 3) - 0.5) * 0.5 * z, ay = py + (i - 1) * 0.2 * z, l = (0.1 + u * 0.1) * z; x.beginPath(); x.moveTo(ax - l, ay); x.quadraticCurveTo(ax, ay - 0.045 * z, ax + l, ay); x.stroke(); }
+        x.globalAlpha = 1;
+        if (!this.ford && !snow) { x.lineWidth = 1.7; for (let i = 0; i < 5; i++) { const a = px + (hashAt(h, i, 5) - 0.5) * 0.78 * z, y = py + (hashAt(h, i, 6) * 0.5 - 0.1) * z; x.strokeStyle = '#7f8c38'; x.beginPath(); x.moveTo(a, y); x.lineTo(a + 0.03 * z, y - 0.24 * z); x.stroke(); x.fillStyle = '#6b4526'; x.fillRect(a + 0.015 * z, y - 0.32 * z, 0.035 * z, 0.1 * z); } }
       } else if (g === HG.Ditch) {
         x.globalAlpha = 0.9;
         x.fillStyle = '#2a1e14'; this.hexPath(px, py, 0.98); x.fill();
@@ -626,7 +629,7 @@ export class FieldView {
     const hit = kick(c - f.struck, d.shoots ? 260 : 320), hurt = Math.sin(Math.PI * Math.max(0, Math.min(1, (c - f.hurt) / 280)));
     const near = Math.hypot(f.to[0] - f.x, f.to[1] - f.y) || 1, reach = d.shoots && near > 1.3 ? -0.08 : 0.42;
     const lx = ((f.to[0] - f.x) / near) * hit * reach - f.face * hurt * 0.07, ly = ((f.to[1] - f.y) / near) * hit * reach * 0.8;
-    const lift = (fly ? 0.16 + Math.sin(now / 320 + f.id) * 0.05 : 0) + f.lift, bob = f.walking && !fly ? Math.abs(Math.sin(f.walk * Math.PI * 3.2)) * 0.05 : 0;
+    const lift = (fly ? 0.14 + Math.sin(now / 320 + f.id) * 0.05 - fieldGap(f.kind) * 0.8 : 0) + f.lift, bob = f.walking && !fly ? Math.abs(Math.sin(f.walk * Math.PI * 3.2)) * 0.05 : 0;
     const big = fieldScale(f.kind) * (f.walking || STILL ? 1 : 1 + Math.sin(now / 520 + f.id * 1.7) * 0.008) * Math.min(1, 0.3 + (c - f.born) / 260), r = 0.52 * z;
     x.globalAlpha = 0.6;
     x.drawImage(puff('12,12,18'), px - r, py - r * 0.42, r * 2, r * 0.9);
