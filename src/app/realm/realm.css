@@ -119,28 +119,56 @@
 .r-dawn { position: absolute; left: 0; right: 0; top: 43%; display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none !important; opacity: 0; animation: dawn 2300ms ease-out both; }
 .r-dawn b { font: 700 34px/1 var(--name); letter-spacing: 7px; text-indent: 7px; color: #ffe7a8; text-shadow: 0 2px 2px #2a1204, 0 0 26px rgba(255, 176, 60, 0.75), 0 3px 14px #000; }
 .r-dawn span { padding: 6px 60px 0; font: italic 500 16px/1.1 var(--text); color: #fff3d6; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, transparent, #f0c566 50%, transparent) top / 100% 1.5px no-repeat; }
+/* As a week begins, who has come. */
+.r-dawn em { display: flex; gap: 14px; margin-top: 4px; font-style: normal; }
+.r-dawn em i { display: inline-flex; align-items: center; gap: 2px; font: 800 17px var(--text); color: #fff3d6; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+.r-dawn em img { width: 38px; height: 38px; filter: drop-shadow(0 2px 4px #000); }
+/* (Advice waits until the day's name has been read.) */
+.r-tip.after { animation-delay: 2.1s; animation-fill-mode: both; }
+/* A hero with the day before it and nothing to do. */
+.r-idle { position: absolute; left: 5px; top: 3px; font: italic 800 19px/1 var(--text); color: #fff; text-shadow: 0 0 3px #17305e, 0 0 5px #17305e, 0 1px 3px #000; pointer-events: none; animation: doze 2.6s ease-in-out infinite; }
+.r-idle i { font-size: 14px; vertical-align: 6px; margin-left: 1px; }
+@keyframes doze { 50% { transform: translateY(-3px); opacity: 0.6; } }
 @keyframes dawn { 0% { opacity: 0; transform: translateY(8px); } 16% { opacity: 1; transform: none; } 66% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
 
-.r-dusk { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 86vw); max-height: 86vh; display: flex; flex-direction: column; gap: 8px; animation: fade 260ms ease-out; padding: 12px 15px; }
+.r-dusk { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(500px, 88vw); max-height: 92vh; display: flex; flex-direction: column; gap: 8px; animation: fade 320ms ease-out; padding: 0 14px 12px; }
 .r-dusk .r-title, .r-fight .r-title { text-align: center; font-size: 21px; padding-bottom: 7px; background: linear-gradient(90deg, transparent, rgba(232, 186, 96, 0.75) 50%, transparent) bottom / 100% 1.5px no-repeat; }
-.r-dusk ul { margin: 0; padding: 0 4px 0 0; list-style: none; overflow: auto; font-size: 15px; font-weight: 500; line-height: 1.25; touch-action: pan-y; }
-.r-dusk li { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 3px 0; border-bottom: 1px solid rgba(232, 186, 96, 0.12); }
+/* The last of the light at its head, and the day's name against it. */
+.oc-sunset { display: block; width: calc(100% + 28px); height: 66px; margin: 0 -14px; border-radius: 8px 8px 0 0; -webkit-mask: linear-gradient(#000 74%, transparent); mask: linear-gradient(#000 74%, transparent); flex-shrink: 0; }
+.r-dusk .r-title { margin-top: -48px; padding-bottom: 14px; font-size: 25px; color: #fff0c4; text-shadow: 0 2px 3px rgba(30, 10, 10, 0.9), 0 0 18px rgba(40, 10, 20, 0.9); background: none; position: relative; }
+.r-dusk ul { margin: 0; padding: 0 4px 0 0; list-style: none; overflow: auto; font-size: 15px; font-weight: 500; line-height: 1.22; touch-action: pan-y; min-height: 34px; }
+.r-dusk li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid rgba(232, 186, 96, 0.12); animation: tell 360ms ease-out both; }
+@keyframes tell { from { opacity: 0; transform: translateX(-10px); } }
 .r-dusk li:last-child { border: 0; }
-.r-dusk li img { width: 25px; height: 25px; flex-shrink: 0; }
+.oc-disc { width: 31px; height: 31px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: radial-gradient(circle at 40% 30%, #5b4029, #20130b); box-shadow: 0 0 0 1.5px #b98a3c, 0 0 0 3px #120a05; margin: 2px; }
+.oc-disc img { width: 23px; height: 23px; }
 .r-dusk .r-warn { color: var(--bad); font-weight: 700; }
+.oc-pay { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 13px; padding: 6px 10px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px rgba(232, 186, 96, 0.22); }
+.oc-pay b { font: 800 17px var(--text); color: #ffeaae; gap: 4px; }
+.oc-pay i { width: 23px !important; height: 23px !important; }
+.oc-week { position: absolute; right: 12px; top: 8px; padding: 2px 10px 3px; border-radius: 10px; background: rgba(24, 10, 16, 0.6); box-shadow: 0 0 0 1px rgba(255, 220, 140, 0.55); font: 700 12px var(--name); color: #ffe7a8; }
 .r-next { align-self: stretch; font: 700 17px var(--name); min-height: 48px; }
 
 .r-veil { z-index: 10; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(10, 6, 10, 0.42), rgba(6, 3, 6, 0.78)); display: flex; align-items: center; justify-content: center; animation: fade 160ms ease-out; }
 .r-veil > .r-card { animation: pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
 .r-sheet { width: min(340px, 86vw); display: flex; flex-direction: column; gap: 9px; text-align: center; padding: 14px 16px; }
 
-.r-pick { position: absolute; left: 0; right: 0; margin: 0 auto; top: 54px; width: min(500px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); display: flex; flex-direction: column; gap: 8px; animation: rise 260ms ease-out; }
-.r-pickhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.r-pickhead .r-x { min-height: 44px; min-width: 44px; margin: -4px -7px -4px 0; }
+/* A choice: the hero's own face in a light at the head of it, and two things to choose between. */
+.r-pick { position: absolute; left: 0; right: 0; margin: 0 auto; top: 62px; width: min(580px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); display: flex; flex-direction: column; gap: 9px; padding: 9px 11px 11px; animation: rise 300ms cubic-bezier(0.2, 0.9, 0.3, 1.1); box-shadow: var(--frame), 0 0 60px rgba(255, 196, 90, 0.35); }
+.r-pickhead { display: flex; align-items: center; gap: 13px; padding-left: 84px; min-height: 48px; }
+.r-pickhead > span:not(.oc-face) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.r-pickhead .r-title { font-size: 19px; }
+.oc-face { position: absolute; left: 12px; top: -20px; width: 72px; height: 72px; border-radius: 12px; }
+.oc-face::before { content: ''; position: absolute; inset: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 220, 130, 0.75), rgba(255, 180, 70, 0.2) 46%, transparent 68%); animation: breathe 2.6s ease-in-out infinite; }
+.oc-face img { position: relative; width: 72px; height: 72px; border-radius: 12px; box-shadow: 0 0 0 2px #ffe08c, 0 0 0 4px #160c06, 0 0 0 5px #a97a32, 0 6px 14px rgba(0, 0, 0, 0.6); }
+@keyframes breathe { 50% { opacity: 0.55; } }
 .r-two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.r-two .r-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; padding: 6px 9px; text-align: center; }
-.r-two .r-btn b { font: 700 15px/1.1 var(--name); color: #ffe5a4; }
-.r-two .r-btn small { font-size: 13px; font-weight: 500; color: #e2cfa6; line-height: 1.15; }
+.r-two .r-btn { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 76px; padding: 6px 11px 6px 8px; text-align: left; }
+.r-two .r-btn img { width: 54px; height: 54px; flex-shrink: 0; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
+.r-two .r-btn > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.r-two .r-btn b { font: 700 17px/1.1 var(--name); color: #ffe5a4; }
+.r-two .r-btn small { font-size: 13.5px; font-weight: 500; color: #ecdbb2; line-height: 1.15; }
+.oc-had { font: 700 12px/1.1 var(--text); color: var(--good); }
 .r-fight { width: min(480px, 88vw); display: flex; flex-direction: column; gap: 9px; padding: 13px 16px; }
 .r-fight.won { box-shadow: var(--frame), 0 0 70px rgba(255, 190, 80, 0.5); }
 .r-fight.won .r-title { font-size: 23px; color: #ffe59c; text-shadow: 0 1px 2px #000, 0 0 22px rgba(255, 180, 60, 0.8); }
@@ -321,6 +349,8 @@
 .r-xp i { display: block; height: 100%; background: linear-gradient(180deg, #ffe08a, #d3942a 50%, #96601a); }
 .r-xp small { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff6dc; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .r-known, .r-learnt { display: flex; flex-direction: column; gap: 4px; padding-top: 7px; border-top: 1px solid rgba(232, 186, 96, 0.22); }
+.r-skill { display: flex; align-items: center; gap: 9px; }
+.r-skill img { width: 30px; height: 30px; flex-shrink: 0; }
 .r-skill b { font: 700 14px var(--name); color: #ffeabb; }
 .r-hire { flex-shrink: 0; font-size: 14px; }
 button.r-hire { display: flex; align-items: center; gap: 11px; min-height: 64px; padding: 5px 10px 5px 7px; text-align: left; white-space: normal; }
@@ -386,3 +416,26 @@ button.r-hire { display: flex; align-items: center; gap: 11px; min-height: 64px;
 /* Guards named on a place's card can be looked at too: the card lets taps through, these do not. */
 .r-site .r-stackbtn { pointer-events: auto; padding: 0 10px 0 4px; gap: 4px; }
 .r-site .r-stackbtn b { font: 700 14px var(--text); }
+
+/* ---------- the end of a game ---------- */
+.oc-end { z-index: 20; overflow: hidden; background: radial-gradient(circle at 50% 42%, #7a5220, #2c190e 46%, #0c0705 86%); animation: fade 900ms ease-out; }
+.oc-end.lost { background: radial-gradient(circle at 50% 42%, #5a2320, #22100f 46%, #090505 86%); }
+.oc-rays { position: absolute; left: 50%; top: 40%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; background: repeating-conic-gradient(rgba(255, 222, 140, 0.17) 0 7deg, transparent 7deg 18deg); -webkit-mask: radial-gradient(circle, #000 4%, transparent 42%); mask: radial-gradient(circle, #000 4%, transparent 42%); animation: turn 90s linear infinite; }
+.oc-endbody { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; max-width: 640px; padding: 4px 16px; }
+.oc-crown { width: 66px; height: 66px; filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 22px rgba(255, 210, 110, 0.7)); animation: settle 900ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.oc-end.lost .oc-crown { filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.6)); }
+@keyframes settle { from { opacity: 0; transform: translateY(-34px); } }
+.oc-endtitle { font: 700 36px/1.08 'Cinzel Decorative', Cinzel, serif; background: linear-gradient(180deg, #fffbe0 8%, #ffdf8c 36%, #d9952f 58%, #ffe6a0 66%, #b56f1c 92%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #3b1d05) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.7)); }
+.oc-end.lost .oc-endtitle { background: linear-gradient(180deg, #ffe2d6, #e08a74 45%, #8f2f22); -webkit-background-clip: text; background-clip: text; }
+.oc-faces { display: flex; gap: 16px; }
+.oc-faces span { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.oc-faces img { width: 70px; height: 70px; border-radius: 11px; box-shadow: 0 0 0 2px #e0ac4c, 0 0 0 4px #120a05, 0 6px 16px rgba(0, 0, 0, 0.6); }
+.oc-end.lost .oc-faces img { filter: saturate(0.6); }
+.oc-faces small { font: 700 12px var(--name); color: #ffe7b0; }
+.oc-endbody p { margin: 0; font: italic 500 15.5px/1.25 var(--text); color: #f6e6c2; }
+.oc-tally { display: flex; gap: 22px; }
+.oc-tally span { display: flex; flex-direction: column; align-items: center; }
+.oc-tally b { font: 700 23px/1.1 var(--name); color: #ffe19a; }
+.oc-tally small { font: 500 13px var(--text); color: var(--soft); }
+.oc-endbody .r-next { align-self: center; min-width: 260px; }
+@media (max-height: 375px) { .oc-crown { width: 48px; height: 48px; } .oc-endtitle { font-size: 30px; } .oc-faces img { width: 56px; height: 56px; } .oc-endbody { gap: 5px; } }

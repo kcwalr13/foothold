@@ -1,10 +1,33 @@
 // Small pictures and lines that every panel of the Realm shares: creatures, faces, artifacts, spells, armies, prices.
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { def } from '../../sim/data';
 import { ARTIFACTS, RES, SPELLS, TB, TIER_NAMES, classOf, howMany, type Purse } from '../../realm/data';
 import type { Stack } from '../../realm/types';
 import { ToyBox } from '../toys';
+import { STILL } from './sky';
 import { noMarks, paintPlace, paintRampart } from './townscape';
 import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
+
+/** A number that runs to what it has become, so that you see it change and which way. */
+export function Count({ n }: { n: number }) {
+  const [shown, setShown] = useState(n), at = useRef(n);
+  useEffect(() => {
+    const from = at.current;
+    if (from === n) return;
+    if (STILL) { at.current = n; setShown(n); return; }
+    const t0 = performance.now(), ms = Math.min(700, 260 + Math.abs(n - from) * 2);
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms), v = Math.round(from + (n - from) * (1 - (1 - k) ** 3));
+      at.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [n]);
+  return <span class="r-num" key={n}>{shown}</span>;
+}
 
 /** What each artifact is called, by its number. */
 export const ARTIFACT_NAMES: readonly string[] = ARTIFACTS.map((a) => a.name);

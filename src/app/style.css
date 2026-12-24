@@ -91,10 +91,28 @@ button:focus-visible { outline: 2px solid #ffe9ac; outline-offset: 2px; }
 .levels .chip { flex: 1; font: 700 15px/1.1 var(--name); }
 .levels .chip.folk { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 3px 10px 3px 4px; text-align: left; font-size: 16px; }
 .folk img { width: 54px; height: 54px; border-radius: 7px; box-shadow: 0 0 0 1.5px #c8973e, 0 0 0 3px #120a05; flex-shrink: 0; }
-.how { margin: 0; padding: 4px 10px 4px 4px; text-align: left; font: 500 14.5px/1.34 var(--text); list-style: none; overflow: auto; flex: 1; min-height: 0; touch-action: pan-y; color: #eadcb9; scrollbar-width: thin; }
-.how li { padding: 7px 0; border-bottom: 1px solid rgba(236, 190, 100, 0.16); }
-.how li:last-child { border: 0; }
-.how li > b:first-child { display: block; font: 700 15px/1.3 var(--name); color: var(--gold); }
+/* How to play, as a book: its chapters down the side, one of them open. */
+.guide { flex: 1; min-height: 0; display: grid; grid-template-columns: 218px 1fr; gap: 10px; text-align: left; }
+.g-list { min-height: 0; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; padding: 1px 5px 1px 1px; }
+.g-list button { display: flex; align-items: center; gap: 8px; min-height: 44px; flex-shrink: 0; padding: 2px 8px 2px 6px; text-align: left; font: 700 13.5px/1.08 var(--name); }
+.g-list button:not(.on) { background: linear-gradient(#36251a, #23160e) padding-box, linear-gradient(#80602f, #4a3417) border-box; box-shadow: 0 0 0 1px #0c0603; }
+.g-list img { width: 30px; height: 30px; flex-shrink: 0; }
+/* The open page is paper: the one place in the game with this much to read. */
+.how { min-height: 0; overflow: auto; touch-action: pan-y; padding: 11px 16px 12px; border-radius: 8px; color: #38210f; font: 500 15.5px/1.36 var(--text); background: radial-gradient(ellipse at 50% 40%, #f3e4bd, #e6d09a 72%, #c9a96b); box-shadow: 0 0 0 1.5px #a97a32, 0 0 0 3px #120a05, inset 0 0 26px rgba(120, 76, 24, 0.45); animation: fade 200ms ease-out; scrollbar-color: #a97a32 transparent; }
+.how p { margin: 0 0 9px; }
+.how p:last-child { margin: 0; }
+.g-title { display: block; font: 700 21px/1.1 var(--name); color: #6b2f12; padding-bottom: 6px; margin-bottom: 9px; background: linear-gradient(90deg, #a8662a, transparent) bottom / 100% 1.5px no-repeat; }
+.g-folk { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 9px; }
+.g-folk span { display: flex; flex-direction: column; align-items: center; width: 74px; }
+.g-folk img { width: 48px; height: 48px; }
+.g-folk small { font: 700 11.5px/1 var(--text); color: #5a3818; text-align: center; }
+/* Who you play: their town, a word on them, and their six in a row. */
+.s-folk { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px 0 4px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px rgba(232, 186, 96, 0.2), inset 0 2px 8px rgba(0, 0, 0, 0.5); overflow: hidden; animation: fade 260ms ease-out; }
+.s-folk p { margin: 0; flex: 1; text-align: left; font: 500 14px/1.18 var(--text); color: #eadcb9; }
+.s-town { width: 66px; height: 66px; flex-shrink: 0; margin: -4px 0; }
+.s-line { display: inline-flex; gap: 1px; flex-shrink: 0; }
+.s-line img { width: 46px; height: 46px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
+.s-ic { width: 27px; height: 27px; margin: -5px 7px -5px 0; vertical-align: middle; }
 .card.help { height: 100%; overflow: hidden; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
@@ -123,6 +141,9 @@ button:focus-visible { outline: 2px solid #ffe9ac; outline-offset: 2px; }
   .card.setup { gap: 5px; padding: 9px 12px 7px; }
   .levels .chip.folk { min-height: 56px; }
   .folk img { width: 48px; height: 48px; }
+  .s-folk { height: 44px; }
+  .s-line img { width: 38px; height: 38px; }
+  .card.setup .build, .card.help .build { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

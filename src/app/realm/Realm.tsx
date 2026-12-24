@@ -1,22 +1,22 @@
 // The Realm's screen: the painted map, and the few panels a morning needs laid over it.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { SK, SKILLS, def } from '../../sim/data';
-import { ARTIFACTS, DWELLINGS, EITHER, REALM, RES, SKILL_SAYS, SPELLS, TB, TIER_NAMES, affords, buildingCost, classOf, costWords, heroCard, howMany, isMine, levelName, marketLot, people, type Purse, type Res } from '../../realm/data';
-import { bandsMark, buildBlock, castOf, crossroadsOf, hireBlock, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
-import { creatureIn, growthIn, income, learntOf, manaOf, mpOf, offer, picksWaiting, skillOf, towerSpells, townsOf, unhired } from '../../realm/state';
-import { ST, type DayEvent, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
+import { SKILLS, def } from '../../sim/data';
+import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, classOf, heroCard, isMine, people } from '../../realm/data';
+import { bandsMark, buildBlock, castOf, crossroadsOf, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
+import { income, manaOf, mpOf, townsOf } from '../../realm/state';
+import { ST, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
 import { sfx } from '../sound';
-import { ToyBox } from '../toys';
-import { K, type Faction } from '../../sim/types';
-import { INK, bannerOf, creatureFrame, paintArtifact, paintCreature, paintPortrait, paintSpell } from './art';
+import { type Faction } from '../../sim/types';
+import { bannerOf } from './art';
 import { survivors, FIGURES } from '../../sim/battle';
 import { BattleShow } from './battleview';
 import { RealmRenderer } from './draw';
 import { dress, icon } from './icons';
 import { dawnOrders, realmBot } from '../../ai/realm';
-import { Army, Item, SpellLine, artifactIcon, listed, portrait } from './bits';
+import { Army, Count, Item, SpellLine, artifactIcon, portrait } from './bits';
 import { RealmGame, type PathView, type Stop } from './game';
 import { CreatureCard } from './Creature';
+import { Dawn, Dusk, Ending, Picks, SKILL_ICON, choosing } from './Occasions';
 import { TownSheet } from './Town';
 import { SmallMap } from './smallmap';
 import { clearRealm, saveRealm, wake, type SavedRealm } from './save';
@@ -218,9 +218,6 @@ function March({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   );
 }
 
-/** Whether a hero has something waiting for its ruler to choose: a skill, or what to take from a chest. */
-const choosing = (h: Hero): boolean => h.chests.length > 0 || (picksWaiting(h) > 0 && h.down === 0);
-
 /**
  * A hero in the row along the bottom: a face and no more, so that three of them leave the map its screen (Kyle,
  * Dec 22: "Navigating the overworld is still very clunky when you have 3 heroes recruited, since they take up so
@@ -242,7 +239,7 @@ function HeroFace({ m, h, rev }: { m: RealmGame; h: Hero; rev: number }) {
           m.sel.value = h.id;
           m.info.value = -1;
           m.later.value = m.later.value.filter((id) => id !== h.id);
-          if (!h.down) m.centreOn(h.x, h.y);
+          if (!h.down) m.glideTo(h.x, h.y);
           m.bump();
         }}
       >
@@ -251,6 +248,7 @@ function HeroFace({ m, h, rev }: { m: RealmGame; h: Hero; rev: number }) {
       </button>
       <i class="r-lvl" aria-hidden="true">{h.lvl}</i>
       {lesson && <em class="r-lesson" role="img" aria-label={`${m.name(h)} can learn a spell here: tap its face`} />}
+      {!choosing(h) && m.idle(h) && <em class="r-idle" role="img" aria-label={`${m.name(h)} has no orders for today`}>z<i>z</i></em>}
       {morning && choosing(h) && <em class="r-star" role="img" aria-label={`${m.name(h)} has something to choose: tap its face`} />}
     </div>
   );
@@ -377,43 +375,12 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
         <div class="r-learnt">
           <span class="r-lbl">Has learnt</span>
           {learnt.length === 0 && <span class="r-sub">Nothing yet. At each new level it picks one of two skills.</span>}
-          {learnt.map(({ sk, n }) => <span class="r-skill" key={sk}><b>{SKILLS[sk]!.name}{n > 1 ? ` ${n}` : ''}.</b> {SKILL_SAYS[sk]}{n > 1 ? `, ${n} times over` : ''}.</span>)}
+          {learnt.map(({ sk, n }) => <span class="r-skill" key={sk}><img src={icon(SKILL_ICON[sk]!)} alt="" /><span><b>{SKILLS[sk]!.name}{n > 1 ? ` ${n}` : ''}.</b> {SKILL_SAYS[sk]}{n > 1 ? `, ${n} times over` : ''}.</span></span>)}
         </div>
         <div class="r-home">
           <span class="r-lbl">{h.down ? `Back on day ${h.down}` : 'Leads'}</span>
           {!h.down && <Army army={h.army} owner={h.owner} onLook={(k) => { m.creature.value = k; }} />}
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** The hero that has something to choose this morning, and what: a skill at a new level, or what to take from a chest. */
-function Picks({ m }: { m: RealmGame; rev: number }) {
-  const h = m.g.heroes.find((q) => q.owner === m.me && choosing(q) && !m.later.value.includes(q.id));
-  if (!h) return null;
-  // It can wait: a star on the hero's face is the way back to it.
-  const later = <button class="r-btn r-x" aria-label={`Later: a star on ${m.name(h)}'s face keeps it`} onClick={() => { m.later.value = [...m.later.value, h.id]; m.bump(); }}>✕</button>;
-  if (h.chests.length > 0) {
-    const tier = h.chests[0]!;
-    return (
-      <div class="r-card r-pick" role="dialog" aria-label="A chest">
-        <div class="r-pickhead"><b class="r-title">{m.name(h)} has opened a chest</b>{later}</div>
-        <div class="r-two">
-          <button class="r-btn" onClick={() => m.give({ t: 'chest', p: m.me, hero: h.id, pick: 0 })}><b>{Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure))) / 100)} gold</b><small>for your treasury</small></button>
-          <button class="r-btn" onClick={() => m.give({ t: 'chest', p: m.me, hero: h.id, pick: 1 })}><b>{Math.trunc((REALM.chestXp[tier]! * (100 + 25 * skillOf(h, SK.learning))) / 100)} experience</b><small>for {m.name(h)}</small></button>
-        </div>
-      </div>
-    );
-  }
-  const [a, b] = offer(h);
-  return (
-    <div class="r-card r-pick" role="dialog" aria-label="A new skill">
-      <div class="r-pickhead"><b class="r-title">{m.name(h)} has a skill to learn</b>{later}</div>
-      <div class="r-two">
-        {[a, b].map((sk, i) => (
-          <button class="r-btn" key={sk} onClick={() => m.give({ t: 'skill', p: m.me, hero: h.id, pick: i })}><b>{SKILLS[sk]!.name}{learntOf(h, sk) > 0 ? ` ${learntOf(h, sk) + 1}` : ''}</b><small>{SKILL_SAYS[sk]}</small></button>
-        ))}
       </div>
     </div>
   );
@@ -532,55 +499,6 @@ function BattleView({ m, f }: { m: RealmGame; f: FightReport }) {
   );
 }
 
-function line(m: RealmGame, e: DayEvent): string | null {
-  const g = m.g, mine = (id: number) => g.heroes[id]?.owner === m.me;
-  switch (e.t) {
-    case 'flag': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} raised your flag over ${g.sites[e.site]!.name}.` : e.was === m.me ? `You lost ${g.sites[e.site]!.name}.` : null;
-    case 'chest': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} opened ${g.sites[e.site]!.name}.` : null;
-    case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
-    case 'found': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name} in ${g.sites[e.site]!.name}.` : null;
-    case 'full': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} carries all it can: what lies in ${g.sites[e.site]!.name} lies there still.` : null;
-    case 'shrine': return !mine(e.hero) ? null : e.learnt ? `${m.name(g.heroes[e.hero]!)} learnt ${SPELLS[e.spell]!.name} at ${g.sites[e.site]!.name}.` : `${m.name(g.heroes[e.hero]!)} has no room for ${SPELLS[e.spell]!.name}: it must forget a spell first.`;
-    case 'well': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} drank at ${g.sites[e.site]!.name}: its mana is whole.` : null;
-    case 'level': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} reached level ${e.lvl}.` : null;
-    case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
-    case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;
-    case 'town': return e.owner === m.me ? `${g.sites[e.site]!.name} is yours.` : `${g.sites[e.site]!.name} has fallen to the rival.`;
-    case 'income': return e.p === m.me ? `The morning brings ${listed(RES.filter((r) => e[r] > 0).map((r) => `${e[r]} ${r}`)) || 'nothing'}.` : null;
-    case 'week': return `Week ${e.week} begins: new creatures have come to the towns, and the wild things have grown.`;
-    case 'fight': {
-      const f = e.fight;
-      if (f.setup.seats[0].owner !== m.me && f.setup.seats[1].owner !== m.me) return null;
-      const k: 0 | 1 = f.setup.seats[0].owner === m.me ? 0 : 1;
-      const lost = f.setup.seats[k]!.army.reduce((s, st) => s + st.n, 0) - f.after[k]!.reduce((s, st) => s + st.n, 0);
-      const where = f.site >= 0 ? g.sites[f.site]!.name : 'the road';
-      return f.winner === k ? `A fight at ${where}: won${lost > 0 ? `, ${lost} lost` : ' without loss'}.` : f.winner === -1 ? `A fight at ${where} that nobody won.` : `A fight at ${where}: lost.`;
-    }
-    default: return null;
-  }
-}
-
-/** The picture beside a line of the dusk report. */
-function eventIcon(m: RealmGame, e: DayEvent): string {
-  const mine = (id: number) => m.g.heroes[id]?.owner === m.me;
-  switch (e.t) {
-    case 'flag': return mine(e.hero) ? 'flag' : 'lostflag';
-    case 'chest': return 'chest';
-    case 'clear': return mine(e.hero) ? 'swords' : 'lostflag';
-    case 'found': case 'full': return 'chalice';
-    case 'shrine': return 'book';
-    case 'well': return 'drop';
-    case 'level': return 'star';
-    case 'fall': return 'skull';
-    case 'back': return 'keep';
-    case 'town': return e.owner === m.me ? 'keep' : 'lostflag';
-    case 'income': return 'gold';
-    case 'week': return 'horn';
-    case 'fight': return e.fight.winner >= 0 && e.fight.setup.seats[e.fight.winner]!.owner === m.me ? 'swords' : 'skull';
-    default: return 'scroll';
-  }
-}
-
 function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   // Reading this makes the panels draw again whenever the realm changes, and it is handed to every panel that
   // shows the realm: with signals, a panel that keeps any state of its own is drawn again only when what it is
@@ -660,10 +578,10 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
     <div class={`r-hud ${tray ? '' : 'shut'}`} data-rev={rev}>
       <div class="r-top">
         <span class="r-pill" aria-label={`Week ${week}, day ${dow}`}><b>Week {week}</b> · day {dow}</span>
-        <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" /><span class="r-num" key={gold}>{gold}</span><small>+{inc.gold}</small></span>
-        <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" /><span class="r-num" key={timber}>{timber}</span>{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
-        <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" /><span class="r-num" key={iron}>{iron}</span>{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
-        <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" /><span class="r-num" key={crystal}>{crystal}</span>{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
+        <span class="r-pill gold" aria-label={`${gold} gold, ${inc.gold} more every morning`}><i class="coin" /><Count n={gold} /><small>+{inc.gold}</small></span>
+        <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" /><Count n={timber} />{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
+        <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" /><Count n={iron} />{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
+        <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" /><Count n={crystal} />{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
         <span class="r-grow" />
         <button class="r-btn r-menu r-mapbtn" aria-label="The map" onClick={() => setSmall(true)}>
           <i class="im" />
@@ -672,10 +590,8 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       </div>
       {toast && performance.now() - toast.at < 3200
         ? <div class="r-toast" role="status">{toast.text}</div>
-        : tip && !(phase === 'morning' && g.heroes.some((q) => q.owner === m.me && choosing(q))) && <div class="r-toast r-tip" role="note">{tip}</div>}
-      {phase === 'morning' && !m.look && g.day > 1 && (
-        <div class="r-dawn" key={g.day} aria-hidden="true"><b>{dow === 1 ? `WEEK ${week}` : `DAY ${dow}`}</b><span>{dow === 1 ? 'New creatures have come to the towns' : `Week ${week}`}</span></div>
-      )}
+        : tip && !(phase === 'morning' && g.heroes.some((q) => q.owner === m.me && choosing(q))) && <div class={`r-toast r-tip ${g.day > 1 ? 'after' : ''}`} key={tip} role="note">{tip}</div>}
+      {phase === 'morning' && !m.look && g.day > 1 && <Dawn key={g.day} m={m} week={week} dow={dow} />}
       {phase === 'morning' && site && <SiteCard m={m} s={site} rev={rev} />}
       {phase === 'morning' && !site && road?.stops.some((st) => st.fight?.what === 'hero') && <FoeCard m={m} pv={road} rev={rev} />}
       {phase === 'morning' && <Picks m={m} rev={rev} />}
@@ -755,19 +671,8 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
           {m.speed.value === 1 ? 'Hurry ▸▸' : 'Slow ▸'}
         </button>
       )}
-      {(phase === 'dusk' || phase === 'over') && report && (
-        <div class="r-card r-dusk">
-          <b class="r-title">{phase === 'over' ? (g.winner === m.me ? 'The realm is yours' : 'Your last town has fallen') : `Dusk, day ${report.day}`}</b>
-          <ul>
-            {report.events.map((e) => ({ s: line(m, e), i: eventIcon(m, e) })).filter((q) => !!q.s).map((q, i) => <li key={i}><img src={icon(q.i)} alt="" /><span>{q.s}</span></li>)}
-            {report.events.every((e) => !line(m, e)) && <li><img src={icon('moon')} alt="" /><span>A quiet day.</span></li>}
-            {near && <li class="r-warn"><img src={icon('horn')} alt="" /><span>{near}</span></li>}
-          </ul>
-          {phase === 'dusk'
-            ? <button class="r-btn r-next" onClick={() => m.morning()}>Next morning</button>
-            : <button class="r-btn r-next" onClick={onQuit}>Back to the menu</button>}
-        </div>
-      )}
+      {phase === 'dusk' && report && <Dusk m={m} rev={rev} near={near} />}
+      {phase === 'over' && report && <Ending m={m} onQuit={onQuit} />}
       {small && <SmallMap m={m} rev={rev} onClose={() => setSmall(false)} />}
       {menu && (
         <div class="r-veil" onClick={() => setMenu(false)}>

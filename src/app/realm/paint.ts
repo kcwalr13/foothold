@@ -401,8 +401,15 @@ export function paintGround(map: Land, tx0 = 0, ty0 = 0, tw = map.w, th = map.h,
       if (yy < t + 3 || yy > u - 1) continue;
       x.strokeStyle = 'rgba(48,30,14,0.42)'; x.lineWidth = 3.4; x.beginPath(); x.moveTo(l, yy + 2.6); x.lineTo(e, yy + 2.6); x.stroke();
       for (let k = 0; k < 22; k++) {
-        const cx = l + ((k + rnd()) / 22) * (e - l), up = crop === 0 ? 8 + rnd() * 5 : crop === 1 ? 3.5 + rnd() * 3 : 1.2, q = rnd();
-        x.strokeStyle = (q < 0.42 ? dark : q < 0.84 ? pale : sun)!; x.lineWidth = crop === 1 ? 4.2 : crop === 0 ? 2 : 3.2;
+        if (crop === 1) {
+          // Leaves in heads, not stalks.
+          const hx = l + ((k + rnd() * 0.7) / 22) * (e - l), hy = yy - 2 + jit(2), hr = 3 + rnd() * 2.2;
+          x.fillStyle = dark!; x.beginPath(); x.ellipse(hx, hy + 1, hr, hr * 0.74, 0, 0, 6.2832); x.fill();
+          x.fillStyle = (rnd() < 0.7 ? pale : sun)!; x.beginPath(); x.ellipse(hx - 0.8, hy - 0.6, hr * 0.62, hr * 0.44, 0, 0, 6.2832); x.fill();
+          continue;
+        }
+        const cx = l + ((k + rnd()) / 22) * (e - l), up = crop === 0 ? 8 + rnd() * 5 : 1.2, q = rnd();
+        x.strokeStyle = (q < 0.42 ? dark : q < 0.84 ? pale : sun)!; x.lineWidth = crop === 0 ? 2 : 3.2;
         x.beginPath(); x.moveTo(cx, yy + 1); x.lineTo(cx + jit(3), yy - up); x.stroke();
       }
     }

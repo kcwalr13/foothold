@@ -13,7 +13,7 @@ import type { RealmGame } from './game';
 import { FogSheet } from './fog';
 import { GroundSheet, fieldsOf } from './paint';
 import { flag, halo, pole } from './marks';
-import { Sky } from './sky';
+import { STILL, Sky } from './sky';
 
 /** The most of the screen's own pixels to a CSS pixel that the map and a battle are drawn at. Paint has no finer grain than this, and at three to one a phone would do more than twice the work, for its battery to pay for. */
 export const SHARP = 2;
@@ -646,6 +646,34 @@ export class RealmRenderer {
 
     this.drawNames();
     this.drawPath();
+    this.drawSparks();
     x.setTransform(d, 0, 0, d, 0, 0);
+  }
+
+  /** What has just happened, where it happened: light that opens like a flower, a few sparks out of it, and words that rise and go. */
+  private drawSparks(): void {
+    const m = this.m, x = this.x, d = this.dpr, z = Math.max(34, Math.min(64, this.z));
+    x.setTransform(d, 0, 0, d, 0, 0);
+    for (let i = m.sparks.length - 1; i >= 0; i--) {
+      const q = m.sparks[i]!, age = this.now - q.at;
+      if (age > 2300) { m.sparks.splice(i, 1); continue; }
+      if (age < 0) continue;
+      const px = this.sx(q.x + 0.5), py = this.sy(q.y + 0.35), k = age / 2300, burst = Math.min(1, age / 620);
+      if (burst < 1 && !STILL) {
+        x.globalCompositeOperation = 'lighter';
+        const R = z * (0.5 + 1.5 * (1 - (1 - burst) ** 3));
+        x.globalAlpha = (1 - burst) ** 1.3 * 0.95; x.drawImage(halo(q.rgb), px - R, py - R, R * 2, R * 2);
+        x.globalAlpha = (1 - burst) * 0.8; x.strokeStyle = `rgb(${q.rgb})`; x.lineWidth = 3 * (1 - burst) + 0.6; x.beginPath(); x.ellipse(px, py + z * 0.3, R * 0.86, R * 0.36, 0, 0, 6.2832); x.stroke();
+        for (let j = 0; j < 14; j++) { const a = (j / 14) * 6.2832 + i, L = z * (0.3 + 1.3 * burst * (0.7 + ((j * 7) % 5) * 0.14)), r = (2.4 + (j % 3)) * (1 - burst); x.globalAlpha = 1 - burst; x.drawImage(halo('255,248,220'), px + Math.cos(a) * L - r * 2, py + Math.sin(a) * L * 0.72 - burst * z * 0.3 - r * 2, r * 4, r * 4); }
+        x.globalCompositeOperation = 'source-over';
+      }
+      const up = z * (0.95 + 0.75 * (1 - (1 - k) ** 2)), pop = Math.min(1, age / 180);
+      x.globalAlpha = Math.min(1, age / 140) * (k > 0.72 ? Math.max(0, (1 - k) / 0.28) : 1);
+      x.font = `700 ${Math.round(17 * (0.8 + 0.2 * pop))}px Cinzel, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+      x.lineWidth = 5; x.strokeStyle = 'rgba(20,10,5,0.85)'; x.strokeText(q.text, px, py - up);
+      const [r, g, b] = q.rgb.split(',').map(Number) as [number, number, number], grad = x.createLinearGradient(0, py - up - 9, 0, py - up + 9);
+      grad.addColorStop(0, '#fffbe6'); grad.addColorStop(1, `rgb(${r},${g},${b})`); x.fillStyle = grad; x.fillText(q.text, px, py - up);
+    }
+    x.globalAlpha = 1;
   }
 }

@@ -3,7 +3,8 @@
 import { signal } from '@preact/signals';
 import { def } from '../../sim/data';
 import type { Faction } from '../../sim/types';
-import { sfx } from '../sound';
+import { buzz, sfx } from '../sound';
+import { STILL } from './sky';
 import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
 import { dayCap, forecast, from, leaderOf, order, runDay, type Forecast } from '../../realm/day';
 import { findPath, flood, type PathStep } from '../../realm/path';
@@ -67,6 +68,10 @@ export interface PathView {
 }
 
 const ZOOM_MIN = 18, ZOOM_MAX = 84;
+/** What a place under your flag brings, said over it as the flag goes up. */
+const PAYS: Readonly<Record<number, string>> = {
+  [ST.Gold]: `+${REALM.goldMine} gold a morning`, [ST.Crystal]: `+${REALM.crystalMine} crystal a morning`, [ST.Sawmill]: `+${REALM.sawmill} timber a morning`, [ST.IronMine]: `+${REALM.ironMine} iron a morning`, [ST.Lookout]: 'A watch over the country',
+};
 
 function remembered(key: string, otherwise: string): string {
   try {
@@ -213,12 +218,14 @@ export class RealmGame {
 
   panBy(dx: number, dy: number): void {
     this.follow = false;
+    this.glide = null;
     this.cam.x -= dx / this.cam.zoom;
     this.cam.y -= dy / this.cam.zoom;
     this.clamp();
   }
 
   zoomAt(sx: number, sy: number, factor: number): void {
+    this.glide = null;
     const before = this.toWorld(sx, sy);
     this.cam.zoom *= factor;
     this.clamp();
@@ -229,9 +236,45 @@ export class RealmGame {
   }
 
   centreOn(x: number, y: number): void {
+    this.glide = null;
     this.cam.x = x + 0.5;
     this.cam.y = y + 0.5;
     this.clamp();
+  }
+
+  /** Where the camera is on its way to, when it goes somewhere of itself. */
+  private glide: { x: number; y: number } | null = null;
+  /** Takes the camera to a place, quickly and softly: a jump leaves you wondering where you are. A finger on the map stops it. */
+  glideTo(x: number, y: number): void {
+    if (STILL) { this.centreOn(x, y); return; }
+    this.glide = { x: x + 0.5, y: y + 0.5 };
+    this.touched = performance.now();
+  }
+  /** Puts the camera where it was going, at once (for the tests, whose fingers do not wait for it). */
+  land(): void {
+    if (this.glide) this.centreOn(this.glide.x - 0.5, this.glide.y - 0.5);
+  }
+  private gliding(dt: number): void {
+    const to = this.glide;
+    if (!to) return;
+    const k = 1 - Math.exp(-dt / 105), bx = this.cam.x, by = this.cam.y;
+    this.cam.x += (to.x - bx) * k;
+    this.cam.y += (to.y - by) * k;
+    this.clamp();
+    // It is there, or as near as the edge of the map lets it come.
+    if (Math.hypot(this.cam.x - bx, this.cam.y - by) < 0.004) this.glide = null;
+  }
+
+  /**
+   * What has just happened out on the map, said where it happened: a burst of light and a few words that rise from
+   * it and are gone. The renderer draws them; nothing waits for them.
+   */
+  readonly sparks: { x: number; y: number; text: string; rgb: string; at: number }[] = [];
+  spark(x: number, y: number, text: string, rgb = '255,214,120'): void {
+    // Two at one place at one time stand one over the other, not one on the other.
+    const now = performance.now(), after = this.sparks.filter((q) => Math.hypot(q.x - x, q.y - y) < 1.2 && now - q.at < 900).length;
+    this.sparks.push({ x, y, text, rgb, at: now + after * 520 });
+    if (this.sparks.length > 12) this.sparks.shift();
   }
 
   // ---------------------------------------------------------------- the morning
@@ -536,17 +579,19 @@ export class RealmGame {
     switch (e.t) {
       case 'flag':
         this.owners[e.site] = e.owner;
-        if (mine(e.hero)) sfx.play('coin', 0.6);
+        if (mine(e.hero)) { sfx.play('coin', 0.6); buzz(14); }
+        { const s = this.g.sites[e.site]!; if (mine(e.hero)) this.spark(s.x, s.y, PAYS[s.kind] ?? 'Your flag flies'); else if (e.was === this.me) this.spark(s.x, s.y, 'Lost', '255,90,70'); }
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} raised your flag over ${this.g.sites[e.site]!.name}`);
         break;
       case 'chest':
         this.gone[e.site] = true;
-        if (mine(e.hero)) sfx.play('coin', 0.8, 0, 0.8);
+        if (mine(e.hero)) { sfx.play('coin', 0.8, 0, 0.8); buzz(14); this.spark(this.g.sites[e.site]!.x, this.g.sites[e.site]!.y, ['A chest', 'A strongbox', 'A hoard'][this.g.sites[e.site]!.tier] ?? 'A chest'); }
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found ${this.g.sites[e.site]!.name}`);
         break;
       case 'clear': {
         this.gone[e.site] = true;
         const s = this.g.sites[e.site]!, pay = `${e.gold} gold${e.crystal ? ` and ${e.crystal} crystal` : ''}`;
+        if (mine(e.hero)) { this.spark(s.x, s.y, `+${pay}`); sfx.play('coin', 0.7); }
         if (mine(e.hero)) this.say(s.kind === ST.Camp ? `The band is broken: ${pay}` : s.kind === ST.Lair ? `${s.name} is cleared out, and sends no more bands: ${pay}` : `${s.name} is open: ${pay}`);
         break;
       }
@@ -576,17 +621,18 @@ export class RealmGame {
       }
       case 'found':
         if (e.last) this.gone[e.site] = true;
-        if (mine(e.hero)) sfx.play('level', 0.6);
+        if (mine(e.hero)) { sfx.play('level', 0.6); buzz([12, 40, 12]); this.spark(this.g.sites[e.site]!.x, this.g.sites[e.site]!.y, ARTIFACTS[e.item]!.name); }
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name}`);
         break;
       case 'full':
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} carries all it can: tap its face to choose what to leave`);
         break;
       case 'shrine':
-        if (mine(e.hero) && e.learnt) sfx.play('level', 0.6);
+        if (mine(e.hero) && e.learnt) { sfx.play('level', 0.6); this.spark(this.g.sites[e.site]!.x, this.g.sites[e.site]!.y, SPELLS[e.spell]!.name, '130,210,255'); }
         if (mine(e.hero)) this.say(e.learnt ? `${this.name(this.g.heroes[e.hero]!)} learnt ${SPELLS[e.spell]!.name}` : `${this.name(this.g.heroes[e.hero]!)} has no room for another spell`);
         break;
       case 'well':
+        if (mine(e.hero)) this.spark(this.g.sites[e.site]!.x, this.g.sites[e.site]!.y, 'Mana whole', '130,210,255');
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} drank at the well: its mana is whole`);
         break;
       case 'fight': {
@@ -611,9 +657,10 @@ export class RealmGame {
         if (this.shown[e.hero]) this.shown[e.hero]!.gone = true;
         break;
       case 'level':
-        if (mine(e.hero)) sfx.play('level', 0.7);
+        if (mine(e.hero)) { sfx.play('level', 0.7); buzz([12, 40, 24]); const s = this.shown[e.hero]; if (s) this.spark(s.x, s.y, `Level ${e.lvl}`); }
         break;
       case 'town':
+        { const s = this.g.sites[e.site]!; if (e.owner === this.me || e.was === this.me) this.spark(s.x, s.y - 0.4, e.owner === this.me ? 'The town is yours' : 'The town has fallen', e.owner === this.me ? '255,214,120' : '255,90,70'); if (e.owner === this.me) { sfx.play('horn', 0.5); buzz([20, 50, 40]); } }
         this.owners[e.site] = e.owner;
         this.say(e.owner === this.me ? `${this.g.sites[e.site]!.name} is yours` : `${this.g.sites[e.site]!.name} has fallen`);
         break;
@@ -715,7 +762,11 @@ export class RealmGame {
     this.bump();
   }
 
-  /** What stands at a tile for the info card. */
+  /** Whether a hero of yours has the day before it and nothing to do with it: no road, nobody to follow, and march left. */
+  idle(h: Hero): boolean {
+    return this.phase.value === 'morning' && !this.look && h.owner === this.me && !h.down && h.gx < 0 && h.with < 0 && h.hunt < 0 && h.mp > 0;
+  }
+
   /** Whether a tile is on the screen, clear of its edges. */
   inView(x: number, y: number): boolean {
     const { w, h } = this.view, z = this.cam.zoom;
@@ -748,13 +799,14 @@ export class RealmGame {
       this.last = now;
       if (this.phase.value === 'day') this.advance(dt);
       else {
+        this.gliding(dt);
         // The light settles: night at dusk, morning light in the morning.
         const want = this.phase.value === 'morning' ? 0.16 : 1;
         this.sun += (want - this.sun) * Math.min(1, dt / 500);
       }
       // A morning is mostly a still picture: unless a finger has just been on it, it is drawn twenty times a
       // second, which is plenty for flags and smoke and easy on a battery. A day is drawn every frame.
-      const busy = this.phase.value === 'day' || now - this.touched < 1500;
+      const busy = this.phase.value === 'day' || now - this.touched < 1500 || (this.sparks.length > 0 && now - this.sparks[this.sparks.length - 1]!.at < 2400);
       if (busy || now - this.drawn >= 48) {
         this.drawn = now;
         this.onFrame?.();

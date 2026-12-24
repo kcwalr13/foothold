@@ -9,7 +9,7 @@ import { creatureIn, growthIn, towerSpells, unhired } from '../../realm/state';
 import { ST, type Hero, type Realm, type Site, type Town } from '../../realm/types';
 import { buzz, sfx } from '../sound';
 import { townLook } from './art';
-import { ARTIFACT_NAMES, Army, Cost, RES_ICON, artifactIcon, creatureIcon, placeIcon, portrait, spellIcon } from './bits';
+import { ARTIFACT_NAMES, Army, Cost, Count, RES_ICON, artifactIcon, creatureIcon, placeIcon, portrait, spellIcon } from './bits';
 import type { RealmGame } from './game';
 import { icon } from './icons';
 import { TownView } from './townview';
@@ -433,10 +433,10 @@ export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: num
       <div class="r-thead">
         <b class="r-title">{site.name}</b>
         {others.length > 0 && <button class="r-btn r-nexttown" aria-label={`Open ${others[0]!.name}`} onClick={() => { m.town.value = others[0]!.id; }}>{others[0]!.name} ›</button>}
-        <span class="r-pill gold" aria-label={`${side.gold} gold`}><i class="coin" />{side.gold}</span>
-        <span class="r-pill" aria-label={`${side.timber} timber`}><i class="log" />{side.timber}</span>
-        <span class="r-pill" aria-label={`${side.iron} iron`}><i class="ingot" />{side.iron}</span>
-        <span class="r-pill crystal" aria-label={`${side.crystal} crystal`}><i class="gem" />{side.crystal}</span>
+        <span class="r-pill gold" aria-label={`${side.gold} gold`}><i class="coin" /><Count n={side.gold} /></span>
+        <span class="r-pill" aria-label={`${side.timber} timber`}><i class="log" /><Count n={side.timber} /></span>
+        <span class="r-pill" aria-label={`${side.iron} iron`}><i class="ingot" /><Count n={side.iron} /></span>
+        <span class="r-pill crystal" aria-label={`${side.crystal} crystal`}><i class="gem" /><Count n={side.crystal} /></span>
         <span class="r-grow" />
         <button class="r-btn r-x" aria-label="Back to the map" onClick={() => { m.town.value = -1; }}>✕</button>
       </div>
