@@ -346,6 +346,10 @@ function PlaceCard({ m, site, t, b, join, inside, rev, onPick, onTrade, onClose 
 
 type Panel = '' | 'build' | 'recruit' | 'market';
 
+/** Whether anything in a town has ever been tapped on this phone: until then there is a line of advice. */
+const KNOWN = 'foothold.town.known';
+const knowsTowns = (): boolean => { try { return localStorage.getItem(KNOWN) === '1'; } catch { return true; } };
+
 export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: number }) {
   const g = m.g, t = g.towns.find((q) => q.site === site.id)!, P = people(t.people), side = g.sides[m.me]!;
   // Every hero of yours in town: recruits join the one you choose (the picked hero, to begin with) unless you
@@ -357,6 +361,8 @@ export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: num
   const join: Join = { hero, to: hero && !stay ? 1 : 0, whom: (id) => { setStay(false); setWhom(id); }, stay: () => setStay(true) };
   const [panel, setPanel] = useState<Panel>('');
   const [picked, setPicked] = useState(-1);
+  const [known, setKnown] = useState(knowsTowns);
+  useEffect(() => { if (picked >= 0 && !known) { setKnown(true); try { localStorage.setItem(KNOWN, '1'); } catch { /* told again next time */ } } }, [picked]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const canvas = useRef<HTMLCanvasElement>(null), spots = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), view = useRef<TownView | null>(null);
   const builtToday = t.builtOn === g.day;
@@ -448,6 +454,7 @@ export function TownSheet({ m, site, rev }: { m: RealmGame; site: Site; rev: num
         </div>
       )}
       {picked >= 0 && panel === '' && <PlaceCard key={picked} m={m} site={site} t={t} b={picked} join={join} inside={inside} rev={rev} onPick={setPicked} onTrade={() => { setPicked(-1); setPanel('market'); }} onClose={() => setPicked(-1)} />}
+      {!known && panel === '' && picked < 0 && <span class="r-toast tv-hint" role="note">Tap a place to see what it is for. A hammer marks ground you can build on this morning.</span>}
       <div class="tv-dock">
         {market && <button class={`r-btn ${panel === 'market' ? 'on' : ''}`} aria-pressed={panel === 'market'} aria-label={panel === 'market' ? 'Back to the town' : `Open the ${market}`} onClick={() => open('market')}><img src={icon('scales')} alt="" />{market}</button>}
         <button class={`r-btn ${panel === 'recruit' ? 'on' : ''}`} aria-pressed={panel === 'recruit'} aria-label="Recruit" onClick={() => open('recruit')}><img src={icon('swords')} alt="" />Recruit{waits > 0 && <em class={taken ? '' : 'dim'}>{waits}</em>}</button>

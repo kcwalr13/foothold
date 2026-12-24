@@ -365,11 +365,12 @@ export class TownView {
     st.now = now;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     x.fillStyle = '#1a110b'; x.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    // Beyond either end of the valley is the same land turned round, woods against woods: it never simply stops.
-    const wide = this.back.width, over = (c: HTMLCanvasElement, y = 0) => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(c, -pan, y); if (pan < 0) { x.setTransform(-1, 0, 0, 1, -pan, 0); x.drawImage(c, 0, y); } if (pan + this.canvas.width > wide) { x.setTransform(-1, 0, 0, 1, 2 * wide - pan, 0); x.drawImage(c, 0, y); } x.setTransform(1, 0, 0, 1, 0, 0); };
+    // Beyond either end of the valley is the same land turned round, woods against woods: it never simply stops. (Two
+    // pixels of it lie over the join, whose last column is only half painted.)
+    const wide = this.back.width, over = (c: HTMLCanvasElement, y = 0) => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(c, -pan, y); if (pan < 0) { x.setTransform(-1, 0, 0, 1, -pan + 2, 0); x.drawImage(c, 0, y); } if (pan + this.canvas.width > wide) { x.setTransform(-1, 0, 0, 1, 2 * wide - pan - 2, 0); x.drawImage(c, 0, y); } x.setTransform(1, 0, 0, 1, 0, 0); };
     over(this.sky!); this.clouds(now, off); x.setTransform(1, 0, 0, 1, 0, 0);
-    if (pan < 0 || pan + this.canvas.width > wide) over(this.land!);
     x.drawImage(this.back, -pan, 0);
+    if (pan < 0 || pan + this.canvas.width > wide) { x.save(); x.beginPath(); x.rect(0, 0, Math.max(0, -pan + 2), this.canvas.height); x.rect(wide - pan - 2, 0, this.canvas.width, this.canvas.height); x.clip(); over(this.land!); x.restore(); }
         this.life(now, off, false);
     this.walk(now, dt, off);
     x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.front, -pan, 0); over(this.near, this.canvas.height - this.near.height);
