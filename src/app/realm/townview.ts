@@ -33,7 +33,7 @@ export interface TownLook {
 const WIDE = 3.24;
 /** Where each place stands (heights of the screen from the left and the top, to the middle of its foot), and how big a tile is there. A pair shares a plot. */
 const PLOT: Readonly<Record<number, readonly [number, number, number]>> = {
-  [TB.store]: [0.52, 0.535, 0.115], [TB.chapel]: [1.04, 0.525, 0.12], [TB.hall]: [1.6, 0.555, 0.142], [TB.tower]: [2.15, 0.53, 0.118], [TB.lair]: [2.78, 0.52, 0.17],
+  [TB.store]: [0.52, 0.535, 0.115], [TB.chapel]: [1.04, 0.525, 0.12], [TB.hall]: [1.6, 0.555, 0.142], [TB.tower]: [2.15, 0.53, 0.118], [TB.academy]: [2.47, 0.52, 0.108], [TB.lair]: [2.82, 0.52, 0.17],
   [TB.walls]: [1.6, 0.59, 0.13],
   [TB.muster]: [0.3, 0.71, 0.14], [TB.smithy]: [0.84, 0.7, 0.142], [TB.tavern]: [1.24, 0.705, 0.142], [TB.market]: [1.99, 0.7, 0.142], [TB.stable]: [2.46, 0.705, 0.14], [TB.order]: [2.96, 0.72, 0.138],
   [TB.barracks]: [0.6, 0.885, 0.168], [TB.range]: [1.14, 0.88, 0.165], [TB.pikeyard]: [2.12, 0.88, 0.165], [TB.workshop]: [2.7, 0.89, 0.168],
@@ -126,7 +126,7 @@ export class TownView {
   /** Where a place's plot lies along the valley and how much room it takes, in CSS pixels: the button over it. */
   spot(b: number): { x: number; y: number; w: number; h: number } {
     const [px, py, u] = PLOT_OF(b), h = this.h, off = (this.width - WIDE * h) / 2;
-    const tall = b === TB.hall ? 2.1 : b === TB.tower ? 2.1 : b === TB.lair ? 1.3 : 1.05, across = b === TB.hall ? 1.9 : b === TB.tower ? 1.1 : b === TB.lair ? 2.2 : 2.3;
+    const tall = b === TB.hall ? 2.1 : b === TB.tower ? 2.1 : b === TB.academy ? 1.7 : b === TB.lair ? 1.3 : 1.05, across = b === TB.hall ? 1.9 : b === TB.tower ? 1.1 : b === TB.lair ? 2.2 : 2.3;
     if (b === TB.walls) { const tall0 = Math.max(48, 0.13 * h); return { x: off + 1.76 * h, y: py * h - tall0, w: 0.24 * h, h: tall0 }; }
     return { x: off + px * h - (across * u * h) / 2, y: (py - tall * u) * h, w: across * u * h, h: tall * u * h + 0.02 * h };
   }

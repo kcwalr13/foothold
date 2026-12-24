@@ -14,7 +14,7 @@ export const pool = (s: Band): number => (s.n <= 0 ? 0 : (s.n - 1) * hexDef(s.ki
 export const bandAt = (b: Battle, h: number): Band | undefined => { for (const s of b.bands) if (s.n > 0 && s.at === h) return s; return undefined; };
 export const bandOf = (b: Battle, id: number): Band | undefined => { for (const s of b.bands) if (s.id === id) return s; return undefined; };
 /** How far a stack goes now, and so how soon its turn comes. */
-export const paceOf = (s: Band): number => Math.max(1, hexDef(s.kind).pace + (s.haste > 0 ? HEXR.haste : 0) - (s.mire > 0 ? HEXR.mire : 0));
+export const paceOf = (s: Band): number => Math.max(1, hexDef(s.kind).pace + s.quick + (s.haste > 0 ? HEXR.haste : 0) - (s.mire > 0 ? HEXR.mire : 0));
 
 /** Whether a hex is behind the walls of a town that is being stormed. */
 export function inside(b: Battle, h: number): boolean {
@@ -27,12 +27,12 @@ export function inside(b: Battle, h: number): boolean {
 export function copyBattle(b: Battle): Battle {
   return {
     ...b, ground: b.ground.slice(), wall: b.wall.slice(), thorns: b.thorns.slice(), bands: b.bands.map((s) => ({ ...s })), shells: b.shells.map((s) => ({ ...s })),
-    cast: [b.cast[0], b.cast[1]], backs: [{ ...b.backs[0], casters: b.backs[0].casters.map((c) => ({ ...c })) }, { ...b.backs[1], casters: b.backs[1].casters.map((c) => ({ ...c })) }],
+    cast: [b.cast[0], b.cast[1]], again: [b.again[0], b.again[1]], backs: [{ ...b.backs[0], casters: b.backs[0].casters.map((c) => ({ ...c })) }, { ...b.backs[1], casters: b.backs[1].casters.map((c) => ({ ...c })) }],
   };
 }
 
 export const newBand = (id: number, side: number, kind: Kind, n: number, at: number, called = false): Band => ({
-  id, side, kind, n, n0: n, hp: hexDef(kind).hp, at, done: false, waited: false, guard: false, back: false, fury: 0, stone: 0, haste: 0, mire: 0, daze: 0, web: false, acid: 0, venom: 0, venomFor: 0, called,
+  id, side, kind, n, n0: n, hp: hexDef(kind).hp, at, done: false, waited: false, guard: false, back: false, fury: 0, stone: 0, haste: 0, mire: 0, daze: 0, web: false, acid: 0, venom: 0, venomFor: 0, quick: 0, called,
 });
 
 // ---------------------------------------------------------------- where a stack can go
@@ -108,6 +108,9 @@ export function pathTo(r: Reach, at: number, to: number): number[] {
 
 // ---------------------------------------------------------------- blows
 
+/** Whether a side's heroes have a capstone between them. */
+const has1 = (b: Battle, side: number, c: string): boolean => !!b.backs[side]!.caps?.includes(c);
+
 /** Whether an enemy stands beside a hex, as a stack of `side` would see it. */
 const pressed = (b: Battle, side: number, h: number): boolean => { for (const q of b.bands) if (q.n > 0 && q.side !== side && beside(q.at, h)) return true; return false; };
 
@@ -123,6 +126,7 @@ export const mayShoot = (b: Battle, s: Band, from = s.at): boolean => !!hexDef(s
 
 /** Whether a shot from one hex at another is spent, and does half. */
 export function spent(b: Battle, s: Band, from: number, to: number): boolean {
+  if (b.round === 1 && has1(b, s.side, 'volley')) return false;
   if (has(s.kind, 'far') || has(s.kind, 'shell') || has(s.kind, 'burst') || (b.holds === s.side && inside(b, from))) return false;
   return distance(from, to) > HEXR.range + (b.ground[from] === HG.Rise ? HEXR.rise : 0) + (b.backs[s.side]!.reach[s.kind] ?? 0);
 }
@@ -132,6 +136,11 @@ export function blow(b: Battle, s: Band, t: Band, how: Blow, from = s.at, moved 
   const d = hexDef(s.kind), td = hexDef(t.kind), back = b.backs[s.side]!;
   const shot = how === 'shot' || how === 'burst' || how === 'shell' || how === 'scald';
   let hit = 100 + back.hit + (back.gifts[s.kind] ?? 0) + (s.fury > 0 ? HEXR.fury : 0);
+  if (back.caps) {
+    if (b.round === 1 && has1(b, s.side, 'charge')) hit += HEXR.charge;
+    if (b.round === 1 && shot && has1(b, s.side, 'volley')) hit += HEXR.volley;
+    if (s.n < s.n0 && has1(b, s.side, 'rage')) hit += HEXR.rage;
+  }
   let k = s.n * d.dmg;
   for (const trick of d.tricks) {
     if (trick === 'gallop') hit += HEXR.gallop * moved;
@@ -150,7 +159,7 @@ export function blow(b: Battle, s: Band, t: Band, how: Blow, from = s.at, moved 
   }
   if (how === 'sweep' || ((how === 'burst' || (how === 'shell' && from !== t.at)) && !has(s.kind, 'wide'))) k = Math.trunc(k / 2);
   if (how === 'scald' || how === 'trample') k = Math.trunc(k / 3);
-  if (!has(s.kind, 'pierce')) k = Math.trunc((k * (100 - td.armour)) / 100);
+  if (!has(s.kind, 'pierce')) k = Math.trunc((k * (100 - (has1(b, s.side, 'pierce') ? td.armour >> 1 : td.armour))) / 100);
   return Math.max(1, taken(b, t, k));
 }
 
@@ -247,6 +256,7 @@ function newRound(b: Battle, evs?: Ev[]): void {
   }
   evs?.push({ t: 'round', n: b.round });
   b.cast = [false, false];
+  b.again = [false, false];
   for (const s of b.bands) {
     s.done = s.waited = s.back = false;
     if (s.fury > 0) s.fury--;
@@ -276,7 +286,7 @@ function newRound(b: Battle, evs?: Ev[]): void {
     if (b.round > 1 && b.bands.some((s) => s.n > 0 && s.side !== b.holds && !hexDef(s.kind).fly)) {
       const gate = b.ground.indexOf(HG.Gate);
       if (gate >= 0) {
-        b.wall[gate]!--;
+        b.wall[gate]! -= has1(b, 1 - b.holds, 'siege') ? Math.min(2, b.wall[gate]!) : 1;
         if (b.wall[gate]! <= 0) b.ground[gate] = HG.Open;
         evs?.push({ t: 'ram', at: gate, left: b.wall[gate]! });
       }
@@ -294,8 +304,19 @@ function newRound(b: Battle, evs?: Ev[]): void {
       hurt(b, null, best, towerHarm(b, best), 'tower', evs);
     }
   }
+  // A healer on the field: whichever stack of its side has lost the most is mended a little.
+  for (const side of [0, 1]) {
+    if (!has1(b, side, 'heal')) continue;
+    let worst: Band | undefined, most = 0;
+    for (const s of b.bands) {
+      if (s.n <= 0 || s.side !== side || s.called) continue;
+      const k = (s.n0 * hexDef(s.kind).hp - pool(s)) * HEXES + asSeen(side, s.at);
+      if (k > most && s.n0 * hexDef(s.kind).hp > pool(s)) [worst, most] = [s, k];
+    }
+    if (worst) mend(b, worst, Math.max(1, Math.trunc((worst.n0 * hexDef(worst.kind).hp * HEXR.heal) / 100)), 'spell', evs);
+  }
 }
-const towerHarm = (b: Battle, s: Band): number => Math.max(1, taken(b, s, Math.trunc((b.tower * (100 - hexDef(s.kind).armour) * (has(s.kind, 'bones') ? 1 : 2) * (b.ground[s.at] === HG.Woods ? 67 : 100)) / 20000)));
+const towerHarm = (b: Battle, s: Band): number => Math.max(1, taken(b, s, Math.trunc((b.tower * (100 - hexDef(s.kind).armour) * (has(s.kind, 'bones') ? 1 : 2) * (b.ground[s.at] === HG.Woods ? 67 : 100) * (has1(b, s.side, 'siege') ? 1 : 2)) / 40000)));
 
 /** Where a town's towers stand: on the wall, one for each of its levels. */
 export function towersOf(b: Battle): number[] {
@@ -350,12 +371,15 @@ export function advance(b: Battle, evs?: Ev[]): void {
 
 const free = (b: Battle, h: number): boolean => h >= 0 && h < HEXES && !bandAt(b, h) && b.ground[h] !== HG.Rock && b.ground[h] !== HG.Wall && b.ground[h] !== HG.Gate && b.thorns[h] === 0;
 
+/** What a spell costs a side to cast. */
+export const costFor = (b: Battle, side: number, key: string): number => Math.max(1, HEX_SPELLS[key]!.cost - (b.backs[side]!.lore?.thrift ?? 0));
+
 /** Whether a spell could be cast there by a side: '' if so, or why not. */
 export function castBlock(b: Battle, side: number, c: { who: number; spell: string; at: number; on?: number }): string {
   const w = b.backs[side]!.casters[c.who], sp = HEX_SPELLS[c.spell];
   if (!w || !sp || !w.spells.includes(c.spell)) return 'Nobody here knows that spell';
   if (b.cast[side]) return 'One spell a round';
-  if (w.mana < sp.cost) return `Needs ${sp.cost} mana`;
+  if (w.mana < costFor(b, side, c.spell)) return `Needs ${costFor(b, side, c.spell)} mana`;
   if (!Number.isInteger(c.at) || c.at < 0 || c.at >= HEXES) return 'Not there';
   const t = bandAt(b, c.at);
   if (sp.on === 'enemy' && (!t || t.side === side)) return 'Cast it on an enemy';
@@ -396,8 +420,10 @@ export function chainOf(b: Battle, side: number, first: Band): Band[] {
 
 function cast(b: Battle, side: number, c: Extract<Cmd, { t: 'cast' }>, evs?: Ev[]): void {
   const w = b.backs[side]!.casters[c.who]!, sp = HEX_SPELLS[c.spell]!, t = bandAt(b, c.at);
-  w.mana -= sp.cost;
-  b.cast[side] = true;
+  w.mana -= costFor(b, side, c.spell);
+  // (Some heroes cast two spells a round, where others cast one.)
+  if (!b.again[side] && has1(b, side, 'twice')) b.again[side] = true;
+  else b.cast[side] = true;
   const said: Extract<Ev, { t: 'cast' }> = { t: 'cast', side, who: c.who, spell: c.spell, at: c.at, on: c.on ?? -1, ids: t ? [t.id] : [] };
   evs?.push(said);
   switch (c.spell) {
@@ -609,6 +635,7 @@ export function hashBattle(b: Battle): number {
   mix(b.round); mix(b.now); mix(b.over);
   for (const s of b.bands) for (const v of [s.id, s.side, s.kind, s.n, s.hp, s.at, s.done ? 1 : 0, s.back ? 1 : 0, s.acid, s.fury, s.stone]) mix(v);
   for (const c of [...b.backs[0].casters, ...b.backs[1].casters]) mix(c.mana);
+  if (b.again[0] || b.again[1]) mix((b.again[0] ? 1 : 0) + (b.again[1] ? 2 : 0));
   for (const w of b.wall) mix(w);
   return h;
 }

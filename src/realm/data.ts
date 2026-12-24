@@ -66,16 +66,17 @@ export const REALM = {
   /** What a wild thing is worth apiece from which it is one of the great ones, whose numbers grow no faster than their share. */
   guardGreat: 400,
   /**
-   * Experience to go from level n to n + 1 is this times n; a hero's top level, which is out of a game's reach
-   * (it was 12 until Dec 21: Kyle, "they should be able to keep leveling up").
+   * Experience to go from level n to n + 1 is this times n as far as the eighth level, and grows faster after
+   * (`xpFor`); a hero's top level, which is out of a game's reach (it was 12 until Dec 21: Kyle, "they should be able to
+   * keep leveling up").
    */
   levelXp: 500,
   levelMax: 40,
   /** A beaten hero is back at its town this many days later. */
   heroBack: 2,
-  heroMax: 3,
+  heroMax: 5,
   /** What the second and third hero cost. */
-  heroPrice: [0, 1200, 2400] as readonly number[],
+  heroPrice: [0, 1200, 2400, 4000, 6000] as readonly number[],
   /** How many artifacts a hero can carry. */
   carry: 4,
   /** Mana: what a hero of level 1 can hold, how much more a level, and what comes back every night. */
@@ -108,7 +109,28 @@ export const REALM = {
   guildOff: 15,
   watchShare: 50,
   watchWeeks: 3,
+  /** What a hero's capstones are worth (`trees.ts`): gold every morning, and one in so many of the wild things it beat. */
+  tithe: 250,
+  /**
+   * Research (M8, gate 3; `lore.ts`): what an Academy makes every morning, what lies with an artifact in an old grave by
+   * its tier, what the places that hold a way and the lairs give, and the bank's share (one in so many) and its most.
+   */
+  academyLore: 10,
+  graveLore: [10, 20, 40] as readonly number[],
+  denLore: [5, 10, 20] as readonly number[],
+  lairLore: [15, 30, 45] as readonly number[],
+  bankShare: 40,
+  bankMost: 600,
+  betweenMana: 4,
+  charmed: 8,
 } as const;
+
+/**
+ * Experience to go from a level to the next. (Until Dec 24 it was 500 times the level throughout, and in a long game a
+ * hero was at level 18 by day 60 and 40 by day 120, with every rank of its tree: a tree is a choice only while there is not
+ * enough for all of it. Now it is about level 14 on day 60, 18 on day 90 and 20 or so at the end of a long one.)
+ */
+export const xpFor = (lvl: number): number => (lvl <= 8 ? REALM.levelXp * lvl : Math.trunc((lvl * lvl * lvl * 125) / 16));
 
 /** How many percent wild things grow by as a week begins (the second week is the first they grow in). */
 export const guardGrowthAt = (week: number): number => Math.min(REALM.guardGrowth, Math.max(3, Math.trunc(REALM.guardSlow / week)));
@@ -261,6 +283,8 @@ export const TB = {
   hall: 0, barracks: 1, range: 2, pikeyard: 3, stable: 4, workshop: 5, lair: 6, walls: 7, tavern: 8, smithy: 9, tower: 10, market: 11,
   // The town tree (M8, gate 2, build 2): a storehouse, and three places where a town takes one building of two.
   store: 12, chapel: 13, drill: 14, muster: 15, mint: 16, order: 17, guild: 18,
+  // Where the realm studies (M8, gate 3).
+  academy: 19,
 } as const;
 /** The three choices a town makes once: a pair of places, of which it can only ever have one. */
 export const EITHER: readonly (readonly [number, number])[] = [[TB.chapel, TB.drill], [TB.muster, TB.mint], [TB.order, TB.guild]];
@@ -276,8 +300,9 @@ export const MARKET = { worth: { gold: 1, timber: 80, iron: 160, crystal: 240 } 
  * A lot at the Market: how many of `give` buy how many of `take`, in the smallest whole numbers. 160 gold for
  * one timber; one timber for 40 gold; four timber for one iron; one iron for one timber.
  */
-export function marketLot(give: Res, take: Res): readonly [number, number] {
-  const g = MARKET.worth[give], t = MARKET.worth[take] * MARKET.loss;
+export function marketLot(give: Res, take: Res, charters = false): readonly [number, number] {
+  // (With its guilds chartered a realm is asked half as much again as a thing is worth, and not twice.)
+  const g = MARKET.worth[give], t = MARKET.worth[take] * (charters ? 1.5 : MARKET.loss);
   return t >= g ? [Math.ceil(t / g), 1] : [1, Math.floor(g / t)];
 }
 
@@ -329,6 +354,7 @@ const CASTLE: People = second({
     { key: 'mint', name: 'Royal Mint', says: "This town's hall pays a fifth more gold", gold: [3000], crystal: [8], timber: [5], iron: [10], needs: [[TB.hall, 2]], or: TB.muster, dwelling: -1 },
     { key: 'order', name: 'Order of the Lance', says: 'Knights cost 15% less here, and every Knight of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.guild, dwelling: -1 },
     { key: 'guild', name: 'Guild of Archers', says: 'Archers cost 15% less here, and every Archer of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.order, dwelling: -1 },
+    { key: 'academy', name: 'Academy', says: 'Ten lore every morning, and the realm studies one thing at a time', gold: [2400], crystal: [4], timber: [10], iron: [3], needs: [[TB.tower, 1]], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Swordsman, n: 8 }, { kind: K.Archer, n: 5 }],
@@ -386,6 +412,7 @@ const SAURIAN: People = second({
     { key: 'mint', name: 'Tribute Stone', says: "This town's sun stone pays a fifth more gold", gold: [3000], crystal: [8], timber: [5], iron: [10], needs: [[TB.hall, 2]], or: TB.muster, dwelling: -1 },
     { key: 'order', name: 'Storm Perch', says: 'Skywings cost 15% less here, and every Skywing of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.guild, dwelling: -1 },
     { key: 'guild', name: 'Venom Lodge', says: 'Spitters cost 15% less here, and every Spitter of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.order, dwelling: -1 },
+    { key: 'academy', name: 'Star Stones', says: 'Ten lore every morning, and the realm studies one thing at a time', gold: [2400], crystal: [4], timber: [10], iron: [3], needs: [[TB.tower, 1]], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Raptor, n: 12 }, { kind: K.Spitter, n: 4 }, { kind: K.Horn, n: 2 }],
@@ -440,6 +467,7 @@ const DWARF: People = second({
     { key: 'mint', name: 'Counting House', says: "This town's hall pays a fifth more gold", gold: [3000], crystal: [8], timber: [5], iron: [10], needs: [[TB.hall, 2]], or: TB.muster, dwelling: -1 },
     { key: 'order', name: "Engineers' Lodge", says: 'Steam Wagons cost 15% less here, and every Steam Wagon of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.guild, dwelling: -1 },
     { key: 'guild', name: "Gunners' Guild", says: 'Handgunners cost 15% less here, and every Handgunner of yours hits 15% harder', gold: [3500], crystal: [10], timber: [10], iron: [8], needs: [[TB.stable, 1]], or: TB.order, dwelling: -1 },
+    { key: 'academy', name: 'Hall of Records', says: 'Ten lore every morning, and the realm studies one thing at a time', gold: [2400], crystal: [4], timber: [10], iron: [3], needs: [[TB.tower, 1]], dwelling: -1 },
   ],
   start: [[TB.hall, 1], [TB.barracks, 1]],
   retinue: [{ kind: K.Bayonet, n: 10 }, { kind: K.Trooper, n: 7 }],
@@ -528,6 +556,8 @@ export const HEROES: Partial<Record<Faction, readonly [readonly HeroCard[], read
     [{ name: 'Garrun Blackbrow', title: 'Thane of Coldforge' }, { name: 'Sigga Coalhand', title: 'Engineer of the Cold Works' }, { name: 'Vorn the Grey', title: 'Runesmith of Coldforge' }],
   ],
 };
+/** The people a hero is of: what it is on a battlefield says so. */
+export const peopleOf = (kind: Kind): Faction => PLAYABLE.find((f) => people(f).hero === kind) ?? 'knight';
 export const heroCard = (people: Faction, owner: number, who: number): HeroCard =>
   (HEROES[people] ?? HEROES.knight!)[owner === 0 ? 0 : 1][((who % 3) + 3) % 3]!;
 

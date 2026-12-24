@@ -172,6 +172,12 @@ export const HEXR = {
   armsWard: 5,
   /** The most harm can be cut by what a side brings with it. */
   wardMost: 50,
+  /** A hero's capstones on the field (src/realm/trees.ts), percent harder: every blow of the first round, its shots, whoever has lost somebody. */
+  charge: 50,
+  volley: 25,
+  rage: 20,
+  /** And the share of a stack that is mended as each round begins, in the hundred. */
+  heal: 10,
 } as const;
 
 /**

@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import type { Faction } from '../../kinds';
 import { GR, type FightPart, type FightSeat, type FightSetup, type Outcome, type Stack } from '../../realm/types';
 import { GUARDS, PLAYABLE, SPELLS, classOf, grownBy, heroCard, people } from '../../realm/data';
+import { gains } from '../../realm/trees';
 import { Army, portrait } from './bits';
 import { BattleScreen, type Seated } from './Battle';
 import { icon } from './icons';
@@ -22,7 +23,9 @@ const host = (f: Faction, share = 1): Stack[] => people(f).creatures.map((c, i) 
 
 function seat(f: Faction, owner: number, share: number, walls: number, storms: boolean, who: number): FightSeat {
   const army = host(f, share), know = ['fireball', 'fury', 'stoneskin', 'bolt', 'haste', 'mire', 'mending', 'blink'], spells = know.map((k) => SPELLS.findIndex((s) => s.key === k));
-  const lead = { kind: people(f).hero, lvl: 6, skills: [2, 2, 0, 0, 0, 0, 0, 1], who, mana: 34, spells }, part: FightPart = { hero: owner, lead, army };
+  // (A hero of the sixth level with its first branch whole, so that a practice battle shows what a capstone is.)
+  const ranks = [5, 1, 0, 0], learnt = gains(classOf(people(f).hero, who).spec, ranks);
+  const lead = { kind: people(f).hero, lvl: 6, skills: learnt.skills, ranks, who, mana: 34 + learnt.mana, spells }, part: FightPart = { hero: owner, lead, army };
   return { owner, hero: owner, people: f, army, parts: [part], lead, arms: 1, walls, stance: storms ? 0 : -1 };
 }
 

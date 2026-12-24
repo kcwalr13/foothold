@@ -1,18 +1,20 @@
-import { K, betterOf, def, worth } from '../kinds';
-import { SPECS } from './skills';
+import { K, betterOf, def, worth, type Faction } from '../kinds';
+import { SK, SPECS } from './skills';
+import { shelvesOf, studyAt, studyCost, studyId, studyOf } from './lore';
+import { FIELD_CAPS, RANKS, ROAD, TREES } from './trees';
 import { describe, expect, it } from 'vitest';
 import { BOT_LEVELS, dawnOrders, realmBot } from '../ai/realm';
 import { playRealm } from '../ai/selfplay';
 import { hashBattle, towersOf } from '../hex/battle';
 import { play } from '../hex/captain';
-import { fought, outcomeOf, stage } from './fight';
+import { backingOf, fought, outcomeOf, stage } from './fight';
 import { wake } from '../app/realm/save';
-import { ARTIFACTS, DWELLINGS, EITHER, GUARDS, HALL_PAY, HONES, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, levelName, bettered, needsOf, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf } from './data';
+import { ARTIFACTS, DWELLINGS, EITHER, GUARDS, HALL_PAY, HONES, PEOPLES, PLAYABLE, REALM, RES, SPELLS, STEP, TB, levelName, bettered, needsOf, passable, affords, buildingCost, creatureCost, isMine, marketLot, bandOf, classOf, dwellingHolds, guardGrowthAt, growGuards, grownBy, heroCard, people, rivalOf, xpFor } from './data';
 import { bandsMark, buildBlock, dayPlay, forecast, hiresAt, lairOf, learn, order, runDay } from './day';
 import { RING, country } from './gen';
 import { greywater } from './map';
-import { findPath, flood } from './path';
-import { addHero, chapelNear, cloneRealm, createRealm, creatureIn, growthIn, hallPay, hashRealm, heroesOf, honedBy, honedOf, income, makeoverIn, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, taught, towerSpells, townOf, townsOf, unhired, watch, worthOf } from './state';
+import { GOING, findPath, flood } from './path';
+import { addHero, castCost, goingOf, relearn, spellRoom, chapelNear, cloneRealm, createRealm, creatureIn, growthIn, hallPay, hashRealm, heroesOf, honedBy, honedOf, income, learntOf, makeoverIn, manaOf, mpOf, picksWaiting, reveal, sightOf, skillOf, skillsOf, taught, towerSpells, townOf, townsOf, unhired, watch, worthOf } from './state';
 import { GR, ST, type DayEvent, type FightSeat, type FightSetup, type Hero, type Realm, type Stack } from './types';
 
 /** Two seats and the ground between them: `first` came to the other. */
@@ -277,17 +279,17 @@ describe('a morning and a day', () => {
     expect(h1.xp).toBe(h0.xp);
     expect(a.sides[1]!.gold).toBe(a.sides[0]!.gold);
   });
-  it('offers a hero two skills at each level', () => {
-    const g = createRealm(7);
-    const h = g.heroes[0]!;
+  it('a level buys a rank of a branch, its class’s own three or the road', () => {
+    const g = createRealm(7), h = g.heroes[0]!;
     h.lvl = 3;
-    expect(picksWaiting(h)).toBe(2);
+    expect([picksWaiting(h), h.ranks]).toEqual([2, [1, 0, 0, 0]]);
+    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 4 as never })).not.toBe('');
     expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 1 })).toBe('');
-    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).toBe('');
-    expect(picksWaiting(h)).toBe(0);
-    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).not.toBe('');
-    // Logistics, the first of the second pair, lengthens the day's march.
-    expect(h.mpMax).toBeGreaterThan(REALM.mp);
+    // The road's first rank lengthens the day's march at once.
+    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 3 })).toBe('');
+    expect([picksWaiting(h), h.ranks]).toEqual([0, [1, 1, 0, 1]]);
+    expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).toBe('Nothing to pick');
+    expect(h.mpMax).toBe(Math.trunc((REALM.mp * 110) / 100));
   });
 });
 
@@ -313,7 +315,7 @@ describe('heroes with character', () => {
     expect(order(g, { t: 'hire', p: 0, town: t.site, who: 2 })).toBe('');
     expect(heroesOf(g, 0).map((h) => h.who)).toEqual([0, 2, 1]);
     expect(unhired(g, 0)).toEqual([]);
-    expect(order(g, { t: 'hire', p: 0, town: t.site })).toBe('Three heroes at most');
+    expect(order(g, { t: 'hire', p: 0, town: t.site })).toBe('All three of its heroes are yours');
     // A Ranger sees further on the road.
     const ranger = heroesOf(g, 0)[2]!;
     expect(sightOf(ranger)).toBe(sightOf(g.heroes[0]!) + 2);
@@ -1218,13 +1220,13 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     return e.fight;
   };
 
-  it('every people has the same tree: nineteen places, the same needs, the same prices, and names of its own', () => {
+  it('every people has the same tree: twenty places, the same needs, the same prices, and names of its own', () => {
     const names = new Set<string>();
     for (const f of PLAYABLE) {
       const B = people(f).buildings, C = people('knight').buildings;
-      expect(B.length).toBe(19);
-      // Thirty-four levels on the list, of which a town can hold thirty-one: one of each pair.
-      expect(B.reduce((n, b) => n + b.gold.length, 0)).toBe(34);
+      expect(B.length).toBe(20);
+      // Thirty-five levels on the list, of which a town can hold thirty-two: one of each pair.
+      expect(B.reduce((n, b) => n + b.gold.length, 0)).toBe(35);
       B.forEach((b, i) => {
         expect([b.key === C[i]!.key || i < 7, b.gold, b.timber, b.iron, b.crystal, b.needs, b.needsAt, b.or, b.only, b.dwelling]).toEqual([true, C[i]!.gold, C[i]!.timber, C[i]!.iron, C[i]!.crystal, C[i]!.needs, C[i]!.needsAt, C[i]!.or, C[i]!.only, C[i]!.dwelling]);
         for (const r of ['timber', 'iron', 'crystal'] as const) expect(b[r].length).toBe(b.gold.length);
@@ -1237,7 +1239,7 @@ describe('the town tree (M8, gate 2, build 2)', () => {
       // The top of the tree is where crystal goes.
       expect(B[TB.hall]!.crystal[3]! + B[TB.walls]!.crystal[2]!).toBeGreaterThan(30);
     }
-    expect(names.size).toBe(3 * 7);
+    expect(names.size).toBe(3 * 8);
     expect(HALL_PAY.length).toBe(5);
     expect(levelName(people('knight').buildings[TB.walls]!, 3)).toBe('Citadel');
     expect(levelName(people('green').buildings[TB.walls]!, 1)).toBe('Earthwork');
@@ -1422,6 +1424,7 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     // A town taken from somebody who built it the other way: it has a Mint where the rival would muster.
     for (const [b, lvl] of [[TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 3], [TB.stable, 1], [TB.pikeyard, 1], [TB.walls, 2], [TB.tower, 2], [TB.market, 1], [TB.hall, 3], [TB.workshop, 1], [TB.lair, 1], [TB.store, 1], [TB.mint, 1], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2]] as const) expect(raise(g, t, b, lvl)).toBe('');
     t.builtOn = -1;
+    t.built[TB.academy] = 1;
     const build = dawnOrders(g, 0, 1, 0).find((o) => o.t === 'build');
     expect(build && build.t === 'build' && build.b).toBe(TB.order);
     // And a whole game's worth of mornings later its town has everything a town can have.
@@ -1433,7 +1436,7 @@ describe('the town tree (M8, gate 2, build 2)', () => {
     }
     const B = people('knight').buildings;
     expect(B.every((b, i) => (far.t.built[i] ?? 0) >= b.gold.length || (b.or !== undefined && (far.t.built[b.or] ?? 0) > 0))).toBe(true);
-    expect(far.t.built.reduce((n, v) => n + (v ?? 0), 0)).toBe(31);
+    expect(far.t.built.reduce((n, v) => n + (v ?? 0), 0)).toBe(32);
   });
 
   it('a town kept by an older build has no level for the new places, and can build them', () => {
@@ -1526,6 +1529,319 @@ describe('the eighteen better creatures (M8, gate 2)', () => {
   });
 });
 
+describe('a tree for each class of hero (M8, gate 3)', () => {
+  it('nine trees: three branches and the road, five ranks each, the last a capstone, no two capstones of a class alike', () => {
+    expect(Object.keys(TREES).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    for (const [spec, t] of Object.entries(TREES)) {
+      const all = [...t.branches, ROAD], caps = all.map((B) => B.ranks[4]!.cap);
+      expect(new Set(caps).size, spec).toBe(4);
+      for (const B of all) {
+        expect(B.ranks.length, B.name).toBe(RANKS);
+        B.ranks.forEach((r, i) => {
+          expect(!!r.cap, r.name).toBe(i === 4);
+          expect(r.name.length, r.name).toBeLessThanOrEqual(24);
+          expect(r.says.endsWith('.'), r.name).toBe(false);
+          // Every rank does something, but for the first of a class's own, which is what `CLASSES` gives it already.
+          const does = !!(r.cap || r.skills || r.dmg || r.reach || r.mend || r.sight || r.march || r.mana);
+          expect(does, r.name).toBe(!(B === t.branches[0] && i === 0));
+          // Harder blows are for somebody.
+          if (r.dmg || r.reach) expect(t.kinds.length, r.name).toBeGreaterThan(0);
+        });
+      }
+      expect(new Set(all.flatMap((B) => B.ranks.map((r) => r.name))).size).toBe(20);
+    }
+    // Every capstone is some class's.
+    expect(new Set(Object.values(TREES).flatMap((t) => t.branches.map((B) => B.ranks[4]!.cap))).size).toBe(14);
+  });
+  const grown = (who: number, ranks: number[], people: Faction = 'knight') => {
+    const g = createRealm(7, undefined, [people, people]), h = g.heroes[0]!;
+    h.who = who;
+    h.lvl = ranks.reduce((a, b) => a + b, 0);
+    h.ranks = ranks;
+    h.mpMax = h.mp = mpOf(h);
+    h.mana = manaOf(h);
+    return { g, h, t: townsOf(g, 0)[0]! };
+  };
+  it('what its ranks give is what the field is told: harder blades for its own kinds, longer shots, and its capstones', () => {
+    const at = (h: Hero, g: Realm) => {
+      const lead = { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), ranks: h.ranks, who: h.who };
+      return backingOf({ owner: 0, hero: 0, people: g.sides[0]!.people, army: h.army, parts: [{ hero: 0, lead, army: h.army }], arms: 0, walls: 0, stance: 0, lead });
+    };
+    const plain = grown(0, [1, 0, 0, 0]), knight = grown(0, [5, 0, 0, 0]), a = at(plain.h, plain.g), b = at(knight.h, knight.g);
+    expect(b.gifts[K.Swordsman]! - a.gifts[K.Swordsman]!).toBe(14);
+    expect(b.gifts[betterOf(K.Swordsman)!]).toBe(b.gifts[K.Swordsman]);
+    expect(b.gifts[K.Archer] ?? 0).toBe(a.gifts[K.Archer] ?? 0);
+    expect([a.caps, b.caps]).toEqual([undefined, ['charge']]);
+    const ranger = grown(1, [3, 0, 0, 0]);
+    expect(at(ranger.h, ranger.g).reach[K.Archer]).toBe(3);
+    for (const spec of Object.keys(TREES).map(Number)) for (const B of TREES[spec]!.branches) {
+      const c = B.ranks[4]!.cap!, f = PLAYABLE.find((q) => [0, 1, 2].some((w) => classOf(people(q).hero, w).spec === spec))!, who = [0, 1, 2].find((w) => classOf(people(f).hero, w).spec === spec)!;
+      const ranks = [1, 0, 0, 0];
+      ranks[TREES[spec]!.branches.indexOf(B)] = 5;
+      const { g, h } = grown(who, ranks, f);
+      expect(at(h, g).caps, B.name).toEqual(FIELD_CAPS.includes(c) ? [c] : undefined);
+    }
+  });
+  it('the capstones of the road and the realm: gold every morning, whole mana, a guard each week, walls a level higher, woods like a meadow', () => {
+    const spoils = grown(1, [1, 0, 5, 0], 'dino'), pay = income(spoils.g, 0).gold;
+    spoils.h.ranks = [1, 0, 4, 0];
+    expect(pay - income(spoils.g, 0).gold).toBe(REALM.tithe);
+    const light = grown(2, [1, 0, 5, 0]);
+    light.h.mana = 0;
+    light.h.x += 3;
+    runDay(light.g);
+    expect(light.h.mana).toBe(manaOf(light.h));
+    const command = grown(0, [1, 5, 0, 0]);
+    command.h.x += 3;
+    const had = command.h.army.find((s) => s.kind === K.Pikeman)?.n ?? 0;
+    for (let d = 0; d < 7; d++) runDay(command.g);
+    expect(command.h.army.find((s) => s.kind === K.Pikeman)!.n - had).toBe(Math.ceil(people('knight').creatures[2]!.growth / 2));
+    const free = grown(1, [5, 0, 0, 0], 'dino'), home = SPELLS.findIndex((s) => s.home);
+    free.h.spells = [home];
+    free.h.mana = 0;
+    free.h.x += 3;
+    expect(order(free.g, { t: 'cast', p: 0, hero: 0, spell: home })).toBe('');
+    const at = free.g.sites[free.t.site]!;
+    expect([free.h.x, free.h.y, free.h.mana]).toEqual([at.x, at.y, 0]);
+    // Guard: whoever storms the town finds its walls a level higher.
+    const wall = (ranks: number[]) => {
+      const { g, h, t } = grown(0, ranks), foe = g.heroes[1]!, s = g.sites[t.site]!;
+      h.x = s.x; h.y = s.y;
+      foe.x = s.x + 1; foe.y = s.y;
+      g.sides[1]!.seen.fill(1); g.sides[1]!.vis.fill(1);
+      return forecast(g, foe, s.x, s.y)!.walls;
+    };
+    expect(wall([1, 0, 5, 0]) - wall([1, 0, 4, 0])).toBe(1);
+    // The road: through a wood as through a meadow.
+    const { g, h } = grown(0, [1, 0, 0, 4]), w = g.map.w;
+    let wood = -1;
+    for (let i = 0; i < g.map.ground.length && wood < 0; i++) if (g.map.ground[i] === GR.Forest && g.map.ground[i + 1] === GR.Forest) wood = i;
+    expect(wood).toBeGreaterThan(0);
+    const x = wood % w, y = Math.floor(wood / w), cost = (easy: number) => findPath(g, 0, x, y, x + 1, y, easy)![0]!.cost;
+    expect([cost(1), cost(0) > cost(1)]).toEqual([STEP[GR.Open], true]);
+    // And so its day goes as far through trees as anybody's over grass.
+    const far = (ranks: number[]) => {
+      const { g: q, h: o } = grown(0, ranks);
+      Object.assign(o, { x, y });
+      q.sides[0]!.seen.fill(1);
+      order(q, { t: 'go', p: 0, hero: 0, x: x + 1, y });
+      runDay(q);
+      return q.heroes[0]!.x;
+    };
+    expect(far([1, 0, 0, 5])).toBe(x + 1);
+    void h;
+  });
+  it('a friend of beasts leads some of what it beat away, and never the great ones', () => {
+    const { g, h } = grown(1, [1, 0, 5, 0]);
+    const den = g.sites.find((s) => s.kind === ST.Den)!;
+    g.sides[0]!.seen.fill(1);
+    den.guards = [{ kind: K.Wolf, n: 24 }, { kind: K.Troll, n: 1 }];
+    h.army = [{ kind: K.Knight, n: 60 }, { kind: K.Archer, n: 200 }];
+    h.x = den.x + 1; h.y = den.y;
+    order(g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+    const e = runDay(g).events.find((q) => q.t === 'fight');
+    expect(e && e.t === 'fight' && [e.fight.winner, e.fight.joined]).toEqual([0, [{ kind: K.Wolf, n: 3 }]]);
+    expect(h.army.find((s) => s.kind === K.Wolf)?.n).toBe(3);
+    expect(h.army.some((s) => s.kind === K.Troll)).toBe(false);
+  });
+  it('a ruler leads up to five: its own three, and more from the Tavern of a town another people built', () => {
+    const g = createRealm(7, undefined, ['knight', 'dino']), own = townsOf(g, 0)[0]!, other = g.towns[1]!, s = g.sites[other.site]!;
+    g.sides[0]!.gold = 99999;
+    own.built[TB.tavern] = other.built[TB.tavern] = 1;
+    s.owner = 0;
+    expect(order(g, { t: 'hire', p: 0, town: other.site, who: 1 })).toBe('');
+    const guest = heroesOf(g, 0)[1]!;
+    expect([guest.kind, guest.who, guest.x, guest.y, classOf(guest.kind, guest.who).name]).toEqual([K.Alpha, 1, s.x, s.y, 'Stalker']);
+    expect(guest.army.every((st) => people('dino').retinue.some((r) => r.kind === st.kind))).toBe(true);
+    for (const who of [1, 2]) expect(order(g, { t: 'hire', p: 0, town: own.site, who })).toBe('');
+    expect(order(g, { t: 'hire', p: 0, town: own.site })).toBe('All three of its heroes are yours');
+    expect(order(g, { t: 'hire', p: 0, town: other.site, who: 0 })).toBe('');
+    expect(order(g, { t: 'hire', p: 0, town: other.site })).toBe('Five heroes at most');
+    expect(heroesOf(g, 0).map((h) => `${h.kind}:${h.who}`)).toEqual([`${K.Champion}:0`, `${K.Alpha}:1`, `${K.Champion}:1`, `${K.Champion}:2`, `${K.Alpha}:0`]);
+  });
+  it('a hero kept from before the trees has the skills it picked, and nothing to choose for them', () => {
+    const { h } = grown(0, [1, 0, 0, 0]);
+    h.lvl = 6;
+    h.skills = [2, 1, 1, 0, 0, 0, 0, 0];
+    expect([picksWaiting(h), learntOf(h, SK.offence), learntOf(h, SK.logistics)]).toEqual([1, 2, 1]);
+  });
+  it('a Normal ruler leaves enough in a town it has taken to hold it, and does not walk home for more when it has beaten the other', () => {
+    const g = createRealm(3, country('L', 3)), h = g.heroes[0]!, foe = g.heroes[1]!, hold = g.towns.find((t) => g.sites[t.site]!.owner < 0)!, s = g.sites[hold.site]!;
+    g.day = 60;
+    s.owner = 0;
+    hold.garrison = [];
+    Object.assign(h, { x: s.x, y: s.y });
+    h.army = [{ kind: K.Swordsman, n: 300 }, { kind: K.Knight, n: 60 }];
+    g.sides[0]!.met = [{ hero: foe.id, x: 40, y: 40, day: 58, worth: 6000 }];
+    const before = worthOf(h.army), log = cloneRealm(g);
+    for (const o of dawnOrders(log, 0, 1, 0)) order(log, o);
+    const left = worthOf(townOf(log, hold.site)!.garrison);
+    expect(left).toBeGreaterThanOrEqual(6000);
+    expect(left).toBeLessThan(before / 2);
+    // Against a host it could not spare that many for, it leaves a home guard and no more.
+    g.sides[0]!.met[0]!.worth = before;
+    for (const o of dawnOrders(g, 0, 1, 0)) order(g, o);
+    expect(worthOf(hold.garrison)).toBeLessThan(before / 5);
+  });
+  it('a rival takes its ranks by its own order, and has a capstone by its fifth level', () => {
+    const { g, h } = grown(0, [1, 0, 0, 0]);
+    h.lvl = 7;
+    realmBot(g, 0, 1);
+    expect([h.ranks[0]! >= 4, h.ranks[3]! >= 1, picksWaiting(h)]).toEqual([true, true, 0]);
+  });
+});
+
+describe('research (M8, gate 3)', () => {
+  /** A realm whose first side has an Academy and knows what it is told. */
+  const learned = (known: number[] = [], who: Faction = 'knight') => {
+    const g = createRealm(7, undefined, [who, who]), side = g.sides[0]!, t = townsOf(g, 0)[0]!, h = g.heroes[0]!;
+    t.built[TB.academy] = 1;
+    side.known = known;
+    relearn(g);
+    return { g, side, t, h };
+  };
+  const every = (f: Faction) => [0, 1, 2, 3, 4].flatMap((k) => shelvesOf(f)[k]!.studies.map((_, i) => studyId(f, k, i)));
+
+  it('twenty-four studies for everybody and five for each people, each with a number, a price and something it does', () => {
+    const all = new Set<number>();
+    for (const f of PLAYABLE) {
+      expect(every(f).length).toBe(29);
+      for (const id of every(f)) {
+        all.add(id);
+        const { shelf, i } = studyAt(id)!, s = studyOf(id)!, { name, says, icon: pic, ...does } = s;
+        expect(studyId(f, shelf, i)).toBe(id);
+        expect(shelvesOf(f)[shelf]!.studies[i]).toBe(s);
+        expect([name.length <= 22, says.length > 10, says.endsWith('.'), pic.length > 0], name).toEqual([true, true, false, true]);
+        expect(Object.keys(does).length, name).toBeGreaterThan(0);
+        expect(studyCost(id)).toBeGreaterThan(i === 0 ? 0 : studyCost(id - 1));
+      }
+    }
+    expect([...all].sort((a, b) => a - b)).toEqual(Array.from({ length: 39 }, (_, i) => i));
+    expect(studyOf(39)).toBeUndefined();
+  });
+  it('one thing at a time, each after the one before it, paid for in lore at the end of a day, and only with an Academy', () => {
+    const { g, side, t } = learned();
+    const drill = studyId('knight', 0, 0);
+    expect(order(g, { t: 'study', p: 0, id: drill + 1 })).toBe('After Drill');
+    expect(order(g, { t: 'study', p: 0, id: studyId('dino', 4, 0) })).toBe('Nobody here can teach that');
+    expect(order(g, { t: 'study', p: 0, id: 99 })).not.toBe('');
+    expect(order(g, { t: 'study', p: 0, id: drill })).toBe('');
+    // Ten lore a morning: thirty by the third.
+    for (let d = 0; d < 2; d++) { const log = runDay(g).events; expect(log.some((e) => e.t === 'study')).toBe(false); }
+    expect([side.lore, side.known]).toEqual([2 * REALM.academyLore, []]);
+    const log = runDay(g).events;
+    expect(log.find((e) => e.t === 'study')).toMatchObject({ p: 0, id: drill });
+    expect([side.lore, side.known, side.study]).toEqual([3 * REALM.academyLore - 30, [drill], -1]);
+    expect(g.heroes[0]!.lore).toEqual([drill]);
+    expect(g.heroes[1]!.lore).toBeUndefined();
+    expect(order(g, { t: 'study', p: 0, id: drill })).toBe('Known already');
+    expect(order(g, { t: 'study', p: 0, id: drill + 1 })).toBe('');
+    // Without one, what lore there is lies idle.
+    t.built[TB.academy] = 0;
+    side.lore = 500;
+    runDay(g);
+    expect([side.lore, side.study]).toEqual([500, drill + 1]);
+    expect(order(g, { t: 'study', p: 0, id: drill + 1 })).toBe('Needs the Academy');
+    expect(order(g, { t: 'study', p: 1, id: drill })).toBe('Needs the Academy');
+  });
+  it('towns and gold: taxes, shafts, granaries, charters and a bank', () => {
+    const plain = learned(), pay = income(plain.g, 0);
+    plain.g.sides[0]!.gold = 8000;
+    const at = (id: number) => { const q = learned([id]); q.g.sides[0]!.gold = 8000; return q; };
+    expect(income(at(studyId('knight', 1, 0)).g, 0).gold - pay.gold).toBe(100);
+    expect(income(at(studyId('knight', 1, 5)).g, 0).gold - pay.gold).toBe(200);
+    const mine = at(studyId('knight', 1, 3)), site = mine.g.sites.find((s) => s.kind === ST.Gold)!, had = income(mine.g, 0).gold;
+    site.owner = 0;
+    expect(income(mine.g, 0).gold - had).toBe(REALM.goldMine * 1.5);
+    const barns = at(studyId('knight', 1, 4));
+    expect([0, 1, 2, 3].map((k) => growthIn(barns.t, k))).toEqual([10, 7, Math.trunc((people('knight').creatures[2]!.growth * 125) / 100), people('knight').creatures[3]!.growth]);
+    expect([growthIn(at(studyId('knight', 4, 4)).t, 5), growthIn(plain.t, 5)]).toEqual([people('knight').creatures[5]!.growth + 1, people('knight').creatures[5]!.growth]);
+    expect([marketLot('gold', 'timber', true), marketLot('timber', 'gold', true)]).toEqual([[120, 1], [1, 53]]);
+    const trade = at(studyId('knight', 1, 2)), side = trade.side;
+    trade.t.built[TB.market] = 1;
+    expect(order(trade.g, { t: 'trade', p: 0, town: trade.t.site, give: 'gold', take: 'timber', n: 5 } as never)).toBe('');
+    expect(side.gold).toBe(8000 - 600);
+  });
+  it('heroes: more mana and more of it back, more spells, further sight and march, better roads, and home the next day', () => {
+    const plain = learned(), at = (shelf: number, i: number) => learned([studyId('knight', shelf, i)]);
+    expect(manaOf(at(2, 0).h) - manaOf(plain.h)).toBe(6);
+    expect([spellRoom(at(2, 2).h), spellRoom(plain.h)]).toEqual([10, 8]);
+    const wind = SPELLS.findIndex((s) => s.march);
+    expect([castCost(plain.h, wind) - castCost(at(2, 3).h, wind)]).toEqual([1]);
+    expect(sightOf(at(3, 0).h) - sightOf(plain.h)).toBe(2);
+    expect(mpOf(at(3, 3).h)).toBe(Math.trunc((mpOf(plain.h) * 110) / 100));
+    const night = (q: ReturnType<typeof learned>) => { q.h.mana = 0; q.h.x += 3; runDay(q.g); return q.h.mana; };
+    expect(night(at(2, 1)) - night(learned())).toBe(4);
+    const road = (going: number, from: number) => { const w = plain.g.map.w, i = plain.g.map.ground.findIndex((v, k) => v === from && plain.g.map.ground[k + 1] === from); return findPath(plain.g, 0, i % w, Math.floor(i / w), (i % w) + 1, Math.floor(i / w), going)![0]!.cost; };
+    expect([goingOf(plain.h), goingOf(at(1, 1).h), goingOf(at(3, 1).h)]).toEqual([0, GOING.roads, GOING.tracks]);
+    expect([road(0, GR.Road), road(GOING.roads, GR.Road), road(GOING.tracks, GR.Forest), road(GOING.tracks | GOING.roads, GR.Road)]).toEqual([75, 60, 187, 60]);
+    // Beaten, and home the next morning with a fifth of its army.
+    const lost = (q: ReturnType<typeof learned>) => {
+      const den = q.g.sites.find((s) => s.kind === ST.Den)!;
+      den.guards = [{ kind: K.Troll, n: 60 }];
+      q.h.army = [{ kind: K.Swordsman, n: 25 }];
+      Object.assign(q.h, { x: den.x + 1, y: den.y });
+      q.g.sides[0]!.seen.fill(1);
+      order(q.g, { t: 'go', p: 0, hero: 0, x: den.x, y: den.y });
+      runDay(q.g);
+      return [q.h.down, q.h.army.reduce((n, s) => n + s.n, 0)];
+    };
+    expect([lost(at(3, 5)), lost(learned())]).toEqual([[0, 5], [3, 0]]);
+  });
+  it('the way between: from one town to another at once, whoever travels with it too, and nowhere else', () => {
+    const { g, h } = learned([12, 13, 14, 15, 16, 17]), other = g.towns[1]!, s = g.sites[other.site]!, home = g.sites[townsOf(g, 0)[0]!.site]!;
+    expect(order(g, { t: 'between', p: 0, hero: 0, to: s.id })).toBe('That is no town of yours');
+    s.owner = 0;
+    expect(order(g, { t: 'between', p: 0, hero: 0, to: s.id })).toBe('');
+    expect([h.x, h.y]).toEqual([s.x, s.y]);
+    h.x += 2;
+    expect(order(g, { t: 'between', p: 0, hero: 0, to: home.id })).toBe('It must stand in a town of yours');
+    const plain = learned();
+    plain.g.sites[plain.g.towns[1]!.site]!.owner = 0;
+    expect(order(plain.g, { t: 'between', p: 0, hero: 0, to: plain.g.towns[1]!.site })).toBe('Nobody here knows the way between');
+  });
+  it('mapmakers draw the country a hero is in by nightfall, and a grave and a lair hold lore', () => {
+    const seen = (q: ReturnType<typeof learned>) => { runDay(q.g); return q.side.seen.reduce((n, v) => n + v, 0); };
+    expect(seen(learned([18, 19, 20]))).toBeGreaterThan(seen(learned([18, 19])) * 1.5);
+    const { g, side, h } = learned(), b = g.sites.find((s) => s.kind === ST.Barrow && s.items.length > 0)!;
+    b.guards = [];
+    Object.assign(h, { x: b.x + 1, y: b.y });
+    side.seen.fill(1);
+    order(g, { t: 'go', p: 0, hero: 0, x: b.x, y: b.y });
+    expect(runDay(g).events.find((e) => e.t === 'found')).toMatchObject({ lore: REALM.graveLore[b.tier] });
+    expect(side.lore).toBe(REALM.graveLore[b.tier]! + REALM.academyLore);
+  });
+  it('the field: what a realm knows is in every seat it fights from, a town’s too', () => {
+    const at = (known: number[], who: Faction = 'knight') => {
+      const { g, h } = learned(known, who), foe = g.heroes[1]!;
+      Object.assign(h, { x: 14, y: 30 });
+      Object.assign(foe, { x: 16, y: 30 });
+      g.sides[0]!.seen.fill(1);
+      g.sides[0]!.vis.fill(1);
+      order(g, { t: 'go', p: 0, hero: 0, x: 16, y: 30 });
+      const e = runDay(g).events.find((q) => q.t === 'fight');
+      return e && e.t === 'fight' ? backingOf(e.fight.setup.seats[0]) : undefined;
+    };
+    const plain = at([])!, war = at([0, 1, 2, 3, 4, 5])!, own = at([24, 25, 26, 27])!, magic = at([12, 13, 14, 15, 16])!, brood = at([29, 30, 31, 32], 'dino')!;
+    expect([war.ward - plain.ward, war.hit - plain.hit]).toEqual([4 + 5, 5 + 7]);
+    expect(war.lore).toMatchObject({ towers: 25, breach: 1, eager: true, thrift: 0 });
+    expect(plain.lore).toBeUndefined();
+    expect(own.gifts[K.Knight]! - (plain.gifts[K.Knight] ?? 0)).toBe(12);
+    expect(own.lore!.quick).toMatchObject({ [K.Swordsman]: 1, [betterOf(K.Pikeman)!]: 1 });
+    expect([magic.lore!.thrift, magic.casters[0]!.lvl - plain.casters[0]!.lvl]).toEqual([1, 2]);
+    expect(brood.reach[K.Spitter]).toBe(1);
+  });
+  it('the rival builds an Academy and studies: by the hundredth day it knows a good part of it', () => {
+    const r = createRealm(3, country('L', 3), ['dino', 'knight']);
+    while (r.winner === -1 && r.day <= 100) {
+      for (const o of [...dawnOrders(r, 0, 1, 1003), ...dawnOrders(r, 1, 0, 2003)]) order(r, o);
+      runDay(r);
+    }
+    expect(r.sides[0]!.known.length).toBeGreaterThan(7);
+    expect(new Set(r.sides[0]!.known).size).toBe(r.sides[0]!.known.length);
+  }, 60000);
+});
+
 describe("Kyle's notes of Dec 21: getting about, going after a rival, levels, and the way home", () => {
   const sp = (key: string) => SPELLS.findIndex((q) => q.key === key);
   it('a road is twice as fast as a meadow, and everyone sees nearly twice as far', () => {
@@ -1583,12 +1899,17 @@ describe("Kyle's notes of Dec 21: getting about, going after a rival, levels, an
     expect(REALM.levelMax).toBeGreaterThanOrEqual(30);
     h.lvl = 12;
     h.xp = 0;
-    learn(g, h, REALM.levelXp * 12 + REALM.levelXp * 13);
+    learn(g, h, xpFor(12) + xpFor(13));
+    // The first eight levels as they always were, and each after dearer than the last by more.
+    expect([1, 2, 7, 8].map(xpFor)).toEqual([500, 1000, 3500, 4000]);
+    for (let l = 8; l < 39; l++) expect(xpFor(l + 1) - xpFor(l)).toBeGreaterThan(l === 8 ? 500 : xpFor(l) - xpFor(l - 1));
     expect(h.lvl).toBe(14);
-    for (let i = 0; i < 13; i++) expect(order(g, { t: 'skill', p: 0, hero: 0, pick: i % 2 })).toBe('');
-    expect(h.skills.reduce((a, b) => a + b, 0)).toBe(13);
+    for (let i = 0; i < 13; i++) expect(order(g, { t: 'skill', p: 0, hero: 0, pick: i % 2 === 0 ? 0 : 2 })).toBe('');
+    // Six more of the first branch and seven of the third: past five a branch goes on by its skill alone.
+    expect(h.ranks).toEqual([8, 0, 6, 0]);
+    expect(learntOf(h, SK.offence)).toBe(1 + 3);
     expect(order(g, { t: 'skill', p: 0, hero: 0, pick: 0 })).toBe('Nothing to pick');
-    expect(manaOf(h)).toBe(REALM.mana + REALM.manaLvl * 13 + REALM.sorceryMana * (h.skills[7] ?? 0));
+    expect(manaOf(h)).toBe(REALM.mana + REALM.manaLvl * 13 + REALM.sorceryMana * learntOf(h, SK.sorcery));
   });
 
   it('a hero sent after a rival hero follows it where it goes, and a hero sent to where it stood does not', () => {

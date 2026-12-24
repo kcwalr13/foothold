@@ -82,7 +82,7 @@ export function placeIcon(look: number, b: number, lvl: number, owner: number): 
   const key = `place:${look}:${b}:${lvl}:${owner}`;
   let url = ICONS.get(key);
   if (!url) {
-    const wall = b === TB.walls, half = wall ? 1.25 : b === TB.hall || b === TB.tower ? 1.62 : 1.34, up = wall ? 0.5 : b === TB.hall ? 1.3 : b === TB.tower ? (lvl > 1 ? 1.55 : 1.3) : b === TB.chapel || b === TB.order || b === TB.stable || b === TB.lair ? 0.86 : 0.5;
+    const wall = b === TB.walls, half = wall ? 1.25 : b === TB.hall || b === TB.tower ? 1.62 : 1.34, up = wall ? 0.5 : b === TB.hall ? 1.3 : b === TB.tower ? (lvl > 1 ? 1.55 : 1.3) : b === TB.chapel || b === TB.order || b === TB.stable || b === TB.lair || b === TB.academy ? 0.86 : 0.5;
     url = box.picture(200, half, (p) => {
       p.x.translate(wall ? -1.5 : 0, up); const s = b === TB.tower ? 0.86 : b === TB.hall ? 0.92 : 1; p.x.scale(s, s);
       if (wall) paintRampart(p, noMarks(), look, lvl, 4.3, bannerOf(owner)); else paintPlace(p, noMarks(), look, b, lvl, bannerOf(owner));
@@ -132,13 +132,14 @@ export function spellIcon(id: number): string {
 }
 
 /** A spell in a line: its picture, its name, what it costs and does, and whatever can be done with it just now. */
-export function SpellLine({ id, children }: { id: number; children?: preact.ComponentChildren }) {
+/** A spell and what can be done with it (`cost` where a hero casts it for less than the spell says). */
+export function SpellLine({ id, cost, children }: { id: number; cost?: number; children?: preact.ComponentChildren }) {
   const sp = SPELLS[id];
   if (!sp) return null;
   return (
     <div class="r-item">
       <img src={spellIcon(id)} alt="" />
-      <span class="r-rname"><b>{sp.name}</b><small>{sp.kind === 'road' ? 'Cast in the morning' : 'Cast on the field'}, for {sp.cost} mana. {sp.says}.</small></span>
+      <span class="r-rname"><b>{sp.name}</b><small>{sp.kind === 'road' ? 'Cast in the morning' : 'Cast on the field'}, for {cost ?? sp.cost} mana. {sp.says}.</small></span>
       {children}
     </div>
   );

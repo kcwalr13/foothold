@@ -5,6 +5,7 @@ import { betterOf, def } from '../../kinds';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { EITHER, REALM, RES, SPELLS, TB, affords, buildingCost, classOf, costWords, creatureCost, heroCard, levelName, levelSays, marketLot, people, type Res } from '../../realm/data';
 import { buildBlock, hireBlock } from '../../realm/day';
+import { loreOf } from '../../realm/lore';
 import { creatureIn, growthIn, housed, makeoverIn, towerSpells, unhired } from '../../realm/state';
 import { ST, type Hero, type Realm, type Site, type Town } from '../../realm/types';
 import { buzz, sfx } from '../sound';
@@ -25,14 +26,14 @@ const TREE_AT: Readonly<Record<number, readonly [number, number]>> = {
   [TB.hall]: [0, 0], [TB.market]: [1, 0], [TB.store]: [2, 0],
   [TB.walls]: [0, 1], [TB.muster]: [1, 1],
   [TB.tavern]: [0, 2], [TB.chapel]: [1, 2],
-  [TB.tower]: [0, 3],
+  [TB.tower]: [0, 3], [TB.academy]: [1, 3],
   [TB.smithy]: [0, 4], [TB.stable]: [1, 4], [TB.order]: [2, 4],
   [TB.range]: [0, 5], [TB.workshop]: [1, 5], [TB.lair]: [2, 5],
   [TB.barracks]: [0, 6], [TB.pikeyard]: [1, 6],
 };
 /** The branches drawn between them: from what must stand first to what it opens. */
 const BRANCHES: readonly (readonly [number, number])[] = [
-  [TB.hall, TB.market], [TB.market, TB.store], [TB.hall, TB.muster], [TB.tavern, TB.chapel], [TB.smithy, TB.stable],
+  [TB.hall, TB.market], [TB.market, TB.store], [TB.hall, TB.muster], [TB.tavern, TB.chapel], [TB.tower, TB.academy], [TB.smithy, TB.stable],
   [TB.stable, TB.order], [TB.smithy, TB.workshop], [TB.stable, TB.lair], [TB.barracks, TB.pikeyard],
 ];
 /** A node of the tree, and the gaps between nodes, in CSS pixels: the board is laid out by these. */
@@ -43,7 +44,7 @@ const nodeAt = (b: number) => ({ left: `${nodeXY(b).left}px`, top: `${nodeXY(b).
 
 /** The picture of each place that is not a dwelling (a dwelling shows who lives in it), the same for every people. */
 const EMBLEM: Readonly<Record<number, string>> = {
-  [TB.hall]: 'keep', [TB.walls]: 'wall', [TB.tavern]: 'tankard', [TB.smithy]: 'anvil', [TB.tower]: 'book', [TB.market]: 'scales', [TB.store]: 'crate',
+  [TB.hall]: 'keep', [TB.walls]: 'wall', [TB.tavern]: 'tankard', [TB.smithy]: 'anvil', [TB.tower]: 'book', [TB.market]: 'scales', [TB.store]: 'crate', [TB.academy]: 'lore',
   ...Object.fromEntries(EITHER.flatMap(([a, b], i) => [[a, ['chalice', 'banner', 'lance'][i]!], [b, ['dummy', 'mint', 'bow'][i]!]])),
 };
 
@@ -163,7 +164,7 @@ function MarketCounter({ m, town, name }: { m: RealmGame; town: number; name: st
       <span class="r-lbl">And take</span>
       <div class="r-list">
         {RES.filter((r) => r !== give).map((take) => {
-          const [gives, takes] = marketLot(give, take), can = Math.floor(side[give] / gives);
+          const [gives, takes] = marketLot(give, take, loreOf(side.known).trade), can = Math.floor(side[give] / gives);
           return (
             <div class="r-rec" key={take}>
               <span class="r-rname">
@@ -252,7 +253,7 @@ function Hires({ m, site, t }: { m: RealmGame; site: Site; t: Town; rev: number 
   const why = hireBlock(g, t), price = REALM.heroPrice[have];
   return (
     <>
-      {unhired(g, m.me).map((who) => {
+      {unhired(g, m.me, t.people).map((who) => {
         const c = heroCard(t.people, m.me, who);
         return (
           <button key={who} class="r-btn r-hire" disabled={!!why} aria-label={`Hire ${c.name}, ${c.title}: ${price} gold`} onClick={() => { if (m.give({ t: 'hire', p: m.me, town: site.id, who }) === '') { sfx.play('horn', 0.4); buzz(16); } }}>
@@ -356,6 +357,7 @@ function PlaceCard({ m, site, t, b, join, inside, rev, onPick, onTrade, onClose 
         </div>
       )}
       {q.level > 0 && q.B.dwelling >= 0 && <><Recruit m={m} site={site} t={t} slot={q.B.dwelling} join={join} rev={rev} /><Joining m={m} inside={inside} join={join} rev={rev} /><Makeovers m={m} site={site} t={t} inside={inside} only={q.B.dwelling} rev={rev} /></>}
+      {q.level > 0 && b === TB.academy && <button class="r-btn" onClick={() => { m.library.value = true; }}>To the books</button>}
       {q.level > 0 && b === TB.market && <button class="r-btn" onClick={onTrade}>To the counter</button>}
       {q.level > 0 && b === TB.tavern && <Hires m={m} site={site} t={t} rev={rev} />}
       {spells.length > 0 && <span class="r-guard"><span class="r-carried r-taught">{spells.map((id) => <img key={id} src={spellIcon(id)} alt="" />)}</span> {spells.map((id) => SPELLS[id]!.name).join(', ')}{inside.length > 0 ? `: ${m.name(inside[0]!)} can learn them, tap it where it stands` : ''}</span>}

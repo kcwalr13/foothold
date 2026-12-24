@@ -76,10 +76,13 @@ describe('a battle is fair, and the same everywhere', () => {
   const STRANGE: Stack[] = [K.Venomspitter, K.Ironback, K.Stormwing, K.TyrantKing, K.Ironbreaker, K.Grenadier, K.Marksman, K.Ironclad, K.Bombard, K.RuneColossus].map((kind, i) => ({ kind, n: [14, 9, 6, 1, 26, 20, 14, 7, 4, 1][i]! }));
   const hosts = [CASTLE, SAUR, DWARF, WILD, BETTER, STRANGE];
   const mirrored = (s: HexSetup): HexSetup => ({ ...s, first: 1 - s.first, holds: s.holds < 0 ? -1 : 1 - s.holds, sides: [s.sides[1], s.sides[0]] });
+  // (With every capstone there is on the field, on one side, on the other and on both.)
+  const CAPS = ['charge', 'volley', 'pace', 'pierce', 'rage', 'heal', 'twice', 'siege'];
+  const crowned = (n: number): Backing => ({ ...MAGES(), ...(n % 4 === 3 ? {} : { caps: CAPS.filter((_, i) => (n + i) % 3 !== 0) }) });
   it('with its seats swapped it is the same battle turned half a circle, to the last blow', () => {
     let n = 0;
     for (const a of hosts) for (const c of hosts) for (const [walls, holds] of [[0, -1], [2, 1]] as const) {
-      const s = setup(a, c, { place: 11 + n, ground: [0, 2, 3, 6][n % 4]!, first: n % 2, walls, holds }, [MAGES(), n % 3 === 0 ? bare() : MAGES()]);
+      const s = setup(a, c, { place: 11 + n, ground: [0, 2, 3, 6][n % 4]!, first: n % 2, walls, holds }, [crowned(n), n % 3 === 0 ? bare() : crowned(n + 1)]);
       n++;
       const p = begin(s), q = begin(mirrored(s));
       for (let i = 0; i < 900 && p.over < 0; i++) {
@@ -384,6 +387,66 @@ describe('spells', () => {
     expect(cast('wild', hexAt(4, 4))).toBe('');
     expect(b.bands.filter((q) => q.called).length).toBe(1);
     expect(leftOf(b, 0).some((q) => q.kind === K.Wolf)).toBe(false);
+  });
+});
+
+describe("heroes' capstones on the field (M8, gate 3)", () => {
+  const with1 = (c: string, more: Partial<Backing> = {}): [Backing, Backing] => [led({ caps: [c], ...more }), bare()];
+  const hit = (backs: [Backing, Backing] | undefined, round = 1, a: Kind = K.Swordsman, how: 'strike' | 'shot' = 'strike', at = MID) => {
+    const b = field([[a, 40, LEFT]], [[K.Golem, 9, at]], backs);
+    b.round = round;
+    return blow(b, of(b, 0, a), of(b, 1, K.Golem), how);
+  };
+  it('the charge and the volley are for the first round, and armour is half the help it was against a cleaver', () => {
+    const plain = hit(undefined);
+    expect(hit(with1('charge')) / plain).toBeCloseTo((100 + HEXR.charge) / 100, 1);
+    expect(hit(with1('charge'), 2)).toBe(plain);
+    const shot = hit(undefined, 1, K.Archer, 'shot');
+    expect(hit(with1('volley'), 1, K.Archer, 'shot') / shot).toBeCloseTo((100 + HEXR.volley) / 100, 1);
+    expect(hit(with1('volley'))).toBe(plain);
+    // Beyond six hexes a shot is spent, and does half; but not in the first round, under a Ranger's last rank.
+    const far = hexAt(24, 2), spent = hit(undefined, 1, K.Archer, 'shot', far);
+    expect(spent).toBeLessThan(shot * 0.6);
+    expect(hit(with1('volley'), 1, K.Archer, 'shot', far)).toBe(hit(with1('volley'), 1, K.Archer, 'shot'));
+    expect(hit(with1('volley'), 2, K.Archer, 'shot', far)).toBe(spent);
+    const golem = hexDef(K.Golem).armour;
+    expect(hit(with1('pierce')) / plain).toBeCloseTo((100 - (golem >> 1)) / (100 - golem), 1);
+  });
+  it('rage is for whoever has lost somebody, and light feet are a hex further all battle', () => {
+    const b = field([[K.Swordsman, 40, LEFT]], [[K.Golem, 9, MID]], with1('rage')), s = of(b, 0, K.Swordsman), g = of(b, 1, K.Golem), whole = blow(b, s, g, 'strike');
+    s.n0 = 50;
+    expect(blow(b, s, g, 'strike') / whole).toBeCloseTo((100 + HEXR.rage) / 100, 1);
+    const f = field([[K.Swordsman, 40, LEFT]], [[K.Swordsman, 40, RIGHT]], with1('pace'));
+    expect([paceOf(of(f, 0, K.Swordsman)), paceOf(of(f, 1, K.Swordsman))]).toEqual([hexDef(K.Swordsman).pace + 1, hexDef(K.Swordsman).pace]);
+  });
+  it('two spells a round for whoever has the second voice, and no third', () => {
+    const b = turn(field([[K.Swordsman, 20, LEFT]], [[K.Golem, 9, RIGHT]], [{ ...MAGES(), caps: ['twice'] }, bare()]), 0, K.Swordsman);
+    expect(act(b, { t: 'cast', who: 0, spell: 'fury', at: LEFT })).toBe('');
+    expect(b.cast[0]).toBe(false);
+    expect(act(b, { t: 'cast', who: 0, spell: 'haste', at: LEFT })).toBe('');
+    expect(castBlock(b, 0, { who: 0, spell: 'stoneskin', at: LEFT })).toBe('One spell a round');
+    while (b.round === 1) act(b, { t: 'guard' });
+    expect([b.cast[0], b.again[0]]).toEqual([false, false]);
+  });
+  it('a healer mends whoever is worst hurt as each round begins', () => {
+    const b = field([[K.Swordsman, 40, LEFT], [K.Pikeman, 20, hexAt(8, 2)]], [[K.Golem, 9, RIGHT]], with1('heal')), s = of(b, 0, K.Swordsman), q = of(b, 0, K.Pikeman);
+    s.n = 20;
+    q.n = 19;
+    const was = pool(s), other = pool(q);
+    while (b.round === 1) act(b, { t: 'guard' });
+    expect(pool(s) - was).toBe(Math.trunc((40 * hexDef(K.Swordsman).hp * HEXR.heal) / 100));
+    expect(pool(q)).toBe(other);
+  });
+  it('a sapper’s ram strikes twice, and towers do its army half harm', () => {
+    const run = (backs: [Backing, Backing]) => {
+      const b = begin(setup(CASTLE, SAUR, { walls: 2, holds: 1, place: 9 }, backs)), gate = b.ground.indexOf(HG.Gate), was = b.wall[gate]!, evs: Ev[] = [];
+      while (b.round < 3 && b.over < 0) act(b, { t: 'guard' }, evs);
+      const i = evs.findIndex((e) => e.t === 'tower'), hurt = evs.slice(i).find((e) => e.t === 'harm' && e.how === 'tower');
+      return { gate: was - b.wall[gate]!, tower: hurt && hurt.t === 'harm' ? hurt.harm : 0 };
+    };
+    const plain = run([bare(), bare()]), sap = run(with1('siege'));
+    expect([plain.gate, sap.gate]).toEqual([2, 3]);
+    expect(sap.tower / plain.tower).toBeCloseTo(0.5, 1);
   });
 });
 

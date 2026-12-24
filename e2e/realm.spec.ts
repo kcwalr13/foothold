@@ -600,9 +600,9 @@ test("a town is a tree: a tap says what a place is, the bar builds it, and one o
   const town = p.getByRole('dialog', { name: 'Aldermere' });
   await side(town, 'Build');
   // Every place a town can have is on the tree, the pairs as two halves of one cell, and nothing is too small to tap.
-  await expect(town.locator('.r-node:not(.r-pair)')).toHaveCount(13);
+  await expect(town.locator('.r-node:not(.r-pair)')).toHaveCount(14);
   await expect(town.locator('.r-half')).toHaveCount(6);
-  await expect(town.locator('.r-branches path')).toHaveCount(9);
+  await expect(town.locator('.r-branches path')).toHaveCount(10);
   await noSmallButtons(p);
   // The tree fits its column: it scrolls down, never sideways.
   expect(await town.locator('.r-tree').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -689,6 +689,89 @@ test('better creatures: a dwelling is raised a level, its yard fills with the be
   await expect(p.getByRole('dialog', { name: 'Swordsmen' })).toContainText('Its better form');
 });
 
+test('a tree for each hero: a new level offers four ranks, the whole tree says what each is worth, and a capstone is learnt on it', async ({ page: p }, info) => {
+  await realm(p);
+  await ask(p, `(m) => { const h = m.g.heroes[0]; h.lvl = 7; m.bump(); }`);
+  const pick = p.getByRole('dialog', { name: 'A new skill' });
+  await expect(pick).toContainText('Sir Aldric, level 7');
+  await expect(pick).toContainText('6 ranks of its tree to choose');
+  await expect(pick.getByRole('button', { name: /^Learn / })).toHaveCount(4);
+  await noSmallButtons(p);
+  await p.screenshot({ path: info.outputPath('realm-level.png') });
+  // The next of his own branch, from the card.
+  await pick.getByRole('button', { name: /^Learn Drilled blades: Swordsmen, Pikemen and Knights hit 6% harder/ }).tap();
+  await expect(pick).toContainText('Arms · 3 of 5');
+  // And the rest from the tree itself: a tap looks, the bar learns.
+  await pick.getByRole('button', { name: "Sir Aldric's whole tree" }).tap();
+  const tree = p.getByRole('dialog', { name: "Sir Aldric's tree" }), bar = tree.locator('.r-treebar');
+  await expect(tree.locator('.ht-node')).toHaveCount(24);
+  await noSmallButtons(p);
+  // All of it on the screen, once it has settled there (a card slides up a little as it opens).
+  await expect.poll(async () => { const c = (await tree.boundingBox())!; return c.y >= 0 && c.y + c.height <= p.viewportSize()!.height; }).toBe(true);
+  await tree.getByRole('button', { name: 'The charge: not yet' }).tap();
+  await expect(bar).toContainText('In the first round of a battle');
+  await expect(bar).toContainText('After Master-at-arms');
+  await expect(bar.getByRole('button')).toHaveCount(0);
+  await tree.getByRole('button', { name: 'Press them: next' }).tap();
+  for (const name of ['Press them', 'Master-at-arms', 'The charge']) await bar.getByRole('button', { name: `Learn ${name}` }).tap();
+  await expect(tree.getByRole('button', { name: 'The charge: learnt' })).toBeVisible();
+  // Past the five the branch goes on by its skill; and the road is everybody's.
+  await expect(bar).toContainText('Arms, mastered');
+  await tree.getByRole('button', { name: 'Long strides: next' }).tap();
+  await bar.getByRole('button', { name: 'Learn Long strides' }).tap();
+  await expect(tree).toContainText('1 rank to choose');
+  await p.screenshot({ path: info.outputPath('realm-tree.png') });
+  expect(await ask(p, '(m) => [m.g.heroes[0].ranks, m.g.heroes[0].mpMax]')).toEqual([[5, 0, 0, 1], 1650]);
+  await tree.getByRole('button', { name: 'Close the tree' }).tap();
+  await p.getByRole('button', { name: /^Later: / }).tap();
+  // His sheet says what it has come to, and opens the tree again.
+  await ask(p, '(m) => { m.later.value = [0]; m.sheet.value = 0; }');
+  const sheet = p.getByRole('dialog', { name: 'Sir Aldric', exact: true });
+  await expect(sheet).toContainText('The charge.');
+  await expect(sheet).toContainText('Logistics.');
+  await sheet.getByRole('button', { name: "Sir Aldric's tree" }).tap();
+  await expect(tree).toBeVisible();
+});
+
+test('research: an Academy is raised, the count along the top opens the shelves, one thing is studied and learnt at dusk, and a hero steps between towns', async ({ page: p }, info) => {
+  await realm(p);
+  await expect(p.locator('.rs-pill')).toHaveCount(0);
+  await ask(p, `(m) => { const g = m.g, s = g.sides[0]; s.gold = 9000; s.crystal = 20; s.timber = 60; s.iron = 40; g.towns[0].built[10] = 1; m.town.value = g.towns[0].site; m.bump(); }`);
+  const town = p.getByRole('dialog', { name: 'Aldermere' });
+  await build(town, /^Academy: build for 2400 gold/);
+  await town.getByRole('button', { name: 'Back to the map' }).tap();
+  const pill = p.locator('.rs-pill');
+  await expect(pill).toHaveAttribute('aria-label', '0 lore, and nothing being studied');
+  await pill.tap();
+  const books = p.getByRole('dialog', { name: 'What the realm studies' }), bar = books.locator('.r-treebar');
+  await expect(books.locator('.ht-node')).toHaveCount(29);
+  await expect(books).toContainText('Chivalry');
+  await noSmallButtons(p);
+  // All of it on the screen, once it has settled there (a card slides up a little as it opens).
+  await expect.poll(async () => { const c = (await books.boundingBox())!; return c.y >= 0 && c.y + c.height <= p.viewportSize()!.height; }).toBe(true);
+  await p.screenshot({ path: info.outputPath('realm-research.png') });
+  // What must wait for the one before it says so, and cannot be set.
+  await books.getByRole('button', { name: 'Good roads: not yet' }).tap();
+  await expect(bar).toContainText('After Tax rolls');
+  await expect(bar.getByRole('button')).toBeDisabled();
+  await books.getByRole('button', { name: 'Tax rolls: 30 lore' }).tap();
+  await expect(bar).toContainText('30 lore: in 3 mornings');
+  await bar.getByRole('button', { name: 'Study Tax rolls: 30 lore' }).tap();
+  await expect(bar).toContainText('Being studied');
+  await books.getByRole('button', { name: 'Close the books' }).tap();
+  await expect(pill).toHaveAttribute('aria-label', 'Studying Tax rolls: 0 of 30 lore');
+  // With most of it in hand it is learnt by nightfall: the dusk says so, and the town pays a hundred more.
+  await ask(p, '(m) => { m.g.sides[0].lore = 25; m.bump(); }');
+  await p.getByRole('button', { name: 'Begin the day' }).tap();
+  await expect(p.getByText('Your scholars have learnt Tax rolls')).toBeVisible({ timeout: 20_000 });
+  await p.getByRole('button', { name: 'Next morning' }).tap();
+  expect(await ask(p, '(m) => [m.g.sides[0].known, m.g.sides[0].study, m.g.sides[0].lore]')).toEqual([[6], -1, 5]);
+  // The way between, with a second town.
+  await ask(p, `(m) => { const g = m.g; g.sides[0].known = [6, 12, 13, 14, 15, 16, 17]; g.sites[g.towns[1].site].owner = 0; g.heroes[0].mana = 15; m.sheet.value = 0; m.bump(); }`);
+  await p.getByRole('dialog', { name: 'Sir Aldric', exact: true }).getByRole('button', { name: /^Step to / }).tap();
+  expect(await ask(p, '(m) => { const g = m.g, h = g.heroes[0], s = g.sites[g.towns[1].site]; return h.x === s.x && h.y === s.y; }')).toBe(true);
+});
+
 test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after, a battle of hundreds is a few stacks, and the way home is to the town you say", async ({ page: p }, info) => {
   await realm(p);
   // Three heroes, each with seven kinds in hundreds and things carried, a road, and a skill waiting.
@@ -739,8 +822,8 @@ test("Kyle's notes of Dec 21: three heroes fit the screen, a rival is gone after
   expect(box.width).toBeLessThan(260);
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('realm-tray.png') });
-  // A hero past level twelve goes on learning: thirteen skills for the first of them, and so on.
-  expect(await ask(p, `(m) => { for (const q of m.g.heroes) if (q.owner === 0) for (let i = 0; i < 20; i++) m.give({ t: 'skill', p: 0, hero: q.id, pick: i % 2 }); return m.g.heroes[0].skills.reduce((a, b) => a + b, 0); }`)).toBe(13);
+  // A hero past level twelve goes on learning: thirteen ranks for the first of them, and so on.
+  expect(await ask(p, `(m) => { for (const q of m.g.heroes) if (q.owner === 0) for (let i = 0; i < 20; i++) m.give({ t: 'skill', p: 0, hero: q.id, pick: i % 2 }); return m.g.heroes[0].ranks; }`)).toEqual([8, 6, 0, 0]);
   await expect(p.getByRole('dialog', { name: 'A new skill' })).toHaveCount(0);
 
   // A rival hero in sight, out in the open: a tap on it is a hunt, not a road to where it stands.

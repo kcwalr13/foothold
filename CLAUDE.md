@@ -23,8 +23,8 @@ the old games' design and the log of every decision since the start. Read it (do
 changing gameplay, keep it true to the build in the same step, and log calls Claude makes on its own in its
 Decision log.
 
-**Where things stand (Dec 21, 2026): M8, the Deep Realm. Gate 1 is passed; gate 2, the town tree, is being
-built.** Kyle, having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton
+**Where things stand (Dec 24, 2026): M8, the Deep Realm. Gate 1 is passed; most of gate 2, the town tree, and all
+of gate 3, research and hero trees, are built and wait for Kyle.** Kyle, having played the three peoples: "Gameplay is good so far, but feels very shallow. I want a ton
 of depth. Tech trees. Massive, sprawling maps. Maybe quests and more neutral enemies. The games can be much,
 much longer since it's not real time." Asked, he chose tech trees in all three places (a branching town,
 realm-wide research, a tree for each hero class), maps both generated from a seed and hand-shaped, several
@@ -47,14 +47,15 @@ many units, the left hand side of the screen gets too full and pushes the comman
 screen"; "Battle becomes weird when you have hundreds of units". All but the second are built ("Kyle's notes
 of Dec 21" below); the second is the town tree's. **Whether a country is now quick enough to cross is his to
 say**: the road between the towns went from 7.9 days' march to 6.1.
-**Gate 2, the town tree, is being built** by the design's third tab. Two builds are in: timber and iron
+**Gate 2, the town tree**, is being built by the design's third tab. Two builds are in: timber and iron
 beside gold and crystal, sawmills and iron mines on every map, and the Market (Dec 17; "Timber, iron and the
 Market" below); and the town as a tree (Dec 21; "The town as a tree" below): what each level needs, the
 hall's fourth level and the walls' third, a Storehouse, and three places where a town takes one building of
 two. It is the first answer to his "nothing to spend on": a Normal ruler's first town had everything by day
 52 and now has it by day 100, and after that gold piled up again. The third build is in too (Dec 24): **the eighteen
 better creatures** ("Better creatures" below), a second level for each dwelling. **Left of gate 2: lists and rounds, and
-each people's great work**, and gate 2's note. The Academy is gate 3's (research). What the rival still lacks (somebody to
+each people's great work**, and gate 2's note. **Gate 3 is built** (Dec 24: "Hero trees" and "Research" below: a tree for
+each of the nine classes, up to five heroes, an Academy and twenty-nine things for a realm to learn). What the rival still lacks (somebody to
 watch the ways into its home, and parties beside its main army) is gate 4's, with several rulers.
 **Between the second build and the third came the art pass** (Dec 21, at night; Kyle: "Can you do an art /
 style / UX pass? Make everything more polished, detailed, and looking like a real AAA game."): every picture,
@@ -69,8 +70,11 @@ tab, "Battles by turns"; all five of its builds are in ("The battlefield" below)
 out of the build. Between the two came **the second visuals and UX pass** (Dec 23: "Do another pass on making the
 visuals and UX really good"; "The look" and "In the app" say what it made).
 **Now: depth.** "Add more depth" is the rest of what he approved on Dec 16, in its order: the eighteen better
-creatures (gate 2; in since Dec 24), then trees for the nine hero classes and an Academy with research (gate 3), then
-what is left of gate 2 (lists and rounds, great works), several rulers (gate 4), quests and the long game (gate 5).
+creatures (gate 2) and trees for the nine hero classes with an Academy and research (gate 3), both in since Dec 24;
+**next, what is left of gate 2 (lists and rounds, great works), then several rulers (gate 4), quests and the long game
+(gate 5)**. Seen in the lab on the way: in a large country two rivals first meet on the field in the eighth week, and
+fights worth stopping the day for go from one a week before it to one a fortnight after. That is what several rulers,
+the month's horde and quests are for, and why they matter more now than another tree.
 Work goes on the branch `m8` and is merged to `main`, which is the build on his phone, when a build is ready
 for it.
 
@@ -217,7 +221,7 @@ stack up waiting for him.
   is worth (`skills`), tiles further seen (`sight`), gold or crystal every morning, and a `tier` (trinket,
   treasure, relic). `skillOf(h, i)` is what a hero has learnt *and* what it carries, and every rule reads it
   (movement, First aid, Learning, Treasure, Leadership; `skillsOf` is what the battlefield is told), so an
-  artifact needs no rule of its own; `learntOf` is the picks alone (what the next pick is numbered by). A hero
+  artifact needs no rule of its own; `learntOf` is what its ranks have given it alone. A hero
   carries `REALM.carry` (four). Artifacts lie in **barrows** (`ST.Barrow`, `Site.items`), each guarded:
   `buried(map, seed)` shuffles each tier by the seed and deals it to that tier's barrows, a barrow and its twin
   getting the same thing, so two games bury different things and the two sides the same. Whoever beats the
@@ -342,7 +346,7 @@ stack up waiting for him.
     (`nextCompany`), Undo last stop or Call off the road, and "…and back here"; undoing has a button of its own in
     the row while the tray is shut. The bar under a hero's face shows in gold how much of today's march its road
     will use;
-  - a skill or a chest to choose from can wait (`Picks`, `RealmGame.later`): a gold star on the hero's face keeps
+  - a rank or a chest to choose from can wait (`Picks`, `RealmGame.later`): a gold star on the hero's face keeps
     it, and a tap on the face brings it back;
   - **an easy fight goes past without its scene** (`walkover`: won by your captain against wild things, or a garrison
     that is nobody's, for a twentieth of the army's worth at the most), with a line at the top and one at dusk; a
@@ -674,6 +678,53 @@ this is what was added.
   - **numbers**: `lab/hextune.ts N better` moves the better forms alone until a host that puts its gold into one does no
     better for it. The rival's build orders have the second levels of its first two dwellings straight after the Smithy's
     second level, and the others in `TREE`; measured, see `docs/BALANCE.md`.
+- **Hero trees** (gate 3, build 1, Dec 24; `src/realm/trees.ts`). A level buys a **rank** of one of four **branches**:
+  three of the class's own and the road, which every class has. Five ranks to a branch, the fifth a **capstone**; past five
+  a branch goes on by its `master` skill alone, one more to a level, for ever.
+  - **all of it is data**: a `Rank` is a name, a line and what it gives (`skills`: picks of the eight skills; `dmg`,
+    `reach`: for the class's own `kinds`; `mend`, `sight`, `march`, `mana`; `cap`). `gains(spec, ranks)` adds up a shape of
+    hero once; `Hero.ranks` is four numbers and begins `[1, 0, 0, 0]`, since the first rank of the first branch is what
+    the class is known for (`CLASSES`, `SPECS`) and says so without giving it twice. The order is `skill` with a branch, 0
+    to 3. `skillOf` is ranks, artifacts, and `Hero.skills`, which is what a realm kept from before the trees had picked;
+  - **capstones** of the field (`FIELD_CAPS`) go to `Backing.caps` and are read in `src/hex/battle.ts`: charge, volley,
+    pace, pierce, rage, heal, twice (two spells a round: `Battle.again`), siege. The seat-swap test fights with all of them.
+    The realm's: keep (a town it stands in, a level of walls), household (three or so of its people's third creature each
+    week), tithe, charm (an eighth of the wild things it beat, `FightReport.joined`), whole, home, pathfinder;
+  - **an experience curve that leaves a choice** (`xpFor`): at 500 a level throughout, a Normal ruler's hero had its whole
+    tree by day 60. Now it is level 13 to 16 on day 60, 15 to 18 on day 90, 19 on day 120: two branches and some of a third;
+  - **five heroes** (`REALM.heroMax`): three to a people, and a Tavern calls the heroes of the people who built its town,
+    so a fourth and fifth come from a town taken from somebody else (`unhired(g, owner, people)`, `peopleOf(kind)`: a hero's
+    people is its own, not its side's);
+  - **on the screen** (`HeroTree.tsx`): `Picks` offers the next rank of all four branches, "The whole tree" opens the sheet
+    (`RealmGame.tree`): a branch to a row, a tap looks, the bar learns. A hero's sheet opens it too.
+- **Research** (gate 3, build 2, Dec 24; `src/realm/lore.ts`). An **Academy** (`TB.academy`, the twentieth place, wants a
+  Mages' Tower; the Saurians' Star Stones, the Dwarves' Hall of Records) makes ten **lore** a morning and lets the realm
+  study one thing at a time (`Side.study`, the order `study`); at dusk, when there is lore enough, it is learnt
+  (`Side.known`, the event `study`). Lore lies too with what is in old graves, in lairs, and with whatever holds a way.
+  - four **shelves** of six that everybody has (War, Realm, Magic, Wayfaring) and one of five that is a people's own, each
+    study wanting the one before it. A study's number (`studyId`) is its place for ever; **a new one goes at the end of its
+    shelf, or the numbers move under kept realms**. Prices go up along a shelf (`LORE_COST`); a Normal ruler knows 7 or 8
+    by day 60, 11 by day 90, 15 of 29 by day 120;
+  - a `Study` is data like a rank, and `loreOf(known)` adds up a list once. **A hero and a town carry a copy of their
+    side's list** (`Hero.lore`, `Town.lore`; `relearn` writes them when something is learnt, a hero hired, a town taken), so
+    `mpOf`, `manaOf`, `sightOf`, `goingOf`, `growthIn` need not know the realm. A fight's seat has `lore` too, and what the
+    field goes by is `Backing.lore` (walls and towers, the first move at equal pace, cheaper spells, kinds a hex quicker);
+  - **use the helpers**: `spellRoom(h)`, `castCost(h, spell)`, `minePay(g, p)`, `goingOf(h)` (how ground goes for a hero:
+    `GOING` in `path.ts`, handed to every `flood` and `findPath` made for one), `marketLot(give, take, charters)`,
+    `costFor(b, side, spell)` on the field;
+  - **on the screen** (`Research.tsx`): the quill and its count along the top once there is an Academy (a red mark when
+    nothing is being studied), and the shelves (`RealmGame.library`), all five rows on the smallest phone. The way between
+    is on the sheet of a hero that stands in a town of yours;
+  - what the design had and this has not: battle plans (chosen before a fight; now that a battle is fought by hand there is
+    nothing for them to do), caravans and stewards (they come with lists and rounds), a third and fourth circle by research
+    (the tower's third level has the third).
+- **The rival, sharper** (Dec 24, with gate 3). Normal alone builds an Academy, studies (`STUDIES`) and has a plan for its
+  heroes' ranks (`TAKE`); an Easy one's take a rank of each branch in turn. And two mistakes are gone, found by watching one
+  leader day by day (`lab/_track.mts`): it leaves enough in a town it takes to hold it (`toHold`, against the strongest host
+  it remembers, half as many again since nobody leads a garrison), and with half as much again as that host, or that host
+  just beaten, **it no longer walks home for what waits there** (what had gathered at home was always worth more than the
+  other ruler's last town). Large-country games against Easy: 55 won, none lost, 17 unfinished of 72, where it was 47, 0
+  and 25; huge, 21, 0 and 3 of 24, where it was 9, 0 and 15.
 - **Kyle's notes of Dec 21** (one build, between gate 2's first and second; `docs/BALANCE.md` has the
   measurements). What is new in the rules is under "The Realm (M7)" where it belongs (a hunt; the lie of the
   land; The Way Home). The rest:
@@ -681,7 +732,8 @@ this is what was added.
     and 11 before). It changed the rival's game more than anything since the rival was made (below), and the
     touch tests' fog (the nearest ground nobody has seen from Aldermere is x = 21 on the town's row);
   - **levels** go to 40 (`REALM.levelMax`; 12 before), which no game reaches: experience for the next level
-    is still 500 times the level, and a level is still a pick of two skills, round and round the same pairs;
+    is 500 times the level as far as the eighth and grows faster after (`xpFor`, Dec 24), and a level is a rank of the
+    hero's tree;
   - **the rival, a Normal one** (`L.guards`), has four new habits, each because of the sight: it takes up
     nothing within a day's march of a host in sight that would beat it in the open, but going home
     (`dread`, `shunned`); on Greywater it marches on the other town only with an army worth 600 and 120 a
@@ -770,7 +822,9 @@ this is what was added.
     over a country of the size last chosen;
   - links: `&country=L` or `&country=H` (with `realm=look` too); without it a link is Greywater Vale, which
     the older touch tests rely on. `playRealm(seed, days, la, lb, peoples, land)` plays in a country.
-- Player-facing words: a country (Greywater Vale, a large country, a huge country); a region, by its name; your
+- Player-facing words: a hero's tree, its branches by name (Arms, Command, Guard...; the road), a rank, to learn it; lore,
+  the Academy, what the realm studies, a shelf (War, Realm, Magic, Wayfaring; Chivalry, The brood, Steam and stone), your
+  scholars; the way between. A country (Greywater Vale, a large country, a huge country); a region, by its name; your
   home country, the marches, the deeps, the heart of the realm; a way that wild things hold (a pass, a gap, a
   bridge); the map (the small one); the Tomb of Kings. Wild things: Giant Spiders, Trolls, Harpies, Wraiths,
   Giants, Wyverns, Stone Golems, Skeletons, a Lich, an Old Dragon ("an old Dragon" in a sentence); the great ones.
@@ -799,7 +853,10 @@ this is what was added.
   Hatching Ground, Tribute Stone, Storm Perch, Venom Lodge, and Thorn Hedge, Thorn Wall and Bone Ring; the
   Dwarves' Stockhouse, Ancestors' Shrine, Drill Hall, Clan Moot, Counting House, Engineers' Lodge, Gunners'
   Guild, and Earthwork, Rampart and Bastion; a citadel's watch.
-- Tools: `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
+- Tools: `npx tsx lab/_study.mts 6` says what a Normal ruler knows by days 30, 60, 90 and 120 (ranks, studies, towns);
+  `npx tsx lab/_track.mts 2 100 140` follows one leader of one large country from day to day: where it goes, what it leads,
+  what it remembers. **When the rival does something foolish, watch it do it before changing a number.**
+  `npx tsx lab/_country.ts L 7` prints a country as letters with what each region holds and its ways
   (`--many=400 --quiet` draws many and says how many drafts they took); `lab/realm.ts ... --country=L` plays
   the league in countries (140 days at most in a large one, 200 in a huge; `--days=N`; a `--trace` line says
   what each ruler has as `g`, `t`, `i` and `c`).
@@ -832,7 +889,7 @@ with the rest, fetched from nowhere). To keep to it:
   reaches (measure it again if one grows, or its roof is cut off). `AIR` is the light each people lives in. The land
   and what stands are painted once onto sheets (`compose`: the back, the front, the near grass, the sky), only the
   living things are drawn each frame, and beyond either end the land is drawn again turned round. A new people needs
-  nineteen painters, a rampart and an `AIR`; a new building a plot. `node lab/gallery.mjs out.png castle 82` (or
+  twenty painters, a rampart and an `AIR`; a new building a plot. `node lab/gallery.mjs out.png castle 82` (or
   `saurian`, `dwarf`) lays a people's places out on a sheet.
 - **The ground** (`paint.ts`) is colours worked out at 22 points to a tile and then **turf at full size**: a square
   of blades, ripples, dry stalks or grit for each country and for roads (`turfOf`), laid through a mask of where that

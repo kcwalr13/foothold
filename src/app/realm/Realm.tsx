@@ -2,9 +2,10 @@
 import { def, type Faction } from '../../kinds';
 import { SKILLS } from '../../realm/skills';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, classOf, heroCard, isMine, people } from '../../realm/data';
+import { ARTIFACTS, DWELLINGS, REALM, SKILL_SAYS, SPELLS, TB, classOf, heroCard, isMine, people, peopleOf, xpFor } from '../../realm/data';
+import { loreOf } from '../../realm/lore';
 import { bandsMark, buildBlock, crossroadsOf, hiresAt, lyingAt, teachesAt, type Forecast } from '../../realm/day';
-import { creatureIn, income, manaOf, mpOf, townsOf } from '../../realm/state';
+import { castCost, creatureIn, gainsOf, income, learntOf, manaOf, minePay, mpOf, picksWaiting, spellRoom, townsOf } from '../../realm/state';
 import { ST, type FightReport, type Hero, type Realm, type Site, type Stack, type Town } from '../../realm/types';
 import { sfx } from '../sound';
 import { bannerOf } from './art';
@@ -15,8 +16,11 @@ import { dawnOrders, realmBot } from '../../ai/realm';
 import { Army, Count, Item, SpellLine, artifactIcon, portrait, siteIcon } from './bits';
 import { RealmGame, type PathView, type Stop } from './game';
 import { CreatureCard } from './Creature';
-import { Dawn, Dusk, Ending, Picks, SKILL_ICON, choosing } from './Occasions';
+import { Dawn, Dusk, Ending, Picks, choosing } from './Occasions';
 import { TownSheet } from './Town';
+import { HeroTree, SKILL_ICON, rankIcon } from './HeroTree';
+import { Library, LorePill } from './Research';
+import { RANKS, branchOf } from '../../realm/trees';
 import { SmallMap } from './smallmap';
 import { clearRealm, loadDay, saveDay, saveRealm, wake, type SavedRealm } from './save';
 import './realm.css';
@@ -186,7 +190,7 @@ function SiteCard({ m, s }: { m: RealmGame; s: Site; rev: number }) {
         <img src={siteIcon(s, m.g.map.biome[s.y * m.g.map.w + s.x] ?? 0, m.g.towns.find((q) => q.site === s.id)?.people ?? 'knight', Math.min(3, m.g.towns.find((q) => q.site === s.id)?.built[TB.walls] ?? 0), s.owner)} alt="" />
         <span>
           <b class="r-title">{s.name.replace(/^a /, 'A ')}</b>
-          <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
+          <span>{owner ? `${owner}. ` : ''}{s.kind === ST.Dwelling ? dwellingLine(s) : s.kind === ST.Gold ? SITE_WORDS[s.kind]!.replace(String(REALM.goldMine), String(minePay(m.g, s.owner >= 0 ? s.owner : m.me))) : SITE_WORDS[s.kind]}{builders ? ` of ${builders}` : ''}{hold ? `, and nobody's. Take it and it is yours to build: it raises ${raises.slice(0, -1).join(', ')} and ${raises[raises.length - 1]}` : ''}</span>
         </span>
       </div>
       {hold && !stop?.fight && (inSight ? <span class="r-guard">Held by <Army army={hold.garrison} owner={-1} words onLook={(k) => { m.creature.value = k; }} /></span> : <span class="r-guard">Its garrison is out of sight</span>)}
@@ -236,7 +240,7 @@ function HeroFace({ m, h, rev }: { m: RealmGame; h: Hero; rev: number }) {
   const on = m.sel.value === h.id, morning = m.phase.value === 'morning';
   // Something is taught where it stands that it does not know and has room for: its face says so, since the
   // sheet is where a spell is learnt (Kyle built every building and never found The Way Home).
-  const lesson = morning && !h.down && h.spells.length < REALM.spells && teachesAt(m.g, h).some((i) => !h.spells.includes(i));
+  const lesson = morning && !h.down && h.spells.length < spellRoom(h) && teachesAt(m.g, h).some((i) => !h.spells.includes(i));
   return (
     <div class="r-hwrap">
       <button
@@ -282,9 +286,9 @@ function HeroPlate({ m, h, rev }: { m: RealmGame; h: Hero; rev: number }) {
 
 /** A hero, looked at closely: its face and title, what it is known for, how far it is to the next level, what it has learnt. */
 function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
-  const card = heroCard(m.g.sides[h.owner]!.people, h.owner, h.who), cls = classOf(h.kind, h.who);
-  const need = REALM.levelXp * h.lvl, top = h.lvl >= REALM.levelMax;
-  const learnt = h.skills.map((n, sk) => ({ sk, n })).filter((s) => s.n > 0);
+  const card = heroCard(peopleOf(h.kind), h.owner, h.who), cls = classOf(h.kind, h.who);
+  const need = xpFor(h.lvl), top = h.lvl >= REALM.levelMax;
+  const learnt = [0, 1, 2, 3, 4, 5, 6, 7].map((sk) => ({ sk, n: learntOf(h, sk) })).filter((s) => s.n > 0), caps = gainsOf(h).caps;
   const close = () => { m.sheet.value = -1; };
   // What can be done with what it carries, this morning: handed to a hero of yours standing with it, left in a
   // town of yours or an open barrow, and what lies there taken up.
@@ -296,7 +300,9 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
   // Magic: what it knows, what it has ready, and what is taught where it stands.
   const teach = morning ? teachesAt(m.g, h).filter((i) => !h.spells.includes(i)) : [];
   const hires = morning && h.owner === m.me ? hiresAt(m.g, h) : undefined;
-  const noRoom = h.spells.length >= REALM.spells;
+  const noRoom = h.spells.length >= spellRoom(h);
+  // The way between, for a hero that stands in one of several towns of a realm that has learnt it.
+  const between = loreOf(g.sides[h.owner]!.known).between && towns.some((t) => g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y) ? towns.filter((t) => g.sites[t.site]!.x !== h.x || g.sites[t.site]!.y !== h.y) : [];
   return (
     <div class="r-veil" onClick={close}>
       <div class="r-card r-herosheet" role="dialog" aria-label={card.name} onClick={(e) => e.stopPropagation()}>
@@ -350,24 +356,31 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
           </div>
         )}
         <div class="r-learnt r-items">
-          <span class="r-lbl">Knows {h.spells.length} of {REALM.spells} spells</span>
+          <span class="r-lbl">Knows {h.spells.length} of {spellRoom(h)} spells</span>
           {h.spells.length === 0 && <span class="r-sub">None yet. A {people(m.g.sides[h.owner]!.people).buildings[TB.tower]!.name} in your town teaches spells, and so do shrines.</span>}
           {h.spells.map((id) => {
             const sp = SPELLS[id]!;
             const spent = (sp.march && h.wind > 0) || (sp.sight && h.eye > 0);
             return (
-              <SpellLine key={id} id={id}>
+              <SpellLine key={id} id={id} cost={castCost(h, id)}>
                 {morning && sp.home && towns.length > 1 && towns.map((t) => (
-                  <button key={t.site} class="r-btn" disabled={h.mana < sp.cost || (g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y)} aria-label={`Cast ${sp.name} to ${g.sites[t.site]!.name}${h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id, to: t.site })}>To {g.sites[t.site]!.name}</button>
+                  <button key={t.site} class="r-btn" disabled={h.mana < castCost(h, id) || (g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y)} aria-label={`Cast ${sp.name} to ${g.sites[t.site]!.name}${h.mana < castCost(h, id) ? `: needs ${castCost(h, id)} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id, to: t.site })}>To {g.sites[t.site]!.name}</button>
                 ))}
                 {morning && sp.kind === 'road' && !(sp.home && towns.length > 1) && (
-                  <button class="r-btn" disabled={!!spent || h.mana < sp.cost} aria-label={`Cast ${sp.name}${spent ? ': cast already today' : h.mana < sp.cost ? `: needs ${sp.cost} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id })}>{spent ? 'Cast today' : 'Cast'}</button>
+                  <button class="r-btn" disabled={!!spent || h.mana < castCost(h, id)} aria-label={`Cast ${sp.name}${spent ? ': cast already today' : h.mana < castCost(h, id) ? `: needs ${castCost(h, id)} mana` : ''}`} onClick={() => m.give({ t: 'cast', p: m.me, hero: h.id, spell: id })}>{spent ? 'Cast today' : 'Cast'}</button>
                 )}
                 {morning && <button class="r-btn" aria-label={`Forget ${sp.name}`} onClick={() => m.give({ t: 'forget', p: m.me, hero: h.id, spell: id })}>Forget</button>}
               </SpellLine>
             );
           })}
         </div>
+        {morning && between.length > 0 && (
+          <div class="r-learnt r-items">
+            <span class="r-lbl">The way between</span>
+            <span class="r-sub">From one town of yours to another at once, for {REALM.betweenMana} mana{towns.length > 0 && m.g.heroes.some((q) => q.owner === h.owner && !q.down && q.with === h.id && q.x === h.x && q.y === h.y) ? ', and whoever travels with it' : ''}.</span>
+            <span class="r-hirebtns">{between.map((t) => <button key={t.site} class="r-btn" disabled={h.mana < REALM.betweenMana} aria-label={`Step to ${g.sites[t.site]!.name}`} onClick={() => { if (m.give({ t: 'between', p: m.me, hero: h.id, to: t.site }) === '') { close(); m.glideTo(h.x, h.y); } }}>To {g.sites[t.site]!.name}</button>)}</span>
+          </div>
+        )}
         {teach.length > 0 && (
           <div class="r-learnt r-items">
             <span class="r-lbl">Taught here</span>
@@ -380,7 +393,9 @@ function HeroSheet({ m, h }: { m: RealmGame; h: Hero; rev: number }) {
         )}
         <div class="r-learnt">
           <span class="r-lbl">Has learnt</span>
-          {learnt.length === 0 && <span class="r-sub">Nothing yet. At each new level it picks one of two skills.</span>}
+          <button class="r-btn ht-open" aria-label={`${card.name}'s tree`} onClick={() => { m.tree.value = h.id; }}><img src={icon('star')} alt="" />{picksWaiting(h) > 0 && morning ? `Its tree: ${picksWaiting(h)} to choose` : 'Its tree'}</button>
+          {learnt.length === 0 && caps.length === 0 && <span class="r-sub">Nothing yet beyond what it is known for. Each new level buys a rank of its tree.</span>}
+          {[0, 1, 2, 3].map((b) => branchOf(cls.spec, b).ranks[RANKS - 1]!).filter((q) => caps.includes(q.cap!)).map((q) => <span class="r-skill" key={q.name}><img src={rankIcon(q, 'star')} alt="" /><span><b>{q.name}.</b> {q.says}.</span></span>)}
           {learnt.map(({ sk, n }) => <span class="r-skill" key={sk}><img src={icon(SKILL_ICON[sk]!)} alt="" /><span><b>{SKILLS[sk]!.name}{n > 1 ? ` ${n}` : ''}.</b> {SKILL_SAYS[sk]}{n > 1 ? `, ${n} times over` : ''}.</span></span>)}
         </div>
         <div class="r-home">
@@ -454,7 +469,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
   const road = phase === 'morning' ? m.path() : null;
   // The towns the picked hero could be in at once: it knows The Way Home, has the mana, and is not standing in
   // the only one. The chip is beside its other orders, since a spell two taps deep in a sheet is not a quick way home.
-  const homeTowns = picked && !picked.down && phase === 'morning' && picked.spells.includes(HOME_SPELL) && picked.mana >= SPELLS[HOME_SPELL]!.cost
+  const homeTowns = picked && !picked.down && phase === 'morning' && picked.spells.includes(HOME_SPELL) && picked.mana >= castCost(picked, HOME_SPELL)
     ? townsOf(g, m.me).filter((t) => g.sites[t.site]!.x !== picked.x || g.sites[t.site]!.y !== picked.y) : [];
   const wayHome = homeTowns.length > 0 ? homeTowns : null;
   const armed = !!picked && homing === picked.id && !!wayHome;
@@ -503,6 +518,7 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
         <span class="r-pill" aria-label={`${timber} timber${inc.timber > 0 ? `, ${inc.timber} more every morning` : ''}`}><i class="log" /><Count n={timber} />{inc.timber > 0 && <small>+{inc.timber}</small>}</span>
         <span class="r-pill" aria-label={`${iron} iron${inc.iron > 0 ? `, ${inc.iron} more every morning` : ''}`}><i class="ingot" /><Count n={iron} />{inc.iron > 0 && <small>+{inc.iron}</small>}</span>
         <span class="r-pill crystal" aria-label={`${crystal} crystal${inc.crystal > 0 ? `, ${inc.crystal} more every morning` : ''}`}><i class="gem" /><Count n={crystal} />{inc.crystal > 0 && <small>+{inc.crystal}</small>}</span>
+        <LorePill m={m} rev={rev} />
         <span class="r-grow" />
         <button class="r-btn r-menu r-mapbtn" aria-label="The map" onClick={() => setSmall(true)}>
           <i class="im" />
@@ -519,7 +535,9 @@ function Hud({ m, onQuit }: { m: RealmGame; onQuit: () => void }) {
       {m.field.value && <Field key={`${g.day}:${m.outs.length}`} m={m} />}
       {m.battle.value && <FightCard m={m} f={m.battle.value} />}
       {phase === 'morning' && m.town.value >= 0 && g.sites[m.town.value]!.owner === m.me && <TownSheet m={m} site={g.sites[m.town.value]!} rev={rev} />}
-      {m.sheet.value >= 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
+      {m.library.value && !m.battle.value && <Library m={m} rev={rev} />}
+      {m.tree.value >= 0 && g.heroes[m.tree.value]?.owner === m.me && !m.battle.value && <HeroTree m={m} h={g.heroes[m.tree.value]!} rev={rev} />}
+      {m.sheet.value >= 0 && m.tree.value < 0 && g.heroes[m.sheet.value]?.owner === m.me && !m.battle.value && <HeroSheet m={m} h={g.heroes[m.sheet.value]!} rev={rev} />}
       {m.creature.value >= 0 && <CreatureCard m={m} kind={m.creature.value} rev={rev} />}
       <div class="r-heroes">
         {tray && picked && <HeroPlate m={m} h={picked} rev={rev} />}

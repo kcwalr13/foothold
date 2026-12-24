@@ -3,7 +3,7 @@
 // `plan` is a better head, for a rival's hero on the field against a person: it tries the likeliest commands out,
 // each for a few rounds with captains on both sides, and gives the one that ends best.
 import { worth } from '../kinds';
-import { act, alive, bandAt, bandOf, blow, castBlock, chainOf, clearShot, copyBattle, doing, inside, mayShoot, paceOf, pathTo, pool, reach, spellHarm, type Reach } from './battle';
+import { act, alive, bandAt, bandOf, blow, castBlock, chainOf, clearShot, copyBattle, costFor, doing, inside, mayShoot, paceOf, pathTo, pool, reach, spellHarm, type Reach } from './battle';
 import { HEXR, HEX_SPELLS, calledBy, hexDef, spellPower } from './data';
 import { BESIDE, HEXES, X2, asSeen, beside, distance } from './grid';
 import { HG, type Band, type Battle, type Cmd } from './types';
@@ -47,7 +47,7 @@ const total = (b: Battle, side: number): number => { let w = 0; for (const s of 
 /** The spell worth casting now, if one is. */
 export function spellToCast(b: Battle, side: number): { c: Extract<Cmd, { t: 'cast' }>; v: number } | null {
   const back = b.backs[side]!;
-  if (b.cast[side] || !back.casters.some((w) => w.mana >= 4 && w.spells.length > 0)) return null;
+  if (b.cast[side] || !back.casters.some((w) => w.mana >= 3 && w.spells.length > 0)) return null;
   const foe = total(b, 1 - side), mine = total(b, side);
   // Nothing is spent on a battle that is as good as won, or on so little that it does not matter.
   if (foe * 4 < mine) return null;
@@ -57,9 +57,11 @@ export function spellToCast(b: Battle, side: number): { c: Extract<Cmd, { t: 'ca
   back.casters.forEach((w, who) => {
     for (const key of w.spells) {
       const sp = HEX_SPELLS[key];
-      if (!sp || w.mana < sp.cost) continue;
+      if (!sp) continue;
+      const cost = costFor(b, side, key);
+      if (w.mana < cost) continue;
       const offer = (at: number, v: number, on?: number) => {
-        const score = Math.trunc((v * 6) / sp.cost);
+        const score = Math.trunc((v * 6) / cost);
         if (v < least || score < most) return;
         const c: Extract<Cmd, { t: 'cast' }> = on === undefined ? { t: 'cast', who, spell: key, at } : { t: 'cast', who, spell: key, at, on };
         if (score === most && best && asSeen(side, best.at) <= asSeen(side, at)) return;

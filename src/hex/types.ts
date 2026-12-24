@@ -50,6 +50,8 @@ export interface Band {
   /** Harm it takes at the start of each of its turns, and for how many more of them. */
   venom: number;
   venomFor: number;
+  /** Hexes further it goes than its kind does, all battle long: under a hero with light feet. */
+  quick: number;
   /** Called onto the field by a spell: gone when the battle is. */
   called: boolean;
 }
@@ -68,6 +70,14 @@ export interface Caster {
 
 /** What a side brings to a battle that is not a creature: worked out once, from its heroes and its towns. */
 export interface Backing {
+  /**
+   * What its realm has learnt that the field goes by (`src/realm/lore.ts`): percent less harm from towers and blows
+   * fewer that walls stand when it storms; blows more they stand and percent harder its towers hit when it holds; its
+   * turn first at equal pace; mana less for every spell; and hexes further for a kind.
+   */
+  lore?: { towers: number; breach: number; stone: number; archers: number; eager: boolean; thrift: number; quick: Readonly<Record<number, number>> };
+  /** The capstones its heroes have between them that act on the field (`Cap` in src/realm/trees.ts). */
+  caps?: readonly string[];
   casters: Caster[];
   /** Percent its soldiers hit harder by, and are hurt less by. */
   hit: number;
@@ -99,6 +109,8 @@ export interface Battle {
   now: number;
   /** Whether each side has cast this round, and whether it has given its battle over to be lost (falling back). */
   cast: [boolean, boolean];
+  /** Whether a side that may cast twice a round has cast the first of the two. */
+  again: [boolean, boolean];
   /** The round in which somebody was last hurt: nobody hurt for long enough, and both go home. */
   hurt: number;
   next: number;

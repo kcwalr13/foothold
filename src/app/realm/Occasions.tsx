@@ -1,8 +1,10 @@
 // The occasions: a level gained, a chest opened, the day's end, a week's beginning, the end of a game. Each is a
 // moment to stop at, so each is dressed for it; and none keeps you longer than one tap.
-import { SK, SKILLS } from '../../realm/skills';
-import { ARTIFACTS, REALM, RES, SKILL_SAYS, SPELLS, people } from '../../realm/data';
-import { creatureIn, growthIn, learntOf, offer, picksWaiting, skillOf } from '../../realm/state';
+import { SK } from '../../realm/skills';
+import { loreOf, studyOf } from '../../realm/lore';
+import { NextRanks } from './HeroTree';
+import { ARTIFACTS, REALM, RES, SPELLS, people, xpFor } from '../../realm/data';
+import { creatureIn, growthIn, loreIncome, picksWaiting, skillOf } from '../../realm/state';
 import { ST, type DayEvent, type Hero, type Realm } from '../../realm/types';
 import { RES_ICON, creatureIcon, portrait } from './bits';
 import type { RealmGame } from './game';
@@ -11,8 +13,6 @@ import { icon } from './icons';
 /** Whether a hero has something waiting for its ruler to choose: a skill, or what to take from a chest. */
 export const choosing = (h: Hero): boolean => h.chests.length > 0 || (picksWaiting(h) > 0 && h.down === 0);
 
-/** The picture of each skill, by its number. */
-export const SKILL_ICON: readonly string[] = ['swords', 'shield', 'boot', 'banner', 'herbs', 'book', 'chest', 'heart'];
 
 /**
  * The hero that has something to choose this morning, and what: a skill at a new level, or what to take from a
@@ -25,8 +25,8 @@ export function Picks({ m }: { m: RealmGame; rev: number }) {
   const later = <button class="r-btn r-x" aria-label={`Later: a star on ${m.name(h)}'s face keeps it`} onClick={() => { m.later.value = [...m.later.value, h.id]; m.bump(); }}>✕</button>;
   const face = <span class="oc-face"><img src={portrait(h.kind, h.who, h.owner)} alt="" /></span>;
   if (h.chests.length > 0) {
-    const tier = h.chests[0]!, gold = Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure))) / 100), xp = Math.trunc((REALM.chestXp[tier]! * (100 + 25 * skillOf(h, SK.learning))) / 100);
-    const need = REALM.levelXp * h.lvl - h.xp;
+    const tier = h.chests[0]!, gold = Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure) + loreOf(h.lore).spoils)) / 100), xp = Math.trunc((Math.trunc((REALM.chestXp[tier]! * (100 + loreOf(h.lore).spoils)) / 100) * (100 + 25 * skillOf(h, SK.learning))) / 100);
+    const need = xpFor(h.lvl) - h.xp;
     return (
       <div class="r-card r-pick" role="dialog" aria-label="A chest">
         <div class="r-pickhead">{face}<span><b class="r-title">{m.name(h)} has opened a chest</b><small class="r-sub">Take what is in it, or give it away and be the wiser</small></span>{later}</div>
@@ -37,32 +37,25 @@ export function Picks({ m }: { m: RealmGame; rev: number }) {
       </div>
     );
   }
-  const [a, b] = offer(h);
+  const n = picksWaiting(h);
   return (
     <div class="r-card r-pick" role="dialog" aria-label="A new skill">
-      <div class="r-pickhead">{face}<span><b class="r-title">{m.name(h)} has a skill to learn</b><small class="r-sub">Level {h.lvl}{picksWaiting(h) > 1 ? `, and ${picksWaiting(h)} skills to choose` : ''}. What it learns it keeps</small></span>{later}</div>
-      <div class="r-two">
-        {[a, b].map((sk, i) => {
-          const had = learntOf(h, sk);
-          return (
-            <button class="r-btn" key={sk} onClick={() => m.give({ t: 'skill', p: m.me, hero: h.id, pick: i })}>
-              <img src={icon(SKILL_ICON[sk]!)} alt="" />
-              <span><b>{SKILLS[sk]!.name}{had > 0 ? ` ${had + 1}` : ''}</b><small>{SKILL_SAYS[sk]}</small>{had > 0 && <i class="oc-had">Learnt {had === 1 ? 'once' : `${had} times`} already</i>}</span>
-            </button>
-          );
-        })}
-      </div>
+      <div class="r-pickhead">{face}<span><b class="r-title">{m.name(h)}, level {h.lvl}</b><small class="r-sub">{n > 1 ? `${n} ranks of its tree to choose` : 'Choose the next rank of its tree'}</small></span>
+        <button class="r-btn ht-open" aria-label={`${m.name(h)}'s whole tree`} onClick={() => { m.tree.value = h.id; }}>The whole tree</button>{later}</div>
+      <NextRanks m={m} h={h} rev={m.rev.value} onPick={(b) => m.give({ t: 'skill', p: m.me, hero: h.id, pick: b })} />
     </div>
   );
 }
+
+const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
 function line(m: RealmGame, e: DayEvent): string | null {
   const g = m.g, mine = (id: number) => g.heroes[id]?.owner === m.me;
   switch (e.t) {
     case 'flag': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} raised your flag over ${g.sites[e.site]!.name}.` : e.was === m.me ? `You lost ${g.sites[e.site]!.name}.` : null;
     case 'chest': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} opened ${g.sites[e.site]!.name}.` : null;
-    case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
-    case 'found': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name} in ${g.sites[e.site]!.name}.` : null;
+    case 'clear': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} cleared ${g.sites[e.site]!.name}: ${e.gold} gold${e.crystal ? `, ${e.crystal} crystal` : ''}${e.lore ? `, ${e.lore} lore` : ''}.` : `The rival has opened ${g.sites[e.site]!.name}.`;
+    case 'found': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} found the ${ARTIFACTS[e.item]!.name} in ${g.sites[e.site]!.name}${e.lore ? `, and ${e.lore} lore` : ''}.` : null;
     case 'full': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} carries all it can: what lies in ${g.sites[e.site]!.name} lies there still.` : null;
     case 'shrine': return !mine(e.hero) ? null : e.learnt ? `${m.name(g.heroes[e.hero]!)} learnt ${SPELLS[e.spell]!.name} at ${g.sites[e.site]!.name}.` : `${m.name(g.heroes[e.hero]!)} has no room for ${SPELLS[e.spell]!.name}: it must forget a spell first.`;
     case 'well': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} drank at ${g.sites[e.site]!.name}: its mana is whole.` : null;
@@ -70,6 +63,7 @@ function line(m: RealmGame, e: DayEvent): string | null {
     case 'fall': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} was beaten, and will be back on day ${e.back}.` : null;
     case 'back': return mine(e.hero) ? `${m.name(g.heroes[e.hero]!)} is back in town.` : null;
     case 'town': return e.owner === m.me ? `${g.sites[e.site]!.name} is yours.` : `${g.sites[e.site]!.name} has fallen to the rival.`;
+    case 'study': return e.p === m.me ? `Your scholars have learnt ${studyOf(e.id)!.name}: ${lower(studyOf(e.id)!.says)}.` : null;
     case 'week': return `Week ${e.week} begins: new creatures have come to the towns, and the wild things have grown.`;
     case 'fight': {
       const f = e.fight;
@@ -99,6 +93,7 @@ function eventIcon(m: RealmGame, e: DayEvent): string {
     case 'town': return e.owner === m.me ? 'keep' : 'lostflag';
     case 'income': return 'gold';
     case 'week': return 'horn';
+    case 'study': return 'lore';
     case 'fight': return e.fight.winner >= 0 && e.fight.setup.seats[e.fight.winner]!.owner === m.me ? 'swords' : 'skull';
     default: return 'scroll';
   }
@@ -160,6 +155,7 @@ export function Dusk({ m, near }: { m: RealmGame; rev: number; near: string }) {
       <div class="oc-pay" aria-label={`The morning brings ${brings.map((r) => `${pay![r]} ${r}`).join(', ') || 'nothing'}`}>
         <span class="r-lbl">The morning brings</span>
         {brings.length === 0 ? <b>nothing</b> : brings.map((r) => <b key={r} class="r-res"><i class={RES_ICON[r]} />+{pay![r]}</b>)}
+        {loreIncome(g, m.me) > 0 && <b class="r-res" aria-label={`${loreIncome(g, m.me)} lore`}><img class="oc-lore" src={icon('lore')} alt="" />+{loreIncome(g, m.me)}</b>}
       </div>
       <button class="r-btn r-next" onClick={() => m.morning()}>Next morning</button>
       {g.day % REALM.week === 1 && <span class="oc-week">Week {Math.floor((g.day - 1) / REALM.week) + 1} begins</span>}

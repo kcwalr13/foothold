@@ -133,9 +133,13 @@ export const ROOM = 21;
 export function begin(setup: HexSetup, evs?: Ev[]): Battle {
   const ground = layGround(setup.place, setup.ground, setup.holds, setup.walls);
   const back = (k: number): Backing => { const q = setup.sides[k]!.back; return { ...q, casters: q.casters.map((c) => ({ ...c, spells: [...c.spells] })) }; };
+  // Walls stand so many blows: more where the holder's masons know their work, fewer where the other side's sappers do.
+  const own = setup.holds >= 0 ? setup.sides[setup.holds]!.back.lore : undefined, other = setup.holds >= 0 ? setup.sides[1 - setup.holds]!.back.lore : undefined;
+  const stands = Math.max(1, setup.walls + HEXR.wall + (own?.stone ?? 0) - (other?.breach ?? 0));
+  const eager = [0, 1].map((k) => setup.sides[k]!.back.lore?.eager === true);
   const b: Battle = {
-    ground, wall: ground.map((g) => (g === HG.Wall || g === HG.Gate ? setup.walls + HEXR.wall : 0)), thorns: new Array<number>(HEXES).fill(0), bands: [], backs: [back(0), back(1)],
-    shells: [], first: setup.first, holds: setup.walls > 0 ? setup.holds : -1, walls: setup.walls, tower: 0, round: 1, now: -1, cast: [false, false], hurt: 1, next: 0, over: -1, fled: false,
+    ground, wall: ground.map((g) => (g === HG.Wall || g === HG.Gate ? stands : 0)), thorns: new Array<number>(HEXES).fill(0), bands: [], backs: [back(0), back(1)],
+    shells: [], first: eager[0] === eager[1] ? setup.first : eager[0] ? 0 : 1, holds: setup.walls > 0 ? setup.holds : -1, walls: setup.walls, tower: 0, round: 1, now: -1, cast: [false, false], again: [false, false], hurt: 1, next: 0, over: -1, fled: false,
   };
   for (const side of [0, 1]) {
     // The strongest in the middle; whoever shoots behind whoever does not.
@@ -147,13 +151,16 @@ export function begin(setup: HexSetup, evs?: Ev[]): Battle {
     const taken = new Set([...front, ...rear.slice(0, 7)]), spare = drawnUp(21, [2, 1, 0]).filter((h) => !taken.has(h));
     for (const [line, at] of [[near, front], [far, rear]] as const) line.forEach((s, i) => { const h = at[i] ?? spare.shift()!; b.bands.push(newBand(0, side, s.kind as Kind, s.n, side === 1 ? turnedHex(h) : h)); });
   }
+  // Under a hero with light feet everyone goes a hex further, all battle long.
+  for (const s of b.bands) if (b.backs[s.side]!.caps?.includes('pace')) s.quick = 1;
+  for (const s of b.bands) s.quick += b.backs[s.side]!.lore?.quick[s.kind] ?? 0;
   // Numbers of their own, side by side: side 0's from 0, side 1's from 100, whoever is called after from 200.
   let i = 0, j = 100;
   for (const s of b.bands) s.id = s.side === 0 ? i++ : j++;
   b.next = 200;
   if (b.holds >= 0) {
     const host = b.bands.filter((s) => s.side !== b.holds).reduce((n, s) => n + s.n * hexDef(s.kind).hp, 0);
-    b.tower = HEXR.tower + Math.trunc((host * HEXR.towerShare) / 1000);
+    b.tower = Math.trunc(((HEXR.tower + Math.trunc((host * HEXR.towerShare) / 1000)) * (100 + (own?.archers ?? 0)) * (100 - (other?.towers ?? 0))) / 10000);
   }
   evs?.push({ t: 'round', n: 1 });
   advance(b, evs);

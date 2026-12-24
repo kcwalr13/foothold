@@ -153,6 +153,8 @@ export interface Town {
   garrison: Stack[];
   /** The day it last built on: one building a day. */
   builtOn: number;
+  /** What its side has learnt: a copy (`relearn`). */
+  lore?: readonly number[];
 }
 
 export interface Hero {
@@ -170,7 +172,14 @@ export interface Hero {
   army: Stack[];
   lvl: number;
   xp: number;
-  /** How many times it has picked each skill. */
+  /**
+   * How many ranks it has of each branch of its class's tree (`src/realm/trees.ts`): three of its own, and the road.
+   * The first rank of the first is what its class is known for, and nobody has to learn that.
+   */
+  ranks: number[];
+  /** What its side has learnt: a copy (`relearn`), so that what asks about a hero need not know the realm. */
+  lore?: readonly number[];
+  /** Skills picked before there were trees (Dec 24): kept, and counted against the ranks it has to choose. */
   skills: number[];
   /** Where it has been told to go, or -1: it keeps walking there, day after day, until it arrives. */
   gx: number;
@@ -224,6 +233,10 @@ export interface Side {
   /** Timber and iron (M8, gate 2): what buildings are made of, beside gold and crystal. */
   timber: number;
   iron: number;
+  /** Lore (M8, gate 3), what it is studying (`src/realm/lore.ts`; -1 for nothing), and everything it has learnt, in the order it did. */
+  lore: number;
+  study: number;
+  known: number[];
   /** 1 where this side has ever seen, and where it sees now, per tile. */
   seen: Uint8Array;
   vis: Uint8Array;
@@ -260,6 +273,10 @@ export type Order =
   /** Take the last stop off the hero's road. */
   | { t: 'undo'; p: number; hero: number }
   | { t: 'halt'; p: number; hero: number }
+  /** The realm sets out to learn this (its Academies' one study at a time). */
+  | { t: 'study'; p: number; id: number }
+  /** A hero in a town of its side steps to another of them (`to`, a town's site): The way between. */
+  | { t: 'between'; p: number; hero: number; to: number }
   /** Travel with another of your heroes (`other`), or alone again (-1). */
   | { t: 'with'; p: number; hero: number; other: number }
   | { t: 'stance'; p: number; hero: number; s: number }
@@ -278,7 +295,7 @@ export type Order =
   | { t: 'makeover'; p: number; town: number; kind: number; n: number; hero?: number }
   /** Hire a hero at a town with a Tavern: `who` says which of those not yet hired (the next in line otherwise). */
   | { t: 'hire'; p: number; town: number; who?: number }
-  /** The hero takes the first (0) or second (1) of the two skills its next pick offers. */
+  /** The hero takes the next rank of a branch of its tree: 0 to 2 its class's own, 3 the road. */
   | { t: 'skill'; p: number; hero: number; pick: number }
   /** What the hero takes from the first chest it has waiting: gold (0) or experience (1). */
   | { t: 'chest'; p: number; hero: number; pick: number }
@@ -312,7 +329,9 @@ export type DayEvent =
   | { t: 'fight'; tick: number; fight: FightReport }
   | { t: 'fall'; tick: number; hero: number; back: number }
   | { t: 'town'; tick: number; site: number; owner: number; was: number }
-  | { t: 'clear'; tick: number; hero: number; site: number; gold: number; crystal: number }
+  | { t: 'clear'; tick: number; hero: number; site: number; gold: number; crystal: number; lore?: number }
+  /** A side has learnt what it was studying. */
+  | { t: 'study'; tick: number; p: number; id: number }
   /** A band has come out of a lair in the night and sits at the crossroads (`site`). */
   | { t: 'band'; tick: number; site: number; lair: number; guards: Stack[] }
   /** The band at a crossroads (`camp`) has marked a mine: in `REALM.bandWaits` days it takes it, unless it is watched or the band broken. */
@@ -320,7 +339,7 @@ export type DayEvent =
   /** A band has taken back a mine nobody watched: `was` flew its flag, and the band holds it now. */
   | { t: 'retaken'; tick: number; site: number; camp: number; was: number; guards: Stack[] }
   /** A hero took an artifact from a place; `last` if nothing is left there. */
-  | { t: 'found'; tick: number; hero: number; site: number; item: number; last: boolean }
+  | { t: 'found'; tick: number; hero: number; site: number; item: number; last: boolean; lore?: number }
   /** A hero came to artifacts it had no room to carry: they lie there still. */
   | { t: 'full'; tick: number; hero: number; site: number }
   /** A hero came to a shrine: it learnt the spell, or (`learnt` false) had no room in its head for it. */
@@ -338,6 +357,8 @@ export interface Lead {
   kind: Kind;
   lvl: number;
   skills: number[];
+  /** Its ranks, for what a class's own ranks and capstones do on the field. */
+  ranks?: number[];
   who?: number;
   /** What it has to cast with, and the battle spells it knows (indexes into `SPELLS`). */
   mana?: number;
@@ -354,6 +375,8 @@ export interface FightPart {
 
 /** One side of a fight as it goes in: a seat on the battlefield (seat 0 stands on the left). */
 export interface FightSeat {
+  /** What its side has learnt (`src/realm/lore.ts`), if anything. */
+  lore?: readonly number[];
   /** The side it belongs to, or -1 for wild things. */
   owner: number;
   /** The first of its heroes, or -1 if nobody leads it. */
@@ -401,6 +424,8 @@ export interface Outcome {
 }
 
 export interface FightReport extends Outcome {
+  /** Wild things that took the winner's banner afterwards: a hero with the way of beasts. */
+  joined?: Stack[];
   /** Where on the map. */
   x: number;
   y: number;

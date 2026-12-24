@@ -46,7 +46,7 @@ const CHAPTERS: readonly Chapter[] = [
   { icon: 'map', name: 'The ground', text: [
     'The field is the place on the map where you met, and it is the same field whenever anybody fights there. Rocks stop feet and arrows. In woods, shots do a third less. A bog takes twice the pace. From a rise, a shot carries three hexes further.',
     'A shot does full harm within six hexes and half beyond. With an enemy beside it a stack cannot shoot at all, and has only its knives: so guard your bows, and get to theirs.',
-    'A place’s card says how the fight would go if your captain fought it. With your own hand on it, it should go better.'] },
+    'A place’s card says how the fight would go if your captain fought it. With your own hand on it, it should go better. A Normal rival’s heroes think further ahead than your captain does: against one, give yourself a little more than the card asks.'] },
   { icon: 'keep', name: 'Sieges', text: [
     'A town with walls is fought at its walls. The first level is a wall, a gate and a tower. The second adds a ditch, which stops whoever steps in it, and another tower. The third has three.',
     'Every attacker brings a ram, which strikes the gate each round from the second: it takes two, three or four blows. Catapults, Mortars, Thunderers, Tyrants and a Colossus break the wall itself. What flies goes over.',
@@ -55,9 +55,14 @@ const CHAPTERS: readonly Chapter[] = [
     'Tap a rival hero you can see and yours goes after it: its road ends wherever that hero stands, all through the day and on the mornings after, for as long as it is in sight. Out of sight, yours makes for where it was last seen.',
     'One that goes to ground behind its own walls is not followed in: your hero draws up beside the town.'] },
   { icon: 'star', name: 'Heroes', text: [
-    'A hero goes on levelling for as long as it fights: every level is one of two skills to pick. Each is known for one thing: under a Knight, blades hit harder; under a Ranger, Archers do full harm further off, and she sees further through the fog; after a fight a Healer wins, some of the fallen get up again. Tap a hero’s face to see it.',
-    'A beaten hero is back in your town two days later with nobody under its banner. The Tavern hires a second and a third.',
+    'A hero goes on levelling for as long as it fights: every level buys a rank of its tree. Each is known for one thing: under a Knight, blades hit harder; under a Ranger, Archers do full harm further off, and she sees further through the fog; after a fight a Healer wins, some of the fallen get up again. Tap a hero’s face to see it.',
+    'Every class has a tree of its own: three branches, and a fourth for the road that everybody has. The fifth rank of a branch is worth waiting for: a charge, two spells a round, gold every morning. After five, a branch goes on by its skill alone, for ever. Its tree is on a hero’s sheet.',
+    'A beaten hero is back in your town two days later with nobody under its banner. The Tavern hires a second and a third; a Tavern in a town another people built calls that people’s heroes, and a ruler may lead five.',
     'Your heroes may stand in one town or on one tile, and walk past each other; tell one to travel with another and they march as one, as far as the slower can, and fight as one host: the best of what each knows counts for all, and any of them casts the round’s spell.'] },
+  { icon: 'lore', name: 'Research', text: [
+    'An Academy, which any town with a Mages’ Tower can raise, lets your whole realm study: one thing at a time, on four shelves that everybody has and a fifth that is your people’s own. Tap the count of lore along the top to see the shelves and choose.',
+    'Lore pays for it. Every Academy makes ten a morning, and more lies with the artifacts in old graves, in lairs, and with whatever holds a way. When there is enough, the study is learnt at dusk and is yours for good.',
+    'Each study wants the one before it on its shelf, and a game is long enough for a little more than half of them all. A second Academy, in a second town, is twice the lore.'] },
   { icon: 'chalice', name: 'Treasure', text: [
     'An old grave holds an artifact, and its card says which before you fight for it: a trinket, a treasure or a relic. A hero carries four, and each does one thing while it is carried.',
     'Tap a hero’s face to see what it carries; heroes standing together can hand things to each other, and in your own town a hero can leave something for another to take up. A fifth thing stays in its grave until a hand is free. A beaten hero keeps what it carries.'] },

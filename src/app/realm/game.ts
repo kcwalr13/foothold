@@ -4,13 +4,13 @@ import { def, type Faction } from '../../kinds';
 import { signal } from '@preact/signals';
 import { buzz, sfx } from '../sound';
 import { STILL } from './sky';
-import { ARTIFACTS, REALM, SPELLS, heroCard } from '../../realm/data';
+import { ARTIFACTS, REALM, SPELLS, heroCard, peopleOf } from '../../realm/data';
 import type { Cmd } from '../../hex/types';
 import { dayCap, dayPlay, forecast, from, leaderOf, order, type Forecast } from '../../realm/day';
 import { fought } from '../../realm/fight';
 import { findPath, flood, type PathStep } from '../../realm/path';
 import { country } from '../../realm/gen';
-import { createRealm, heroAt, heroesAt, inOwnTown, sightOf, siteAt, worthOf } from '../../realm/state';
+import { createRealm, heroAt, heroesAt, goingOf, inOwnTown, minePay, sightOf, siteAt, worthOf } from '../../realm/state';
 import { ST, type DayEvent, type DayLog, type FightAsk, type FightReport, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack } from '../../realm/types';
 
 export interface Cam {
@@ -109,6 +109,10 @@ export class RealmGame {
   readonly town = signal(-1);
   /** The hero whose sheet is open (who it is, what it is known for, what it has learnt), or -1. */
   readonly sheet = signal(-1);
+  /** Whether what the realm studies is open. */
+  readonly library = signal(false);
+  /** The hero whose tree is open, or -1. */
+  readonly tree = signal(-1);
   /** The kind of creature whose card is open, or none. */
   readonly creature = signal(-1);
   readonly report = signal<DayLog | null>(null);
@@ -306,7 +310,7 @@ export class RealmGame {
   }
 
   name(h: Hero): string {
-    return heroCard(this.g.sides[h.owner]!.people, h.owner, h.who).name;
+    return heroCard(peopleOf(h.kind), h.owner, h.who).name;
   }
 
   give(o: Order): string {
@@ -477,7 +481,7 @@ export class RealmGame {
     for (const o of this.g.heroes) {
       if (o.owner === this.me || o.down || side.vis[o.y * w + o.x] === 0) continue;
       out ??= new Uint8Array(w * h);
-      const f = flood(this.g, -1, o.x, o.y, o.mp);
+      const f = flood(this.g, -1, o.x, o.y, o.mp, -1, false, goingOf(o));
       for (let i = 0; i < w * h; i++) if (f.cost[i]! >= 0) out[i] = 1;
     }
     return (this.reachMap = out);
@@ -500,7 +504,7 @@ export class RealmGame {
     let x = who.x, y = who.y;
     const leg = (tx: number, ty: number, real: boolean): boolean => {
       // From a stop that is a place, the road goes on as it will once the hero stands there.
-      const p = findPath(stops.length > 0 || !real ? from(g, real ? x : tx, real ? y : ty) : g, this.me, x, y, tx, ty);
+      const p = findPath(stops.length > 0 || !real ? from(g, real ? x : tx, real ? y : ty) : g, this.me, x, y, tx, ty, goingOf(who));
       if (!p) return false;
       steps.push(...p);
       stops.push({ x: tx, y: ty, at: steps.length - 1, fight: real ? forecast(g, who, tx, ty) : null });
@@ -577,6 +581,8 @@ export class RealmGame {
     this.town.value = -1;
     this.info.value = -1;
     this.sheet.value = -1;
+    this.tree.value = -1;
+    this.library.value = false;
     this.syncShown();
     this.syncPlaces();
     this.follow = true;
@@ -671,7 +677,7 @@ export class RealmGame {
       case 'flag':
         this.owners[e.site] = e.owner;
         if (mine(e.hero)) { sfx.play('coin', 0.6); buzz(14); }
-        { const s = this.g.sites[e.site]!; if (mine(e.hero)) this.spark(s.x, s.y, PAYS[s.kind] ?? 'Your flag flies'); else if (e.was === this.me) this.spark(s.x, s.y, 'Lost', '255,90,70'); }
+        { const s = this.g.sites[e.site]!; if (mine(e.hero)) this.spark(s.x, s.y, s.kind === ST.Gold ? `+${minePay(this.g, this.me)} gold a morning` : PAYS[s.kind] ?? 'Your flag flies'); else if (e.was === this.me) this.spark(s.x, s.y, 'Lost', '255,90,70'); }
         if (mine(e.hero)) this.say(`${this.name(this.g.heroes[e.hero]!)} raised your flag over ${this.g.sites[e.site]!.name}`);
         break;
       case 'chest':

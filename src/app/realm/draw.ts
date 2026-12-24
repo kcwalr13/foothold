@@ -560,7 +560,7 @@ export class RealmRenderer {
    */
   tick(): void {
     const m = this.m, at = `${m.cam.x},${m.cam.y},${m.cam.zoom},${m.rev.value},${m.sel.value}`, moving = at !== this.was || m.phase.value === 'day';
-    const behind = m.town.value >= 0 || m.sheet.value >= 0 || !!m.battle.value;
+    const behind = m.town.value >= 0 || m.sheet.value >= 0 || m.tree.value >= 0 || m.library.value || !!m.battle.value;
     this.was = at;
     if (!moving && !this.sheet.wanting && ++this.skipped < (m.battle.value && m.watch.value ? 60 : behind ? 10 : 2)) return;
     this.skipped = 0;

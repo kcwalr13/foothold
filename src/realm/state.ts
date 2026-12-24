@@ -1,6 +1,9 @@
 // A realm's state: making one, looking things up in it, and the small sums everything else leans on.
 import { plainOf, worth, type Faction, type Kind } from '../kinds';
-import { SK, SKILL_PICKS } from './skills';
+import { SK } from './skills';
+import { gains, type Cap, type Totals } from './trees';
+import { loreOf } from './lore';
+import { GOING } from './path';
 import { ARTIFACTS, DWELLINGS, GUARDS, HALL_PAY, HOLD_BUILT, HONES, PLAYABLE, REALM, SPELLS, TB, bettered, classOf, creatureCost, people, type Creature, type Purse } from './data';
 import { greywater, speck } from './map';
 import { ST, type Hero, type Realm, type RealmMap, type Side, type Site, type Stack, type Town } from './types';
@@ -25,26 +28,35 @@ export function inOwnTown(g: Realm, h: Hero): boolean {
   return !!s && s.kind === ST.Town && s.owner === h.owner;
 }
 
-/** How many times a hero has picked a skill itself. */
-export const learntOf = (h: Hero, i: number): number => h.skills[i] ?? 0;
+/** Everything a hero's ranks have given it (`trees.ts`). */
+export const gainsOf = (h: Hero): Totals => gains(classOf(h.kind, h.who).spec, h.ranks);
+/** How ground goes for a hero (`GOING` in path.ts). */
+export const goingOf = (h: Hero): number => { const L = loreOf(h.lore); return (hasCap(h, 'pathfinder') ? GOING.easy : 0) + (L.roads ? GOING.roads : 0) + (L.tracks ? GOING.tracks : 0); };
+/** Whether a hero has a capstone. */
+export const hasCap = (h: Hero, c: Cap): boolean => gainsOf(h).caps.includes(c);
+/** How much of a skill a hero has learnt itself: by its ranks, and by picks made before there were any. */
+export const learntOf = (h: Hero, i: number): number => (h.skills[i] ?? 0) + gainsOf(h).skills[i]!;
 /** How good a hero is at a skill: what it has learnt, and what the artifacts it carries are worth. Every rule reads this. */
 export function skillOf(h: Hero, i: number): number {
-  let n = h.skills[i] ?? 0;
+  let n = learntOf(h, i);
   for (const id of h.items) for (const [sk, picks] of ARTIFACTS[id]?.skills ?? []) if (sk === i) n += picks;
   return n;
 }
 /** A hero's eight skills as the battlefield is told them: learnt and carried together. */
 export const skillsOf = (h: Hero): number[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => skillOf(h, i));
-export const picked = (h: Hero): number => h.skills.reduce((s, v) => s + v, 0);
-/** Skill picks a hero has waiting: one for each level past the first, less those it has made. */
+/** Ranks a hero has taken (the one it began with left out), and picks from before there were ranks. */
+export const picked = (h: Hero): number => h.ranks.reduce((s, v) => s + v, 0) - 1 + h.skills.reduce((s, v) => s + v, 0);
+/** Ranks a hero has waiting: one for each level past the first, less those it has made. */
 export const picksWaiting = (h: Hero): number => Math.max(0, h.lvl - 1 - picked(h));
-/** The two skills a hero's next pick offers: the same pairs as ever, round and round. */
-export const offer = (h: Hero): readonly [number, number] => SKILL_PICKS[picked(h) % SKILL_PICKS.length]!;
+/** What a spell of the road costs a hero to cast: The Way Home nothing, for one that is gone by morning. */
+export const castCost = (h: Hero, id: number): number => (SPELLS[id]!.home && hasCap(h, 'home') ? 0 : Math.max(1, SPELLS[id]!.cost - loreOf(h.lore).thrift));
+/** How many spells a hero can know. */
+export const spellRoom = (h: Hero): number => REALM.spells + loreOf(h.lore).spells;
 
 /** A day's march: Logistics, what it carries, and a Tailwind if one was cast this morning. */
-export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind + classOf(h.kind, h.who).march)) / 100);
+export const mpOf = (h: Hero): number => Math.trunc((REALM.mp * (100 + REALM.logistics * skillOf(h, SK.logistics) + h.wind + classOf(h.kind, h.who).march + gainsOf(h).march + loreOf(h.lore).march)) / 100);
 /** The mana a hero can hold: more with every level. */
-export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1) + classOf(h.kind, h.who).mana + REALM.sorceryMana * skillOf(h, SK.sorcery);
+export const manaOf = (h: Hero): number => REALM.mana + REALM.manaLvl * (h.lvl - 1) + classOf(h.kind, h.who).mana + gainsOf(h).mana + loreOf(h.lore).mana + REALM.sorceryMana * skillOf(h, SK.sorcery);
 
 /**
  * Which spells a game teaches where, by its seed. The first circle is shuffled: Fireball and the first three of
@@ -122,7 +134,10 @@ export function makeoverIn(t: Town, kind: number): { to: Kind; cost: Purse } | u
 /** How many of a creature come to this town as a week begins: half again of its first three where a Muster Field stands. */
 export function growthIn(t: Town, slot: number): number {
   const n = people(t.people).creatures[slot]?.growth ?? 0;
-  return slot < 3 && (t.built[TB.muster] ?? 0) > 0 ? Math.trunc((n * (100 + REALM.musterGrowth)) / 100) : n;
+  // A Muster Field's half again, and what its ruler has learnt (granaries, hatcheries, one more Dragon).
+  let more = slot < 3 && (t.built[TB.muster] ?? 0) > 0 ? REALM.musterGrowth : 0, plus = 0;
+  for (const q of loreOf(t.lore).growth) if (q.slots.includes(slot) && (q.people === undefined || q.people === t.people)) [more, plus] = [more + q.more, plus + q.plus];
+  return Math.trunc((n * (100 + more)) / 100) + plus;
 }
 /** What a town's hall pays each morning: a fifth more where a Mint stands. */
 export function hallPay(t: Town): number {
@@ -164,11 +179,15 @@ export function watch(t: Town): Stack[] {
   return out;
 }
 
+/** What a gold mine pays a side each morning: half as much again once its shafts are deep. */
+export const minePay = (g: Realm, p: number): number => Math.trunc((REALM.goldMine * (100 + loreOf(g.sides[p]!.known).mines)) / 100);
+
 /** What a side takes in each morning. */
 export function income(g: Realm, p: number): Purse {
   let gold = 0, crystal = 0, timber = 0, iron = 0;
+  const L = loreOf(g.sides[p]!.known);
   for (const t of townsOf(g, p)) {
-    gold += hallPay(t);
+    gold += hallPay(t) + L.tax;
     if ((t.built[TB.store] ?? 0) > 0) {
       timber += REALM.storeTimber;
       iron += REALM.storeIron;
@@ -176,7 +195,7 @@ export function income(g: Realm, p: number): Purse {
   }
   for (const s of g.sites) {
     if (s.owner !== p || s.gone) continue;
-    if (s.kind === ST.Gold) gold += REALM.goldMine;
+    if (s.kind === ST.Gold) gold += minePay(g, p);
     else if (s.kind === ST.Crystal) crystal += REALM.crystalMine;
     else if (s.kind === ST.Sawmill) timber += REALM.sawmill;
     else if (s.kind === ST.IronMine) iron += REALM.ironMine;
@@ -191,6 +210,10 @@ export function income(g: Realm, p: number): Purse {
     gold += ARTIFACTS[id]?.gold ?? 0;
     crystal += ARTIFACTS[id]?.crystal ?? 0;
   }
+  // And a hero with a trail of gold behind it sends some home, wherever it is.
+  for (const h of g.heroes) if (h.owner === p && !h.down && hasCap(h, 'tithe')) gold += REALM.tithe;
+  if (townsOf(g, p).length > 0) iron += L.iron;
+  if (L.bank) gold += Math.min(REALM.bankMost, Math.trunc(g.sides[p]!.gold / REALM.bankShare));
   return { gold, timber, iron, crystal };
 }
 
@@ -221,7 +244,7 @@ export function reveal(g: Realm): void {
     for (const hero of g.heroes) if (hero.owner === side.id && hero.down === 0) mark(side, w, h, hero.x, hero.y, sightOf(hero));
     for (const s of g.sites) {
       if (s.owner !== side.id || s.gone) continue;
-      mark(side, w, h, s.x, s.y, s.kind === ST.Town ? REALM.townSight : s.kind === ST.Lookout ? REALM.lookoutSight : REALM.mineSight);
+      mark(side, w, h, s.x, s.y, s.kind === ST.Town ? REALM.townSight : s.kind === ST.Lookout ? REALM.lookoutSight + loreOf(side.known).lookout : REALM.mineSight);
     }
     // And it remembers the heroes of other sides it has in sight: where, when, and what they led.
     for (const o of g.heroes) {
@@ -236,33 +259,41 @@ export function reveal(g: Realm): void {
 function newHero(g: Realm, owner: number, f: Faction, who: number, x: number, y: number, army: readonly Stack[]): Hero {
   const h: Hero = {
     id: g.heroes.length, owner, who, kind: people(f).hero, x, y, mp: REALM.mp, mpMax: REALM.mp, army: copyArmy(army),
-    lvl: 1, xp: 0, skills: [], gx: -1, gy: -1, fog: false, hunt: -1, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
+    lvl: 1, xp: 0, ranks: [1, 0, 0, 0], skills: [], gx: -1, gy: -1, fog: false, hunt: -1, then: [], with: -1, stance: 0, down: 0, chests: [], items: [],
     mana: REALM.mana, spells: [], wind: 0, eye: 0,
   };
   // (A Stalker marches further from its first morning, and a Runesmith's mana runs deeper.)
   h.mpMax = h.mp = mpOf(h);
   h.mana = manaOf(h);
   g.heroes.push(h);
+  if (g.sides[owner]!.known.length > 0) {
+    relearn(g);
+    h.mpMax = h.mp = mpOf(h);
+    h.mana = manaOf(h);
+  }
   return h;
 }
 
-/** Which of a side's three heroes are not yet in its service, in order. */
-export const unhired = (g: Realm, owner: number): number[] => [0, 1, 2].filter((who) => !g.heroes.some((h) => h.owner === owner && h.who === who));
+/**
+ * Which of a people's three heroes are not yet in a side's service, in order: its own people's, or (M8, gate 3) those
+ * of a town another people built, whose Tavern calls its own.
+ */
+export const unhired = (g: Realm, owner: number, f: Faction = g.sides[owner]!.people): number[] => [0, 1, 2].filter((who) => !g.heroes.some((h) => h.owner === owner && h.who === who && h.kind === people(f).hero));
 
 /**
  * A side's next hero, standing in one of its towns: the one asked for if it is still to be had, or else the
  * next in line. The first of a side comes with a full retinue; the hired, with half of one.
  */
 export function addHero(g: Realm, owner: number, town: Town, want?: number): Hero {
-  const side = g.sides[owner]!, s = g.sites[town.site]!;
-  const free = unhired(g, owner), first = heroesOf(g, owner).length === 0;
+  const s = g.sites[town.site]!, f = town.people;
+  const free = unhired(g, owner, f), first = heroesOf(g, owner).length === 0;
   const who = want !== undefined && free.includes(want) ? want : free[0] ?? heroesOf(g, owner).length;
-  const army = people(side.people).retinue.map((st) => ({ kind: st.kind, n: first ? st.n : Math.max(1, Math.trunc(st.n / 2)) }));
-  return newHero(g, owner, side.people, who, s.x, s.y, army);
+  const army = people(f).retinue.map((st) => ({ kind: st.kind, n: first ? st.n : Math.max(1, Math.trunc(st.n / 2)) }));
+  return newHero(g, owner, f, who, s.x, s.y, army);
 }
 
 /** How far a hero sees on the road, in tiles: a Ranger further, and further still with a spyglass. */
-export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.kind, h.who).sight + h.eye + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
+export const sightOf = (h: Hero): number => REALM.heroSight + classOf(h.kind, h.who).sight + gainsOf(h).sight + loreOf(h.lore).sight + h.eye + h.items.reduce((s, id) => s + (ARTIFACTS[id]?.sight ?? 0), 0);
 
 /**
  * What lies in each barrow of a map in a game with this seed, by place. Each tier's artifacts are shuffled by
@@ -316,7 +347,7 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   const g: Realm = {
     seed, rng: (seed * 2654435761) >>> 0, day: 1, map, sites: [], towns: [], heroes: [], winner: -1,
     sides: peoples.map((f, id) => ({
-      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, timber: REALM.startTimber, iron: REALM.startIron, seen: new Uint8Array(n), vis: new Uint8Array(n), met: [], out: false,
+      id, people: f, gold: REALM.startGold, crystal: REALM.startCrystal, timber: REALM.startTimber, iron: REALM.startIron, lore: 0, study: -1, known: [], seen: new Uint8Array(n), vis: new Uint8Array(n), met: [], out: false,
       stats: { gold: 0, crystal: 0, fights: 0, won: 0, lost: 0, taken: 0 },
     })),
   };
@@ -352,6 +383,14 @@ export function createRealm(seed: number, map: RealmMap = greywater(), peoples: 
   return g;
 }
 
+/** Lore a side's Academies make every morning. */
+export const loreIncome = (g: Realm, p: number): number => townsOf(g, p).reduce((n, t) => n + ((t.built[TB.academy] ?? 0) > 0 ? REALM.academyLore : 0), 0);
+/** Tells a side's heroes and towns what their side has learnt: when it learns something, when it hires, when a town changes hands. */
+export function relearn(g: Realm): void {
+  for (const h of g.heroes) { const k = g.sides[h.owner]!.known; if (k.length > 0) h.lore = k; else delete h.lore; }
+  for (const t of g.towns) { const s = g.sites[t.site]!, k = s.owner >= 0 ? g.sides[s.owner]!.known : []; if (k.length > 0) t.lore = k; else delete t.lore; }
+}
+
 /** A realm copied whole, to be tried things on: everything but its map, which nothing changes. */
 export function cloneRealm(g: Realm): Realm {
   const copy = (v: unknown): unknown =>
@@ -383,6 +422,8 @@ export function hashRealm(g: Realm): number {
     mix(s.gold);
     mix(s.crystal + (s.out ? 65536 : 0));
     mix(s.timber * 4096 + s.iron);
+    // (Only for a side that has any: a realm where nobody studies hashes as it always did.)
+    if (s.lore > 0 || s.known.length > 0 || s.study >= 0) { mix(s.lore + 53); mix(s.study + 2); for (const id of s.known) mix(id + 97); }
     let seen = 0;
     for (let i = 0; i < s.seen.length; i++) seen += s.seen[i]!;
     mix(seen);
@@ -412,6 +453,7 @@ export function hashRealm(g: Realm): number {
     if (hero.hunt >= 0) mix(hero.hunt + 211);
     mix(hero.down * 4 + hero.stance);
     for (const v of hero.skills) mix(v ?? 0);
+    for (const v of hero.ranks) mix(v + 41);
     for (const c of hero.chests) mix(c + 7);
     for (const it of hero.items) mix(it + 61);
     mix(hero.mana * 4096 + hero.wind + hero.eye * 128);

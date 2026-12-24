@@ -1,11 +1,13 @@
 // The Realm's day. In the morning each side gives its orders, with no clock running; then the day plays out
 // for both sides at the same moment, and nobody can touch it. Everything here is whole numbers.
+import { worth } from '../kinds';
 import { SK } from './skills';
-import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, levelName, marketLot, needsOf, pay, people, short } from './data';
+import { loreOf, studyBlock, studyCost } from './lore';
+import { ARTIFACTS, DWELLINGS, REALM, SPELLS, TB, GUARDS, bandOf, buildingCost, classOf, creatureCost, dwellingHolds, growGuards, grownBy, isMine, levelName, marketLot, needsOf, pay, people, peopleOf, short, xpFor } from './data';
 import { fallenWorth, fought } from './fight';
 import { findPath, nearestTo, type PathStep } from './path';
 import {
-  addHero, arms, copyArmy, creatureIn, give, growthIn, makeoverIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, offer, picksWaiting, reveal, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, watch, worthOf,
+  addHero, arms, copyArmy, creatureIn, give, growthIn, makeoverIn, heroAt, heroesAt, heroesOf, honedBy, honedOf, income, inOwnTown, manaOf, mpOf, castCost, gainsOf, goingOf, hasCap, loreIncome, relearn, spellRoom, picksWaiting, reveal, siteAt, skillOf, skillsOf, take, townOf, townsOf, towerSpells, unhired, watch, worthOf,
 } from './state';
 import { RES, ST, type Purse, type DayEvent, type DayLog, type FightAsk, type FightPart, type FightReport, type FightSeat, type FightSetup, type Hero, type Order, type Outcome, type Realm, type Site, type Stack, type Town } from './types';
 
@@ -17,8 +19,8 @@ export const STOPS = 5;
 /** Experience, and the levels it brings. */
 export function learn(g: Realm, h: Hero, xp: number, log?: DayEvent[], tick = 0): void {
   h.xp += Math.max(0, Math.trunc((xp * (100 + 25 * skillOf(h, SK.learning))) / 100));
-  while (h.lvl < REALM.levelMax && h.xp >= REALM.levelXp * h.lvl) {
-    h.xp -= REALM.levelXp * h.lvl;
+  while (h.lvl < REALM.levelMax && h.xp >= xpFor(h.lvl)) {
+    h.xp -= xpFor(h.lvl);
     h.lvl++;
     log?.push({ t: 'level', tick, hero: h.id, lvl: h.lvl });
   }
@@ -64,7 +66,9 @@ export function hireBlock(g: Realm, t: Town): string {
   if (!side) return 'Not yours';
   if ((t.built[TB.tavern] ?? 0) < 1) return `Needs the ${people(t.people).buildings[TB.tavern]!.name}`;
   const have = heroesOf(g, s.owner).length;
-  if (have >= REALM.heroMax) return 'Three heroes at most';
+  if (have >= REALM.heroMax) return 'Five heroes at most';
+  // Three to a people: for more there are the towns of the other peoples, whose Taverns call their own.
+  if (unhired(g, s.owner, t.people).length === 0) return 'All three of its heroes are yours';
   if (side.gold < REALM.heroPrice[have]!) return `Needs ${REALM.heroPrice[have]} gold`;
   return '';
 }
@@ -134,11 +138,11 @@ export function order(g: Realm, o: Order): string {
       if (!onMap(o.x, o.y)) return 'Off the map';
       const here = o.x === h.x && o.y === h.y;
       let { x, y } = o;
-      if (!here && !findPath(g, o.p, h.x, h.y, x, y)) {
+      if (!here && !findPath(g, o.p, h.x, h.y, x, y, goingOf(h))) {
         // Somewhere seen and out of reach is refused. Ground nobody has seen may be a mountainside or the
         // middle of a lake: there the road is to the nearest ground to it that a hero can stand on.
         if (side.seen[y * w + x] === 1) return 'No way there that you know of';
-        const near = nearestTo(g, o.p, h.x, h.y, x, y);
+        const near = nearestTo(g, o.p, h.x, h.y, x, y, goingOf(h));
         if (near.x === h.x && near.y === h.y) return 'No way there that you know of';
         ({ x, y } = near);
       }
@@ -159,9 +163,9 @@ export function order(g: Realm, o: Order): string {
       const last = h.then[h.then.length - 1] ?? { x: h.gx, y: h.gy };
       if (last.x === o.x && last.y === o.y) return 'It stops there already';
       let { x, y } = o;
-      if (!findPath(from(g, last.x, last.y), o.p, last.x, last.y, x, y)) {
+      if (!findPath(from(g, last.x, last.y), o.p, last.x, last.y, x, y, goingOf(h))) {
         if (side.seen[y * w + x] === 1) return 'No way there that you know of';
-        const near = nearestTo(from(g, last.x, last.y), o.p, last.x, last.y, x, y);
+        const near = nearestTo(from(g, last.x, last.y), o.p, last.x, last.y, x, y, goingOf(h));
         if (near.x === last.x && near.y === last.y) return 'No way there that you know of';
         ({ x, y } = near);
       }
@@ -194,7 +198,7 @@ export function order(g: Realm, o: Order): string {
       if (!foe || foe.owner === o.p || foe.down) return 'No such hero to go after';
       // Only one that is in sight this morning: nobody sets out after a rumour.
       if (side.vis[foe.y * w + foe.x] !== 1) return 'It is not in sight';
-      if (!findPath(g, o.p, h.x, h.y, foe.x, foe.y)) return 'No way there that you know of';
+      if (!findPath(g, o.p, h.x, h.y, foe.x, foe.y, goingOf(h))) return 'No way there that you know of';
       h.with = -1;
       h.then = [];
       h.gx = foe.x;
@@ -296,13 +300,45 @@ export function order(g: Realm, o: Order): string {
       reveal(g);
       return '';
     }
+    case 'study': {
+      if (!whole(o.id)) return 'No such thing to learn';
+      if (loreIncome(g, o.p) === 0) return `Needs the ${people(side.people).buildings[TB.academy]!.name}`;
+      const why = studyBlock(side.people, side.known, o.id);
+      if (why) return why;
+      side.study = o.id;
+      return '';
+    }
+    case 'between': {
+      const h = heroOf(o.hero);
+      if (!h || h.down) return 'No such hero';
+      if (!loreOf(side.known).between) return 'Nobody here knows the way between';
+      if (!townsOf(g, o.p).some((t) => g.sites[t.site]!.x === h.x && g.sites[t.site]!.y === h.y)) return 'It must stand in a town of yours';
+      const to = townsOf(g, o.p).find((t) => t.site === o.to), at = to && g.sites[to.site]!;
+      if (!at) return 'That is no town of yours';
+      if (at.x === h.x && at.y === h.y) return 'It is there already';
+      if (h.mana < REALM.betweenMana) return `Needs ${REALM.betweenMana} mana`;
+      h.mana -= REALM.betweenMana;
+      // Whoever travels with it and stands with it goes too, as they do by The Way Home.
+      for (const q of g.heroes) if (q === h || (q.owner === o.p && !q.down && q.with === h.id && q.x === h.x && q.y === h.y)) {
+        q.x = at.x;
+        q.y = at.y;
+        q.gx = q.gy = -1;
+        q.fog = false;
+        q.hunt = -1;
+        q.then = [];
+      }
+      h.with = -1;
+      reveal(g);
+      return '';
+    }
     case 'skill': {
       const h = heroOf(o.hero);
-      if (!h || (o.pick !== 0 && o.pick !== 1)) return 'No such hero';
+      if (!h || ![0, 1, 2, 3].includes(o.pick)) return 'No such hero';
       if (picksWaiting(h) <= 0) return 'Nothing to pick';
-      const sk = offer(h)[o.pick]!;
-      while (h.skills.length < 8) h.skills.push(0);
-      h.skills[sk]!++;
+      // The next rank of that branch. What it is worth at once (deeper mana, a longer march) it has at once.
+      const mana = manaOf(h);
+      h.ranks[o.pick] = (h.ranks[o.pick] ?? 0) + 1;
+      h.mana += Math.max(0, manaOf(h) - mana);
       h.mpMax = mpOf(h);
       return '';
     }
@@ -312,10 +348,10 @@ export function order(g: Realm, o: Order): string {
       const tier = h.chests.shift();
       if (tier === undefined) return 'No chest to open';
       if (o.pick === 0) {
-        const gold = Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure))) / 100);
+        const gold = Math.trunc((REALM.chestGold[tier]! * (100 + 30 * skillOf(h, SK.treasure) + loreOf(h.lore).spoils)) / 100);
         side.gold += gold;
         side.stats.gold += gold;
-      } else learn(g, h, REALM.chestXp[tier]!);
+      } else learn(g, h, Math.trunc((REALM.chestXp[tier]! * (100 + loreOf(h.lore).spoils)) / 100));
       return '';
     }
     case 'hand': {
@@ -361,7 +397,7 @@ export function order(g: Realm, o: Order): string {
       if (!sp) return 'No such spell';
       if (h.spells.includes(o.spell)) return 'It knows that already';
       if (!teachesAt(g, h).includes(o.spell)) return 'Nobody teaches that here';
-      if (h.spells.length >= REALM.spells) return 'It has no room for another spell';
+      if (h.spells.length >= spellRoom(h)) return 'It has no room for another spell';
       h.spells.push(o.spell);
       return '';
     }
@@ -370,7 +406,7 @@ export function order(g: Realm, o: Order): string {
       if (!t || !whole(o.n) || o.n <= 0) return 'No such town';
       if ((t.built[TB.market] ?? 0) < 1) return `Needs the ${people(t.people).buildings[TB.market]!.name}`;
       if (!RES.includes(o.give) || !RES.includes(o.take) || o.give === o.take) return 'No such trade';
-      const [gives, takes] = marketLot(o.give, o.take);
+      const [gives, takes] = marketLot(o.give, o.take, loreOf(side.known).trade);
       if (side[o.give] < gives * o.n) return `Not enough ${o.give}`;
       side[o.give] -= gives * o.n;
       side[o.take] += takes * o.n;
@@ -403,7 +439,8 @@ export function order(g: Realm, o: Order): string {
       if (!h || h.down) return 'No such hero';
       const sp = h.spells.includes(o.spell) ? SPELLS[o.spell] : undefined;
       if (!sp || sp.kind !== 'road') return 'It knows no such spell of the road';
-      if (h.mana < sp.cost) return `Needs ${sp.cost} mana`;
+      const costs = castCost(h, o.spell);
+      if (h.mana < costs) return `Needs ${costs} mana`;
       if (sp.march) {
         if (h.wind > 0) return 'It has the wind at its back already';
         h.wind = sp.march;
@@ -430,7 +467,7 @@ export function order(g: Realm, o: Order): string {
         }
         h.with = -1;
       }
-      h.mana -= sp.cost;
+      h.mana -= costs;
       reveal(g);
       return '';
     }
@@ -449,7 +486,7 @@ const merged = (parts: readonly FightPart[]): Stack[] => {
  * A hero and its army as one company of a fight. What it carries counts on the battlefield as what it has
  * learnt does, and it brings its mana and the battle spells it knows.
  */
-const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), who: h.who, mana: h.mana, spells: h.spells.filter((i) => SPELLS[i]?.kind === 'battle') }, army: copyArmy(h.army) });
+const partOf = (h: Hero): FightPart => ({ hero: h.id, lead: { kind: h.kind, lvl: h.lvl, skills: skillsOf(h), ranks: [...h.ranks], who: h.who, mana: h.mana, spells: h.spells.filter((i) => SPELLS[i]?.kind === 'battle') }, army: copyArmy(h.army) });
 
 /**
  * Heroes that stand together, as one side of a fight: each leads its own. The first of them says whether they
@@ -463,7 +500,7 @@ function seatOfHeroes(g: Realm, heroes: readonly Hero[], forge?: readonly Forge[
   return {
     owner: first.owner, hero: first.id, people: g.sides[first.owner]!.people, army: merged(parts), parts,
     arms: f.arms, walls: 0, stance: first.stance, lead: parts[0]!.lead,
-    ...(f.honed.length > 0 ? { honed: f.honed } : {}), ...(mend > 0 ? { mend } : {}),
+    ...(f.honed.length > 0 ? { honed: f.honed } : {}), ...(mend > 0 ? { mend } : {}), ...(g.sides[first.owner]!.known.length > 0 ? { lore: [...g.sides[first.owner]!.known] } : {}),
   };
 }
 
@@ -490,10 +527,12 @@ function seatOfTown(g: Realm, s: Site): FightSeat | null {
   if (t.garrison.length > 0) parts.push({ hero: -1, army: copyArmy(t.garrison) });
   if (parts.length === 0) return null;
   return {
-    owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, walls: t.built[TB.walls] ?? 0, stance: -1,
+    owner: s.owner, hero: inside[0]?.id ?? -1, people: t.people, army: merged(parts), parts, arms: t.built[TB.smithy] ?? 0, stance: -1,
+    // (A hero with the last rank of its Guard, or its Hold, is worth a level of walls.)
+    walls: Math.min(3, (t.built[TB.walls] ?? 0) + (inside.some((h) => hasCap(h, 'keep')) ? 1 : 0)),
     lead: inside[0] ? parts[0]!.lead : undefined,
     // A town's defenders fight by what the town itself has: its own Smithy, its own order or guild, its own Chapel.
-    ...(honedBy(t).length > 0 ? { honed: honedBy(t) } : {}), ...(s.owner >= 0 && (t.built[TB.chapel] ?? 0) > 0 ? { mend: REALM.chapelMend } : {}),
+    ...(honedBy(t).length > 0 ? { honed: honedBy(t) } : {}), ...(s.owner >= 0 && (t.built[TB.chapel] ?? 0) > 0 ? { mend: REALM.chapelMend } : {}), ...(t.lore ? { lore: [...t.lore] } : {}),
   };
 }
 
@@ -514,8 +553,10 @@ function staged(g: Realm, mine: FightSeat, other: FightSeat, x: number, y: numbe
 function fall(g: Realm, h: Hero, log: DayEvent[], tick: number, keep: Stack[] | null): void {
   // Whoever saw it fall knows its host is no more (`Side.met`).
   for (const side of g.sides) if (side.id !== h.owner && side.vis[h.y * g.map.w + h.x] === 1) side.met = side.met.filter((m) => m.hero !== h.id);
-  h.army = keep ?? [];
-  h.down = g.day + (keep ? 1 : REALM.heroBack);
+  // (With safe conduct, a beaten hero is home the next morning, and a fifth of its army with it.)
+  const safe = loreOf(h.lore).home;
+  h.army = keep ?? (safe ? h.army.map((s) => ({ kind: s.kind, n: Math.trunc(s.n / 5) })).filter((s) => s.n > 0) : []);
+  h.down = g.day + (keep || safe ? 1 : REALM.heroBack);
   h.gx = h.gy = -1;
   h.fog = false;
   h.then = [];
@@ -566,7 +607,12 @@ function settle(g: Realm, { setup, x, y, site, tick }: FightAsk, out: Outcome, l
       if (out.winner === k) {
         // First aid (learnt or carried), a Healer's own gift, and a Chapel near by: some of this hero's fallen
         // get up again.
-        raise(pt, left, 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend + (seat.mend ?? 0));
+        raise(pt, left, 12 * (pt.lead?.skills[SK.firstAid] ?? 0) + classOf(h.kind, h.who).mend + gainsOf(h).mend + loreOf(h.lore).mend + (seat.mend ?? 0));
+        // A friend of beasts: some of the wild things it beat go with it, the great ones never.
+        if (foe.owner < 0 && foe.walls === 0 && hasCap(h, 'charm') && !report.joined) {
+          report.joined = foe.army.filter((st) => worth(st.kind) < REALM.guardGreat).map((st) => ({ kind: st.kind, n: Math.trunc(st.n / REALM.charmed) })).filter((st) => st.n > 0);
+          for (const st of report.joined) give(left, st.kind, st.n);
+        }
         learn(g, h, xp, log, tick);
         h.army = copyArmy(left);
         return;
@@ -696,7 +742,7 @@ export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, Da
       if (!l) h.with = -1;
       else {
         if (l.x !== h.x || l.y !== h.y) {
-          const p = findPath(from(g, l.x, l.y), h.owner, h.x, h.y, l.x, l.y);
+          const p = findPath(from(g, l.x, l.y), h.owner, h.x, h.y, l.x, l.y, goingOf(h));
           if (p && p.length > 0) paths.set(h.id, p);
         }
         return;
@@ -722,13 +768,13 @@ export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, Da
       } else quarry = undefined;
     }
     for (let guard = 0; guard < STOPS + 2 && h.gx >= 0; guard++) {
-      let p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
+      let p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy, goingOf(h));
       if (!p) {
-        const near = nearestTo(g, h.owner, h.x, h.y, h.gx, h.gy);
+        const near = nearestTo(g, h.owner, h.x, h.y, h.gx, h.gy, goingOf(h));
         h.gx = near.x;
         h.gy = near.y;
         h.fog = false;
-        p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy);
+        p = findPath(g, h.owner, h.x, h.y, h.gx, h.gy, goingOf(h));
       }
       // Sent into the fog, and a fight turns out to wait where it was sent: it draws up beside the place, and
       // the fight is left for its ruler to order or not.
@@ -887,6 +933,7 @@ export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, Da
           t.garrison = [];
         }
         site.owner = h.owner;
+        relearn(g);
         g.sides[h.owner]!.stats.taken++;
         log.push({ t: 'town', tick, site: site.id, owner: h.owner, was });
         march(s, party);
@@ -911,21 +958,23 @@ export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, Da
         log.push({ t: 'chest', tick, hero: h.id, site: site.id });
       } else if (site.kind === ST.Den) {
         site.gone = true;
-        const up = 100 + 30 * skillOf(h, SK.treasure);
+        const up = 100 + 30 * skillOf(h, SK.treasure) + loreOf(h.lore).spoils;
         const gold = Math.trunc((REALM.denGold[site.tier]! * up) / 100), crystal = REALM.denCrystal[site.tier]!;
         const side = g.sides[h.owner]!;
         side.gold += gold;
         side.crystal += crystal;
         side.stats.gold += gold;
         side.stats.crystal += crystal;
-        log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal });
+        const lore = REALM.denLore[site.tier]!;
+        side.lore += lore;
+        log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal, lore });
       } else if (site.kind === ST.Camp || site.kind === ST.Lair) {
         // A band broken at the crossroads, or a lair cleared out: it pays, and the crossroads is a crossroads
         // again. A lair whose band was broken sends another in its time; a lair that is gone sends none (a band
         // of its own already out sits where it is until somebody breaks it).
         site.gone = true;
         const lair = site.kind === ST.Lair;
-        const up = 100 + 30 * skillOf(h, SK.treasure);
+        const up = 100 + 30 * skillOf(h, SK.treasure) + loreOf(h.lore).spoils;
         const gold = Math.trunc(((lair ? REALM.lairGold : REALM.campGold)[site.tier]! * up) / 100), crystal = lair ? REALM.lairCrystal[site.tier]! : 0;
         const side = g.sides[h.owner]!;
         side.gold += gold;
@@ -936,21 +985,26 @@ export function* dayPlay(g: Realm, log: DayEvent[] = []): Generator<FightAsk, Da
           const from = lairOf(g, site);
           if (from) from.at = g.day + REALM.bandEvery;
         }
-        log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal });
+        const lore = lair ? REALM.lairLore[site.tier]! : 0;
+        side.lore += lore;
+        log.push({ t: 'clear', tick, hero: h.id, site: site.id, gold, crystal, ...(lore > 0 ? { lore } : {}) });
       } else if (site.kind === ST.Barrow) {
         // What lies here goes to whoever of the party has room for it, the first of them first. What nobody
         // can carry lies here still, and the barrow stands open for whoever comes with a free hand.
         for (const q of party) while (q.down === 0 && site.items.length > 0 && q.items.length < REALM.carry) {
           const item = site.items.shift()!;
           q.items.push(item);
-          log.push({ t: 'found', tick, hero: q.id, site: site.id, item, last: site.items.length === 0 });
+          // Beside it lies what somebody once knew: a grave is worth more to scholars the deeper it lies.
+          const lore = REALM.graveLore[site.tier]!;
+          g.sides[q.owner]!.lore += lore;
+          log.push({ t: 'found', tick, hero: q.id, site: site.id, item, last: site.items.length === 0, lore });
         }
         if (site.items.length === 0) site.gone = true;
         else log.push({ t: 'full', tick, hero: h.id, site: site.id });
       } else if (site.kind === ST.Shrine) {
         // Everyone of the party who does not know the shrine's spell learns it, if there is room in its head.
         for (const q of party) if (q.down === 0 && site.spell >= 0 && !q.spells.includes(site.spell)) {
-          const room = q.spells.length < REALM.spells;
+          const room = q.spells.length < spellRoom(q);
           if (room) q.spells.push(site.spell);
           log.push({ t: 'shrine', tick, hero: q.id, site: site.id, spell: site.spell, learnt: room });
         }
@@ -1047,6 +1101,15 @@ function bands(g: Realm, log: DayEvent[], tick: number): void {
   }
 }
 
+/** Draws the map of the region a hero stands in for its side; where a map has no regions, the country within twenty tiles of it. */
+function chart(g: Realm, side: Realm['sides'][number], h: Hero): void {
+  const { w, h: H, region, regions } = g.map, r = regions.length > 0 ? region[h.y * w + h.x] : -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (r === -1 ? (x - h.x) ** 2 + (y - h.y) ** 2 <= 400 : region[i] === r) side.seen[i] = 1;
+  }
+}
+
 /** The end of a day: what came in, a new week if it is one, heroes home from their beds, and whether anyone has lost. */
 function dusk(g: Realm, log: DayEvent[]): void {
   const tick = REALM.dayTicks;
@@ -1060,6 +1123,18 @@ function dusk(g: Realm, log: DayEvent[]): void {
     side.stats.gold += inc.gold;
     side.stats.crystal += inc.crystal;
     log.push({ t: 'income', tick, p: side.id, gold: inc.gold, crystal: inc.crystal, timber: inc.timber, iron: inc.iron });
+    // The scholars: lore from every Academy, and when there is enough of it for what the realm is studying, it is learnt.
+    const made = loreIncome(g, side.id);
+    side.lore += made;
+    if (side.study >= 0 && made > 0 && side.lore >= studyCost(side.study)) {
+      side.lore -= studyCost(side.study);
+      side.known.push(side.study);
+      log.push({ t: 'study', tick, p: side.id, id: side.study });
+      side.study = -1;
+      relearn(g);
+    }
+    // Mapmakers: the country round every hero is drawn by nightfall, to the edge of the region it stands in.
+    if (loreOf(side.known).maps) for (const h of g.heroes) if (h.owner === side.id && !h.down) chart(g, side, h);
   }
   g.day++;
   if ((g.day - 1) % REALM.week === 0) {
@@ -1086,8 +1161,11 @@ function dusk(g: Realm, log: DayEvent[]): void {
     }
     // Leadership: volunteers find their way to a hero's banner each week.
     for (const h of g.heroes) {
-      const n = 2 * skillOf(h, SK.leadership);
-      if (n > 0 && h.down === 0) give(h.army, people(g.sides[h.owner]!.people).creatures[0]!.kind, n);
+      const n = 2 * skillOf(h, SK.leadership) + loreOf(h.lore).volunteers;
+      if (n > 0 && h.down === 0) give(h.army, people(peopleOf(h.kind)).creatures[0]!.kind, n);
+      // And a household guard: half a week's growth of its people's third creature, wherever it is.
+      const third = people(peopleOf(h.kind)).creatures[2]!;
+      if (h.down === 0 && hasCap(h, 'household')) give(h.army, third.kind, Math.ceil(third.growth / 2));
     }
     log.push({ t: 'week', tick, week: (g.day - 1) / REALM.week + 1 });
   }
@@ -1116,7 +1194,7 @@ function dusk(g: Realm, log: DayEvent[]): void {
     h.eye = 0;
     const at = siteAt(g, h.x, h.y);
     const tower = h.down === 0 && at && at.kind === ST.Town && at.owner === h.owner && (townOf(g, at.id)!.built[TB.tower] ?? 0) > 0;
-    h.mana = tower ? manaOf(h) : Math.min(manaOf(h), h.mana + REALM.manaNight);
+    h.mana = tower || hasCap(h, 'whole') ? manaOf(h) : Math.min(manaOf(h), h.mana + REALM.manaNight + loreOf(h.lore).night);
     h.mpMax = mpOf(h);
     h.mp = h.mpMax;
   }

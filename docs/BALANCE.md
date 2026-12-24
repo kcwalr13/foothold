@@ -1,3 +1,63 @@
+# Balance report: hero trees, research, and a rival that presses on (Dec 24)
+
+M8's gate 3: a tree for each of the nine hero classes, up to five heroes, an Academy with twenty-nine things to learn;
+and what watching the rival with them turned up.
+
+## How fast a hero grows
+
+A Normal ruler in a large country, six games. At 500 experience a level throughout (the rule until now) its hero had
+every rank of its tree by day 60, and a tree is a choice only while there is not enough for all of it.
+
+| | day 30 | day 60 | day 90 | day 120 |
+|---|---|---|---|---|
+| Level, 500 a level throughout | 6 to 9 | 17 to 25 | 24 to 38 | 33 to 40 |
+| **Level, as it is now** | 6 to 9 | **12 to 16** | **15 to 18** | **19** |
+
+The first eight levels cost what they did; after that each is dearer than the last by more. Twenty ranks are the whole of
+a tree, so a long game buys two branches and most of a third.
+
+## How fast a realm learns
+
+Its Academy stands on day 29 to 37. At eight lore an Academy a morning it knew 14 of 29 studies on day 120; at ten, 15,
+with 7 or 8 by day 60 and 11 by day 90. A third of the lore is found: in graves, in lairs, at the ways.
+
+## Between peoples
+
+Normal rivals, Greywater Vale, 144 games a pair, each at each end.
+
+| | better creatures | with trees and research |
+|---|---|---|
+| Castle against Saurians | 71 | **63** |
+| Castle against Dwarves | 77 | **76** |
+| Dwarves against Saurians | 80 | **85** |
+
+The Castle fell eight games against the Saurians: within what 144 games can show by chance (six either way), and left
+alone. Games on Greywater end on day 30, before research counts for anything; what is seen here is the trees.
+
+## Normal against Easy
+
+| | before | trees and research, both rulers | Easy without scholars or a plan | and a rival that presses on |
+|---|---|---|---|---|
+| Greywater Vale, 144 games | 122 | 115 | 120 | **120** |
+| A large country, 72: won, lost, unfinished | 47, 0, 25 | 35, 0, 37 | 37, 0, 35 | **55, 0, 17** |
+| A huge country, 24 | 9, 0, 15 | 13, 0, 11 | | **21, 0, 3** |
+
+- With both rulers learning, Easy's towns were better held (a Knight at home with the last rank of its Guard) than Normal
+  could take. Easy builds no Academy now, and its heroes take a rank of each branch in turn.
+- **Then a leader was followed from day to day, and it was going home.** On day 127 of one game it led 43,000, had just
+  beaten the other ruler's hero twenty tiles from its last town, which 4,000 held, and turned round and marched fifty-five
+  tiles home for the 24,000 that had gathered there. What waits at home was worth twice its strength to it, whatever it led
+  already. Leading half as much again as the strongest host it remembers, or with that host just beaten, it now has enough.
+- It leaves enough in a town it has taken to hold it. That alone changed nothing (34 won of 72): it went back for them.
+
+## Known
+
+- A fight worth stopping the day for comes once a week through week seven and once a fortnight after (eight large
+  countries, two Normal rulers): by then the wild is seldom a match for a hero with its tree and its realm's learning. The
+  two rulers first meet in week eight (it was week twelve before the rival pressed on), and fight every other week from the
+  twelfth. Several rulers, the month's horde and quests are the answer, and come next.
+- Nobody has yet measured which ranks and studies are worth more than the rest: the rival takes them by one plan.
+
 # Balance report: the eighteen better creatures (Dec 24)
 
 A second level for each of the six dwellings of each people, and out of it a better form of its creature: a third

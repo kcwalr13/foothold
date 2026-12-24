@@ -1,4 +1,4 @@
-// What a hero knows besides spells: the skills it picks as it rises, and what each class is known for.
+// What a hero knows besides spells: the eight skills (its tree, `trees.ts`, is how it comes by them), and what each class is known for.
 import { K, type Kind } from '../kinds';
 
 export const SKILLS = [
@@ -12,12 +12,6 @@ export const SKILLS = [
   { key: 'sorcery', name: 'Sorcery' },
 ] as const;
 export const SK = { offence: 0, defence: 1, logistics: 2, leadership: 3, firstAid: 4, learning: 5, treasure: 6, sorcery: 7 } as const;
-/** The two skills each pick offers, in order: Offence or Defence three times over, Logistics or Leadership twice. */
-export const SKILL_PICKS: readonly (readonly [number, number])[] = [
-  [SK.offence, SK.defence], [SK.logistics, SK.leadership], [SK.firstAid, SK.learning], [SK.offence, SK.defence],
-  [SK.treasure, SK.sorcery], [SK.logistics, SK.leadership], [SK.offence, SK.defence],
-];
-
 /** What a class is known for on the battlefield: kinds that hit harder under it (percent), and kinds whose shots carry further (hexes). */
 export interface Spec { kinds: readonly Kind[]; dmg: number; reach: number }
 export const SPECS: readonly Spec[] = [

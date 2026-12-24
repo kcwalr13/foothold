@@ -2,12 +2,12 @@
 // heroes where to go. It gives its orders through `order`, as the player does, so it can't do anything the
 // player couldn't; and it reads the realm only through what its side has seen (`known`, `inSight`).
 import { worth, type Faction } from '../kinds';
-import { SK } from '../realm/skills';
 import { DWELLINGS, REALM, SPELLS, TB, affords, buildingCost, creatureCost, isMine, marketLot, pay, people, type Purse, type Res } from '../realm/data';
 import { buildBlock, forecast, hireBlock, hiresAt, order as carry, teachesAt } from '../realm/day';
 import { speck } from '../realm/map';
 import { flood } from '../realm/path';
-import { cloneRealm, creatureIn, heroAt, heroesAt, heroesOf, inOwnTown, makeoverIn, mpOf, offer, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
+import { studyBlock, studyId } from '../realm/lore';
+import { cloneRealm, creatureIn, heroAt, goingOf, heroesAt, heroesOf, inOwnTown, loreIncome, makeoverIn, mpOf, picked, picksWaiting, sightOf, siteAt, townsOf, worthOf } from '../realm/state';
 import { ST, type Hero, type Order, type Realm, type Site, type Town } from '../realm/types';
 
 /**
@@ -28,14 +28,30 @@ const TREE: readonly (readonly [number, number])[] = [[TB.store, 1], [TB.muster,
  */
 const BUILD: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.pikeyard, 1], [TB.stable, 1], [TB.walls, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.academy, 1], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.workshop, 1], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
-/** The skill it would like at each pick; when that is not offered, the first of the two. */
-const TAKE: readonly number[] = [SK.offence, SK.logistics, SK.firstAid, SK.defence, SK.treasure, SK.logistics, SK.offence];
+/**
+ * The branch it takes its next rank from, by how many it has taken (`trees.ts`: 0 to 2 its class's own, 3 the road):
+ * a longer march early, then what it is known for to the end, then its second branch, and round and round after.
+ */
+const TAKE: readonly number[] = [0, 3, 0, 1, 0, 1, 0, 1, 1, 1, 3, 2, 2, 2, 2, 2, 3, 3, 3];
 
-/** What an Easy opponent builds: walls and a pike yard before it thinks of its income. */
+/**
+ * What it studies, in order, as [shelf, place] (`lore.ts`; 4 is its people's own): an army that is hurt less and gold
+ * for it first, then its own people's, and the magic it uses least last. It takes the first it does not know and could.
+ */
+const STUDIES: readonly (readonly [number, number])[] = [
+  [0, 0], [1, 0], [0, 1], [4, 0], [1, 1], [4, 1], [0, 2], [0, 3], [4, 2], [1, 2], [1, 3], [1, 4], [4, 3], [0, 4], [0, 5], [4, 4], [1, 5],
+  [3, 0], [3, 1], [3, 2], [3, 3], [2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [3, 4], [3, 5], [2, 5],
+];
+
+/**
+ * What an Easy opponent builds: walls and a pike yard before it thinks of its income, and never an Academy (nor do its
+ * heroes learn to any plan: a rank of each branch in turn). With both, a Normal ruler could not get into its towns: 35
+ * large-country games of 72 won and 37 unfinished, where it had won 47.
+ */
 const BUILD_EASY: readonly (readonly [number, number])[] = [
   [TB.walls, 1], [TB.range, 1], [TB.pikeyard, 1], [TB.tavern, 1], [TB.smithy, 1], [TB.hall, 2], [TB.stable, 1], [TB.workshop, 1],
   [TB.walls, 2], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.tower, 1], [TB.market, 1], [TB.hall, 3], [TB.lair, 1], [TB.smithy, 3], [TB.tower, 2],
@@ -52,7 +68,7 @@ const BUILD_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_SAURIAN: readonly (readonly [number, number])[] = [
   [TB.pikeyard, 1], [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.workshop, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.academy, 1], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
@@ -69,7 +85,7 @@ const BUILD_SAURIAN_EASY: readonly (readonly [number, number])[] = [
  */
 const BUILD_DWARF: readonly (readonly [number, number])[] = [
   [TB.range, 1], [TB.tavern, 1], [TB.hall, 2], [TB.smithy, 1], [TB.stable, 1], [TB.walls, 1], [TB.pikeyard, 1], [TB.workshop, 1], [TB.tower, 1],
-  [TB.market, 1], [TB.hall, 3], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
+  [TB.market, 1], [TB.hall, 3], [TB.academy, 1], [TB.smithy, 2], [TB.range, 2], [TB.stable, 2], [TB.barracks, 2], [TB.lair, 1], [TB.walls, 2], [TB.smithy, 3], [TB.tower, 2],
   ...TREE,
 ];
 
@@ -140,15 +156,18 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
   const known = (s: Site) => side.seen[s.y * w + s.x] === 1;
   const inSight = (x: number, y: number) => side.vis[y * w + x] === 1;
 
+  // What its scholars are at.
+  if (side.study < 0 && loreIncome(g, p) > 0) {
+    const next = STUDIES.map(([shelf, i]) => studyId(side.people, shelf, i)).find((id) => studyBlock(side.people, side.known, id) === '');
+    if (next !== undefined) order(g, { t: 'study', p, id: next });
+  }
   // What its heroes have waiting.
   for (const h of heroesOf(g, p)) {
     // A Normal ruler's heroes fall back from a fight that is going badly, and keep what they can of an army.
     if (L.guards && !h.down && h.stance !== 1) order(g, { t: 'stance', p, hero: h.id, s: 1 });
     for (let i = 0; i < 4 && h.chests.length > 0; i++) order(g, { t: 'chest', p, hero: h.id, pick: g.day <= 10 ? 0 : 1 });
-    for (let i = 0; i < 12 && picksWaiting(h) > 0; i++) {
-      const [a, b] = offer(h), want = TAKE[(h.skills.reduce((s, v) => s + v, 0)) % TAKE.length]!;
-      order(g, { t: 'skill', p, hero: h.id, pick: b === want && a !== want ? 1 : 0 });
-    }
+    // A Normal ruler's have a plan (`TAKE`); an Easy one's take a rank of each branch in turn.
+    for (let i = 0; i < 12 && picksWaiting(h) > 0; i++) order(g, { t: 'skill', p, hero: h.id, pick: (L.guards ? TAKE[picked(h)] : undefined) ?? picked(h) % 4 });
     // Magic: it learns whatever is taught where it stands, the spells of battle first (the first of them is
     // the one it has ready).
     const offered = teachesAt(g, h).filter((i) => !h.spells.includes(i)).sort((a, b) => (SPELLS[a]!.kind === 'battle' ? 0 : 1) - (SPELLS[b]!.kind === 'battle' ? 0 : 1) || a - b);
@@ -186,12 +205,21 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
     // The leader, in town, takes the garrison with it: all of it in the first week, and after that all but a
     // home guard, so that a town is never an open door.
     if (town && i === 0) {
-      let keep = g.day < 8 ? 0 : homeGuard(h);
+      // In a town it has taken it leaves enough to keep it, if it can spare so many; at home, a home guard.
+      const hold = L.guards && town !== townsOf(g, p)[0] ? toHold(g, p, town, h) : 0;
+      let keep = Math.max(g.day < 8 ? 0 : homeGuard(h), hold);
       for (const st of [...town.garrison]) {
         const each = worthOf([{ kind: st.kind, n: 1 }]);
         const stay = Math.min(st.n, Math.ceil(Math.max(0, keep) / each));
         keep -= stay * each;
         if (st.n - stay > 0) order(g, { t: 'shift', p, town: town.site, kind: st.kind, n: st.n - stay, to: 1 });
+      }
+      // (The commonest of its soldiers first: they are the ones a wall makes the most of.)
+      if (hold > 0) for (const st of [...h.army].sort((a, b) => worthOf([{ kind: a.kind, n: 1 }]) - worthOf([{ kind: b.kind, n: 1 }]))) {
+        if (keep <= 0) break;
+        const each = worthOf([{ kind: st.kind, n: 1 }]), n = Math.min(st.n, Math.ceil(keep / each));
+        keep -= n * each;
+        order(g, { t: 'shift', p, town: town.site, kind: st.kind, n, to: 0, hero: h.id });
       }
     }
     // Standing on a dwelling, it hires all it can pay for (its towns have had their gold first).
@@ -214,6 +242,21 @@ export function realmBot(g: Realm, p: number, level = 1, whim = 0): void {
 
 /** How many days after a host it remembers could have been at its town it goes on expecting it. */
 const REMEMBERS = 4;
+
+/**
+ * What would hold a town it has taken against the strongest host it remembers, behind the walls the town has; or 0, if
+ * leaving that many would leave its leader no match for the same host. (Until Dec 24 it left a home guard anywhere, and
+ * the other ruler's one hero went round behind it: of five large-country games watched, three ended with two towns
+ * changing hands every five days while 90,000 stood in its home.)
+ */
+/** The strongest host of another ruler that a side remembers. */
+const strongest = (g: Realm, p: number): number => g.sides[p]!.met.reduce((m, q) => (g.heroes[q.hero]!.owner !== p ? Math.max(m, q.worth) : m), 0);
+function toHold(g: Realm, p: number, t: Town, h: Hero): number {
+  const host = strongest(g, p);
+  // (Half as much again and a little over: whoever storms it has a hero, and nobody leads a garrison.)
+  const need = Math.trunc((host * 165) / [100, 130, 150, 180][t.built[TB.walls] ?? 0]!), all = worthOf(h.army) + worthOf(t.garrison);
+  return need > 0 && all - need >= Math.trunc((host * 6) / 5) ? need : 0;
+}
 
 /** What it leaves at home when its leader marches: worth a sixth of the leader's army, and something besides. */
 const homeGuard = (h: Hero): number => 250 + Math.trunc(worthOf(h.army) / 6);
@@ -297,7 +340,8 @@ function wantsMarket(g: Realm, p: number, t: Town, b: number): boolean {
 function waiting(g: Realm, p: number, t: Town, h: Hero): number {
   const P = people(t.people), side = g.sides[p]!;
   const purse: Purse = { gold: side.gold, timber: side.timber, iron: side.iron, crystal: side.crystal };
-  let worth = Math.max(0, worthOf(t.garrison) - (g.day < 8 ? 0 : homeGuard(h)));
+  // (What was left to hold a town it has taken is not waiting for anybody.)
+  let worth = Math.max(0, worthOf(t.garrison) - Math.max(g.day < 8 ? 0 : homeGuard(h), t === townsOf(g, p)[0] ? 0 : toHold(g, p, t, h)));
   for (let slot = P.creatures.length - 1; slot >= 0; slot--) {
     // Only what it could pay for, in crystal and iron as in gold: a Dragon it has no crystal for is not waiting
     // for it. (It walked home for one, every other day, for the rest of a game.)
@@ -314,7 +358,7 @@ function choose(
 ): { x: number; y: number; then?: { x: number; y: number }[] } | null {
   const p = h.owner, { w, h: mh } = g.map, side = g.sides[p]!;
   // It reckons only with roads it knows for certain; the fog is for looking into, not for counting on.
-  const f = flood(g, p, h.x, h.y, 1 << 30, -1, true);
+  const f = flood(g, p, h.x, h.y, 1 << 30, -1, true, goingOf(h));
   const mp = mpOf(h);
   const days = (x: number, y: number): number => {
     const c = f.cost[y * w + x]!;
@@ -441,7 +485,11 @@ function choose(
           // Home, when enough waits there to be worth the walk.
           const t = g.towns.find((q) => q.site === s.id)!;
           const there = waiting(g, p, t, h);
-          if (there >= Math.max(300, mine / 3)) offerUp(s.x, s.y, there * 2, false);
+          // (Leading half as much again as the strongest host it remembers, or with that host just beaten, it has enough: what waits is an errand like
+          // another. Before, what had gathered at home was always worth more than the other ruler's last town, and a
+          // leader of 70,000 went back across the country for 90,000 more, week after week.)
+          const host = strongest(g, p), enough = L.guards && (foeDown || (host > 0 ? mine * 2 >= host * 3 : mine >= 600 + 120 * g.day));
+          if (there >= Math.max(300, mine / 3)) offerUp(s.x, s.y, enough ? Math.min(1200, there * 2) : there * 2, false);
         }
         break;
       default:

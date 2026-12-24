@@ -322,11 +322,12 @@ function StackCard({ b, s, owner, onClose }: { b: Battle; s: Band; owner: number
 
 function SpellBook({ f, setup, onClose }: { f: Fight; setup: FightSetup; onClose: () => void }) {
   const b = f.b, back = b.backs[f.mine]!, leads = setup.seats[f.mine]!.parts.filter((pt) => pt.lead);
+  const twice = back.caps?.includes('twice') === true;
   return (
     <div class="r-veil" onClick={onClose}>
       <div class="r-card b-book" role="dialog" aria-label="Spells" onClick={(e) => e.stopPropagation()}>
         <div class="r-shead"><b class="r-title">Spells</b><button class="r-btn r-x" aria-label="Put the book away" onClick={onClose}>✕</button></div>
-        <span class="r-sub">{b.cast[f.mine] ? 'You have cast this round: one spell a round.' : 'One spell a round, on any of your turns. The turn goes on after it.'}</span>
+        <span class="r-sub">{b.cast[f.mine] ? `You have cast this round: ${twice ? 'two spells' : 'one spell'} a round.` : `${twice ? (b.again[f.mine] ? 'One more this round' : 'Two spells a round') : 'One spell a round'}, on any of your turns. The turn goes on after it.`}</span>
         <div class="b-spells">
           {back.casters.map((w, who) => (
             <div key={who}>
@@ -496,6 +497,7 @@ export function FightCard({ m, f }: { m: RealmGame; f: FightReport }) {
         </div>
         <span class="r-sub">{f.rounds} {f.rounds === 1 ? 'round' : 'rounds'}{spent > 0 ? `, and ${spent} mana spent` : ''}.</span>
         {f.mended.length > 0 && won && <span class="r-sub">First aid: <Army army={f.mended} owner={m.me} /> got up again.</span>}
+        {won && (f.joined?.length ?? 0) > 0 && <span class="r-sub"><Army army={f.joined!} owner={m.me} /> went with your hero.</span>}
         {won && f.xp[k]! > 0 && me.hero >= 0 && <span class="r-sub">{leaders(m, me)} {me.parts.filter((pt) => pt.hero >= 0).length > 1 ? 'each ' : ''}learnt {f.xp[k]} experience.</span>}
         <button class="r-btn r-next" onClick={() => m.resume()}>Go on</button>
       </div>

@@ -9,6 +9,8 @@ import { begin, leftOf, type HexSetup } from '../hex/field';
 import type { Backing, Battle, Caster, Ev } from '../hex/types';
 import { REALM, SPELLS, classOf } from './data';
 import { copyArmy } from './state';
+import { loreOf } from './lore';
+import { FIELD_CAPS, gains, treeOf } from './trees';
 import type { FightPart, FightSeat, FightSetup, Outcome, Stack } from './types';
 
 /** Percent harder a kind hits that an order or a guild has honed. */
@@ -24,10 +26,21 @@ const forms = (k: number): number[] => { const up = betterOf(k); return up === u
 export function backingOf(s: FightSeat): Backing {
   const leads = s.parts.flatMap((pt) => (pt.lead ? [{ hero: pt.hero, ...pt.lead }] : []));
   const best = (f: (l: (typeof leads)[number]) => number): number => leads.reduce((m, l) => Math.max(m, f(l)), 0);
-  const back = bare(s.stance), lvl = best((l) => l.lvl);
-  back.hit = best((l) => 4 * (l.skills[SK.offence] ?? 0)) + HEXR.armsHit * s.arms + HEXR.lvlHit * lvl;
-  back.ward = best((l) => 3 * (l.skills[SK.defence] ?? 0)) + HEXR.armsWard * s.arms + HEXR.lvlWard * lvl;
+  const learnt: { dmg: Record<number, number>; reach: Record<number, number> } = { dmg: {}, reach: {} };
+  const back = bare(s.stance), lvl = best((l) => l.lvl), L = loreOf(s.lore), arms = s.arms + L.arms;
+  back.hit = best((l) => 4 * (l.skills[SK.offence] ?? 0)) + HEXR.armsHit * arms + HEXR.lvlHit * lvl + L.hit;
+  back.ward = best((l) => 3 * (l.skills[SK.defence] ?? 0)) + HEXR.armsWard * arms + HEXR.lvlWard * lvl + L.ward;
+  const caps = new Set<string>();
   for (const l of leads) {
+    // What its own tree has taught it: its kinds harder still, its shooters further, and its capstones.
+    const cls = classOf(l.kind, l.who ?? 0).spec, got = l.ranks ? gains(cls, l.ranks) : undefined;
+    if (got) {
+      for (const c of got.caps) if (FIELD_CAPS.includes(c)) caps.add(c);
+      for (const k of treeOf(cls).kinds.flatMap(forms)) {
+        if (got.dmg > 0) learnt.dmg[k] = Math.max(learnt.dmg[k] ?? 0, got.dmg);
+        if (got.reach > 0) learnt.reach[k] = Math.max(learnt.reach[k] ?? 0, got.reach);
+      }
+    }
     const spec = SPECS[l.who === undefined ? 0 : classOf(l.kind, l.who).spec];
     if (!spec) continue;
     for (const k of spec.kinds.flatMap(forms)) {
@@ -35,8 +48,19 @@ export function backingOf(s: FightSeat): Backing {
       if (spec.reach > 0) back.reach[k] = Math.max(back.reach[k] ?? 0, spec.reach);
     }
   }
+  for (const [k, n] of Object.entries(learnt.dmg)) back.gifts[Number(k)] = (back.gifts[Number(k)] ?? 0) + n;
+  for (const [k, n] of Object.entries(learnt.reach)) back.reach[Number(k)] = (back.reach[Number(k)] ?? 0) + n;
+  // What its whole realm has learnt: its kinds harder, further, quicker; walls and towers; the first move; cheaper spells.
+  for (const [k, n] of Object.entries(L.dmg)) for (const q of forms(Number(k))) back.gifts[q] = (back.gifts[q] ?? 0) + n;
+  for (const [k, n] of Object.entries(L.reach)) for (const q of forms(Number(k))) back.reach[q] = (back.reach[q] ?? 0) + n;
+  if (s.lore) {
+    const quick: Record<number, number> = {};
+    for (const [k, n] of Object.entries(L.pace)) for (const q of forms(Number(k))) quick[q] = n;
+    back.lore = { towers: L.towers, breach: L.breach, stone: L.stone, archers: L.archers, eager: L.eager, thrift: L.thrift, quick };
+  }
+  if (caps.size > 0) back.caps = [...caps].sort();
   for (const k of (s.honed ?? []).flatMap(forms)) back.gifts[k] = (back.gifts[k] ?? 0) + HONED;
-  back.casters = leads.map((l): Caster => ({ hero: l.hero, lvl: l.lvl + REALM.sorceryLvl * (l.skills[SK.sorcery] ?? 0), mana: l.mana ?? 0, spells: (l.spells ?? []).map((i) => SPELLS[i]?.key ?? '').filter((k) => HEX_SPELLS[k] !== undefined) }));
+  back.casters = leads.map((l): Caster => ({ hero: l.hero, lvl: l.lvl + REALM.sorceryLvl * (l.skills[SK.sorcery] ?? 0) + L.words, mana: l.mana ?? 0, spells: (l.spells ?? []).map((i) => SPELLS[i]?.key ?? '').filter((k) => HEX_SPELLS[k] !== undefined) }));
   return back;
 }
 
