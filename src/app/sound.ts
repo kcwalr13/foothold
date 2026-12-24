@@ -163,3 +163,9 @@ function remembered(): boolean {
 export const sfx = new Sfx();
 
 export type { Voice };
+
+/** A touch of the phone's own motor, where it has one: for what a hand would feel (a building set down, a blow). Off with the sound. */
+export function buzz(ms: number | number[]): void {
+  if (!sfx.on) return;
+  try { navigator.vibrate?.(ms); } catch { /* a phone that will not */ }
+}

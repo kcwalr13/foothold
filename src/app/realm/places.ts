@@ -5,17 +5,18 @@ import { seeded } from './noise';
 import { BONE, GOLD, type Banner } from './palette';
 import { paintHill, tufts } from './scenery';
 
-type RGB = readonly [number, number, number];
-const STONE: RGB = [196, 184, 162], STONE_COOL: RGB = [160, 158, 160], STONE_DARK: RGB = [122, 114, 108], WOODC: RGB = [140, 92, 54], WOODC_D: RGB = [94, 60, 34], PLASTER: RGB = [226, 208, 172], THATCH: RGB = [204, 164, 84];
-const WOOD = '#8a5a34', WOOD_D = '#55351d', DARK = '#1d1410', IRON = '#5c646e', IRON_D = '#363c44', BRASS = '#cfa14a', GLASS = '#ffcf6a';
-const css = (c: RGB, k = 1): string => `rgb(${Math.max(0, Math.min(255, Math.round(c[0] * k)))},${Math.max(0, Math.min(255, Math.round(c[1] * k)))},${Math.max(0, Math.min(255, Math.round(c[2] * k)))})`;
-const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export type RGB = readonly [number, number, number];
+// (The townscape builds with the same stones: ./townscape.ts.)
+export const STONE: RGB = [196, 184, 162], STONE_COOL: RGB = [160, 158, 160], STONE_DARK: RGB = [122, 114, 108], WOODC: RGB = [140, 92, 54], WOODC_D: RGB = [94, 60, 34], PLASTER: RGB = [226, 208, 172], THATCH: RGB = [204, 164, 84];
+export const WOOD = '#8a5a34', WOOD_D = '#55351d', DARK = '#1d1410', IRON = '#5c646e', IRON_D = '#363c44', BRASS = '#cfa14a', GLASS = '#ffcf6a';
+export const css = (c: RGB, k = 1): string => `rgb(${Math.max(0, Math.min(255, Math.round(c[0] * k)))},${Math.max(0, Math.min(255, Math.round(c[1] * k)))},${Math.max(0, Math.min(255, Math.round(c[2] * k)))})`;
+export const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 /**
  * A wall of dressed stone: courses of blocks, no two quite alike, in a dark bed. `round` shades it as a drum is
  * shaded (a tower), and `size` is how tall a course stands.
  */
-function wall(p: Pen, x0: number, y0: number, x1: number, y1: number, c: RGB, seed: number, round = false, size = 0.105): void {
+export function wall(p: Pen, x0: number, y0: number, x1: number, y1: number, c: RGB, seed: number, round = false, size = 0.105): void {
   const r = seeded(seed), w = x1 - x0, rows = Math.max(1, Math.round((y1 - y0) / size)), hgt = (y1 - y0) / rows;
   p.b(css(c, 0.52), (x0 + x1) / 2, (y0 + y1) / 2, w, y1 - y0);
   for (let j = 0; j < rows; j++) {
@@ -30,7 +31,7 @@ function wall(p: Pen, x0: number, y0: number, x1: number, y1: number, c: RGB, se
 }
 
 /** A row of merlons along the top of something, on a lip that throws a line of shade. */
-function merlons(p: Pen, x0: number, x1: number, y: number, c: RGB, size = 0.1, lip = true): void {
+export function merlons(p: Pen, x0: number, x1: number, y: number, c: RGB, size = 0.1, lip = true): void {
   const n = Math.max(2, Math.round((x1 - x0) / (size * 1.75))), step = (x1 - x0) / n;
   if (lip) {
     p.b(css(c, 0.45), (x0 + x1) / 2, y + 0.045, x1 - x0 + 0.03, 0.05);
@@ -40,7 +41,7 @@ function merlons(p: Pen, x0: number, x1: number, y: number, c: RGB, size = 0.1, 
 }
 
 /** A pointed roof of slates in a side's colours, eaves in shadow, a gilt ball on top. */
-function spire(p: Pen, cx: number, y: number, half: number, tall: number, c: string, seed: number): void {
+export function spire(p: Pen, cx: number, y: number, half: number, tall: number, c: string, seed: number): void {
   const base = hex(c), r = seeded(seed), rows = Math.max(4, Math.round(tall / 0.085));
   p.p(css(base, 0.3), [cx - half - 0.03, y + 0.035, cx, y - 0.04, cx + half + 0.03, y + 0.035]);
   p.p(css(base, 0.5), [cx - half, y, cx, y - tall, cx + half, y, cx, y + 0.05]);
@@ -57,7 +58,7 @@ function spire(p: Pen, cx: number, y: number, half: number, tall: number, c: str
 }
 
 /** A pitched roof seen from the side, thatched or slated: `lean` how far the ridge is in from the eaves. */
-function pitched(p: Pen, x0: number, x1: number, y: number, up: number, lean: number, c: RGB, seed: number, thatch: boolean): void {
+export function pitched(p: Pen, x0: number, x1: number, y: number, up: number, lean: number, c: RGB, seed: number, thatch: boolean): void {
   const r = seeded(seed);
   p.p(css(c, 0.42), [x0 - 0.02, y + 0.04, x0 + lean, y - up, x1 - lean, y - up, x1 + 0.02, y + 0.04]);
   p.p(css(c, 0.86), [x0, y, x0 + lean, y - up, x1 - lean, y - up, x1, y]);
@@ -74,7 +75,7 @@ function pitched(p: Pen, x0: number, x1: number, y: number, up: number, lean: nu
 }
 
 /** A narrow window with a light behind it, in a frame of dressed stone. */
-function lancet(p: Pen, x: number, y: number, s = 1, lit = true): void {
+export function lancet(p: Pen, x: number, y: number, s = 1, lit = true): void {
   const w = 0.045 * s, h = 0.11 * s;
   p.s(css(STONE, 1.1), [x - w * 1.7, y + h * 1.05, x - w * 1.7, y - h * 0.6, x, y - h * 1.5, x + w * 1.7, y - h * 0.6, x + w * 1.7, y + h * 1.05]);
   p.s(DARK, [x - w, y + h * 0.9, x - w, y - h * 0.5, x, y - h * 1.1, x + w, y - h * 0.5, x + w, y + h * 0.9]);
@@ -82,7 +83,7 @@ function lancet(p: Pen, x: number, y: number, s = 1, lit = true): void {
 }
 
 /** A long banner hung on a wall: a side's cloth, a paler border, a gilt device. */
-function hanging(p: Pen, x: number, y: number, w: number, h: number, team: Banner): void {
+export function hanging(p: Pen, x: number, y: number, w: number, h: number, team: Banner): void {
   p.l(WOOD_D, 0.028, [x - w * 0.66, y, x + w * 0.66, y]);
   p.p(team.dark, [x - w / 2, y, x + w / 2, y, x + w / 2, y + h * 0.8, x, y + h, x - w / 2, y + h * 0.8]);
   p.p(team.main, [x - w * 0.36, y + 0.01, x + w * 0.36, y + 0.01, x + w * 0.36, y + h * 0.76, x, y + h * 0.9, x - w * 0.36, y + h * 0.76]);
@@ -91,7 +92,7 @@ function hanging(p: Pen, x: number, y: number, w: number, h: number, team: Banne
 }
 
 /** A house in a timber frame under thatch or slates, a light in its window and smoke-black at its chimney. */
-function house(p: Pen, x: number, y: number, w: number, seed: number, roof: RGB = THATCH, tall = 0.27): void {
+export function house(p: Pen, x: number, y: number, w: number, seed: number, roof: RGB = THATCH, tall = 0.27): void {
   const r = seeded(seed), l = x - w / 2, e = x + w / 2, thatch = roof === THATCH;
   if (r() < 0.6) {
     wall(p, e - w * 0.3, y - tall - w * 0.62, e - w * 0.3 + 0.085, y - tall, STONE_DARK, seed + 1, false, 0.05);
@@ -109,7 +110,7 @@ function house(p: Pen, x: number, y: number, w: number, seed: number, roof: RGB 
 }
 
 /** Bushes, a barrel, a stack of hay: what gathers at the foot of a wall. */
-function yard(p: Pen, x: number, y: number, seed: number): void {
+export function yard(p: Pen, x: number, y: number, seed: number): void {
   const r = seeded(seed), k = Math.floor(r() * 3);
   if (k === 0) for (let i = 0; i < 26; i++) {
     const a = r() * 6.28, d = Math.sqrt(r()) * 0.13, dy = Math.sin(a) * d * 0.7;
@@ -465,7 +466,7 @@ export const TOWN_LOOKS: readonly { flags: readonly (readonly [number, number])[
 // ---------------------------------------------------------------- places
 
 /** Rock as it breaks: slabs and facets heaped in a mound, `c` its colour, with a dark at the back of every joint. */
-function crag(p: Pen, pts: readonly (readonly [number, number, number, number])[], c: RGB, seed: number): void {
+export function crag(p: Pen, pts: readonly (readonly [number, number, number, number])[], c: RGB, seed: number): void {
   const r = seeded(seed);
   for (const [x, y, w, h] of pts) {
     const l = x - w / 2, e = x + w / 2, t = y - h, k = 0.94 + r() * 0.12;

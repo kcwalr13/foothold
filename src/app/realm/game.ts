@@ -103,6 +103,8 @@ export class RealmGame {
   readonly town = signal(-1);
   /** The hero whose sheet is open (who it is, what it is known for, what it has learnt), or -1. */
   readonly sheet = signal(-1);
+  /** The kind of creature whose card is open, or none. */
+  readonly creature = signal(-1);
   readonly report = signal<DayLog | null>(null);
   /** Whether the picked hero's army and orders are open over the faces. Shut to begin with: the map comes first. */
   readonly tray = signal(false);
